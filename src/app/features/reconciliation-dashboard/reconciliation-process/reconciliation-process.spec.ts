@@ -14,6 +14,7 @@ import { MoneyPipe } from '../../../core/country/money.pipe';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
 import { BankCatalogService, BankOption } from '../data/bank-catalog.service';
 import {
+  BankMatchAllResults,
   BankMatchItem,
   BankMatchSummary,
   BankReportApiService,
@@ -184,6 +185,18 @@ function headerPage(header: ReconciliationHeader): BankMatchResults {
 
 const NOT_FOUND = httpError(404, 'La conciliación no existe.');
 
+// Encabezado pendiente de CON-0007 con un reporte ya ligado en el back.
+const HEADER_7_LINKED: ReconciliationHeader = {
+  ...HEADER_7,
+  status: { code: 'por_conciliar', description: 'Por conciliar' },
+  files: [{ fileId: 70, bank: 'BANCOLOMBIA', fileName: 'ligado.xlsx' }],
+};
+
+// Respuesta de `allResults` (encabezado, tarjetas y todas las filas).
+function allResultsOf(items: BankMatchItem[], summary: BankMatchSummary = SUMMARY): BankMatchAllResults {
+  return { reconciliation: HEADER_7, summary, items };
+}
+
 const PARENT = { label: 'Conciliación bancaria', path: '/conciliacion' };
 
 describe('ReconciliationProcess', () => {
@@ -198,7 +211,7 @@ describe('ReconciliationProcess', () => {
     read: Mock<(bank: string, file: File) => Observable<BankReportRead>>;
     uploadFile: Mock<(reconciliationId: string, bank: string, file: File) => Observable<BankReportImport>>;
     match: Mock<(reconciliationId: string) => Observable<BankMatchSummary>>;
-    allResults: Mock<(reconciliationId: string) => Observable<{ summary: BankMatchSummary; items: BankMatchItem[] }>>;
+    allResults: Mock<(reconciliationId: string) => Observable<BankMatchAllResults>>;
     results: Mock<(reconciliationId: string, page?: number, pageSize?: number) => Observable<BankMatchResults>>;
     confirm: Mock<(reconciliationId: string) => Observable<ReconciliationConfirm>>;
   };
@@ -217,8 +230,8 @@ describe('ReconciliationProcess', () => {
       read: vi.fn(() => of(READ_VALID)),
       uploadFile: vi.fn(() => (upload$ = new Subject<BankReportImport>())),
       match: vi.fn(() => of(SUMMARY)),
-      allResults: vi.fn(() => of({ summary: SUMMARY, items: ITEMS })),
-      // Solo se pide si el store no tiene la corrida; por defecto el back no la encuentra.
+      allResults: vi.fn(() => of(allResultsOf(ITEMS))),
+      // El encabezado se pide siempre; por defecto el back no la encuentra (y se usa la del store).
       results: vi.fn(() => throwError(() => NOT_FOUND)),
       confirm: vi.fn(() => of(CONFIRMATION)),
     };
@@ -343,7 +356,7 @@ describe('ReconciliationProcess', () => {
 
   // El back termina la carga y el cruce del reporte enviado al entrar al paso 2.
   async function answer(items: BankMatchItem[] = ITEMS, summary: BankMatchSummary = SUMMARY): Promise<void> {
-    bankReports.allResults.mockReturnValue(of({ summary, items }));
+    bankReports.allResults.mockReturnValue(of(allResultsOf(items, summary)));
     upload$.next(IMPORTED);
     upload$.complete();
     await settle();
@@ -384,6 +397,9 @@ describe('ReconciliationProcess', () => {
   // Miembros `protected` del componente que los tests leen o invocan.
   interface Internals {
     validationProgress(): number;
+    loadResults(): readonly BankReportImport[];
+    bankCode(): string | null;
+    bankFile(): File | null;
     result(): ReconciliationResult | null;
     selectedIds(): ReadonlySet<string>;
     resolutions(): ReadonlyMap<string, LineResolution>;
@@ -399,6 +415,14 @@ describe('ReconciliationProcess', () => {
   const internals = () => fixture.componentInstance as unknown as Internals;
   const bankSelect = () => el.querySelector<HTMLElement>('nz-select#process-bank')!;
   const notice = () => el.querySelector<HTMLElement>('.process-notice');
+  const linkedNotice = () => el.querySelector<HTMLElement>('.process-notice--linked');
+  // Reportes agregados en el paso 1: "banco | archivo · registros · monto".
+  const reportItems = () => Array.from(el.querySelectorAll<HTMLElement>('.process-reports .process-report'));
+  const reportBanks = () => reportItems().map((item) => norm(item.querySelector('.process-report__bank')?.textContent));
+  const reportDetails = () => reportItems().map((item) => norm(item.querySelector('.process-report__detail')?.textContent));
+  const removeButton = (bankName: string) =>
+    el.querySelector<HTMLButtonElement>(`.process-report button[aria-label="Quitar el reporte de ${bankName}"]`);
+  const selectValue = () => internals().bankCode();
   const pageHeader = () => TestBed.inject(PageHeaderService).header();
   const progress = () => internals().validationProgress();
 
@@ -447,8 +471,13 @@ describe('ReconciliationProcess', () => {
       });
     });
 
-    it('no pide el encabezado al back: la corrida ya está en el store', () => {
-      expect(bankReports.results).not.toHaveBeenCalled();
+    it('pide siempre el encabezado (página 1 de tamaño 1) aunque la corrida esté en el store', () => {
+      expect(bankReports.results).toHaveBeenCalledExactlyOnceWith('CON-0007', 1, 1);
+    });
+
+    it('si el encabezado falla usa la corrida del store y no muestra reportes ligados', () => {
+      expect(steps()).toHaveLength(3);
+      expect(linkedNotice()).toBeNull();
     });
 
     it('no pinta su propio encabezado de página', () => {
@@ -479,7 +508,7 @@ describe('ReconciliationProcess', () => {
       expect(bankSelect().textContent).toContain('Selecciona el banco del reporte');
       expect(bankSelect().classList.contains('ant-select-disabled')).toBe(false);
       expect(norm(sourceCard().querySelector('.process-source__subtitle')?.textContent)).toBe(
-        'Un reporte por conciliación (.xlsx)',
+        'Un reporte por banco o canal (.xlsx)',
       );
     });
 
@@ -516,11 +545,19 @@ describe('ReconciliationProcess', () => {
       expect(nextButton().disabled).toBe(true);
     });
 
-    it('con banco el card toma su nombre y el texto inicial pide el reporte', async () => {
+    it('con banco y sin leer el card toma el nombre del banco elegido y pide el reporte', async () => {
       await renderRun();
 
       expect(cardTitle()).toBe('Bancolombia (reporte del banco)');
       expect(bankCard().textContent).toContain('Carga el reporte del banco para ver su resumen.');
+    });
+
+    it('al leer, el card toma el nombre del banco con que se leyó y lo conserva tras agregar el reporte', async () => {
+      await renderRun();
+      await drop(xlsx());
+
+      expect(selectValue()).toBeNull();
+      expect(cardTitle()).toBe('Bancolombia (reporte del banco)');
     });
 
     it('elegir el banco después del archivo lo lee con ese banco y habilita "Siguiente"', async () => {
@@ -535,11 +572,13 @@ describe('ReconciliationProcess', () => {
       expect(nextButton().disabled).toBe(false);
     });
 
-    it('cambiar de banco vuelve a leer el archivo ya elegido con el nuevo banco', async () => {
+    it('cambiar de banco vuelve a leer el archivo aún no agregado con el nuevo banco', async () => {
       banks.set([BANCOLOMBIA, OTHER_BANK]);
       await renderRun();
       const file = xlsx();
+      bankReports.read.mockReturnValueOnce(throwError(() => NOT_A_REPORT));
       await drop(file);
+      expect(legend()!.textContent!.trim()).toBe('Archivo inválido');
 
       await selectBank(OTHER_BANK.code);
 
@@ -547,19 +586,33 @@ describe('ReconciliationProcess', () => {
       expect(bankReports.read).toHaveBeenLastCalledWith('OTRO', file);
       expect(cardTitle()).toBe('Otro Banco (reporte del banco)');
       expect(legend()!.textContent!.trim()).toBe('Archivo válido');
+      expect(reportBanks()).toEqual(['Otro Banco']);
     });
 
-    it('si la relectura con el nuevo banco falla, "Siguiente" queda deshabilitado', async () => {
+    it('si la relectura con el nuevo banco también falla, "Siguiente" sigue deshabilitado', async () => {
+      banks.set([BANCOLOMBIA, OTHER_BANK]);
+      bankReports.read.mockReturnValue(throwError(() => NOT_A_REPORT));
+      await renderRun();
+      await drop(xlsx());
+      expect(nextButton().disabled).toBe(true);
+
+      await selectBank(OTHER_BANK.code);
+
+      expect(bankReports.read).toHaveBeenCalledTimes(2);
+      expect(legend()!.textContent!.trim()).toBe('Archivo inválido');
+      expect(reportItems()).toHaveLength(0);
+      expect(nextButton().disabled).toBe(true);
+    });
+
+    it('con el reporte ya agregado, cambiar de banco no vuelve a leer nada', async () => {
       banks.set([BANCOLOMBIA, OTHER_BANK]);
       await renderRun();
       await drop(xlsx());
-      expect(nextButton().disabled).toBe(false);
 
-      bankReports.read.mockReturnValue(throwError(() => NOT_A_REPORT));
       await selectBank(OTHER_BANK.code);
 
-      expect(legend()!.textContent!.trim()).toBe('Archivo inválido');
-      expect(nextButton().disabled).toBe(true);
+      expect(bankReports.read).toHaveBeenCalledTimes(1);
+      expect(reportBanks()).toEqual(['Bancolombia']);
     });
 
     it('cambiar de banco cancela la lectura en curso con el banco anterior', async () => {
@@ -583,10 +636,11 @@ describe('ReconciliationProcess', () => {
       expect(bankReports.read).not.toHaveBeenCalled();
     });
 
-    it('quitar el banco descarta el resumen y deshabilita "Siguiente"', async () => {
+    it('quitar el banco descarta el resumen del archivo sin agregar y deja "Siguiente" deshabilitado', async () => {
       await renderRun();
+      bankReports.read.mockReturnValueOnce(of(READ_MISSING_FIELDS));
       await drop(xlsx());
-      expect(nextButton().disabled).toBe(false);
+      expect(legend()!.textContent!.trim()).toBe('Campos faltantes');
 
       await selectBank(null);
 
@@ -744,7 +798,8 @@ describe('ReconciliationProcess', () => {
     });
 
     describe('formato del archivo', () => {
-      it('soltar un .xlsx lo manda a leer al back con el banco y muestra nombre, tamaño e indicador', async () => {
+      it('soltar un .xlsx lo manda a leer al back con el banco y, mientras se lee, muestra nombre, tamaño e indicador', async () => {
+        const pending = pendingRead();
         const file = xlsx('banco-julio.xlsx', 'x'.repeat(2048));
         await drop(file);
 
@@ -754,6 +809,33 @@ describe('ReconciliationProcess', () => {
         expect(loadedBox()!.textContent).toContain('Archivo cargado correctamente');
         expect(loadedBox()!.textContent).toContain('2.0 KB');
         expect(message.error).not.toHaveBeenCalled();
+
+        resolveRead(pending);
+        await settle();
+        expect(reportBanks()).toEqual(['Bancolombia']);
+      });
+
+      it('un archivo válido se agrega a la lista y deja vacíos el banco y la zona de carga', async () => {
+        await drop(xlsx('banco-julio.xlsx'));
+
+        const records = formatNumber(12345, ACTIVE_COUNTRY.locale);
+        const amount = TestBed.runInInjectionContext(() => new MoneyPipe().transform(1234567.5));
+        expect(reportBanks()).toEqual(['Bancolombia']);
+        expect(reportDetails()).toEqual([`banco-julio.xlsx · ${records} registros · ${amount}`]);
+        expect(loadedBox()).toBeNull();
+        expect(internals().bankFile()).toBeNull();
+        expect(selectValue()).toBeNull();
+        expect(nextButton().disabled).toBe(false);
+      });
+
+      it('un archivo inválido no se agrega y conserva el archivo y el banco', async () => {
+        bankReports.read.mockReturnValue(throwError(() => NOT_A_REPORT));
+        await drop(xlsx('malo.xlsx'));
+
+        expect(reportItems()).toHaveLength(0);
+        expect(el.querySelector('.process-reports')).toBeNull();
+        expect(loadedBox()!.querySelector('.file-loaded__name')?.textContent?.trim()).toBe('malo.xlsx');
+        expect(selectValue()).toBe('BANCOLOMBIA');
       });
 
       it('leer el archivo no lo carga ni lo cruza todavía', async () => {
@@ -768,7 +850,7 @@ describe('ReconciliationProcess', () => {
         await pick(file);
 
         expect(bankReports.read).toHaveBeenCalledWith('BANCOLOMBIA', file);
-        expect(loadedBox()!.querySelector('.file-loaded__name')?.textContent?.trim()).toBe('elegido.xlsx');
+        expect(reportDetails()[0]).toContain('elegido.xlsx');
         expect(nextButton().disabled).toBe(false);
       });
 
@@ -818,11 +900,13 @@ describe('ReconciliationProcess', () => {
         expect(message.error).toHaveBeenCalledTimes(1);
       });
 
-      it('un archivo rechazado no reemplaza al ya cargado ni a su resultado', async () => {
+      it('un archivo rechazado no reemplaza al ya agregado ni a su resultado', async () => {
         await drop(xlsx('bueno.xlsx'));
         await drop(new File(['x'], 'extracto.csv', { type: 'text/csv' }));
 
-        expect(loadedBox()!.querySelector('.file-loaded__name')?.textContent?.trim()).toBe('bueno.xlsx');
+        expect(loadedBox()).toBeNull();
+        expect(reportDetails()).toHaveLength(1);
+        expect(reportDetails()[0]).toContain('bueno.xlsx');
         expect(legend()!.textContent).toContain('Archivo válido');
         expect(bankReports.read).toHaveBeenCalledTimes(1);
         expect(nextButton().disabled).toBe(false);
@@ -842,7 +926,7 @@ describe('ReconciliationProcess', () => {
 
     describe('card del reporte del banco', () => {
       it('antes de cargar solo muestra el encabezado y el texto inicial', () => {
-        expect(bankCard().textContent).toContain('Bancolombia (reporte del banco)');
+        expect(bankCard().textContent).toContain('(reporte del banco)');
         expect(bankCard().textContent).toContain('Carga el reporte del banco para ver su resumen.');
         expect(loading()).toBeNull();
         expect(legend()).toBeNull();
@@ -979,6 +1063,7 @@ describe('ReconciliationProcess', () => {
         await drop(xlsx('primero.xlsx'));
         expect(nextButton().disabled).toBe(false);
 
+        await selectBank(BANCOLOMBIA.code);
         const pending = pendingRead();
         await drop(xlsx('segundo.xlsx'));
 
@@ -991,8 +1076,11 @@ describe('ReconciliationProcess', () => {
         pending.error(NOT_A_REPORT);
         await settle();
 
+        // El inválido no se agrega: sigue el primero y con él se puede avanzar.
         expect(legend()!.textContent!.trim()).toBe('Archivo inválido');
-        expect(nextButton().disabled).toBe(true);
+        expect(reportDetails()).toHaveLength(1);
+        expect(reportDetails()[0]).toContain('primero.xlsx');
+        expect(nextButton().disabled).toBe(false);
       });
 
       it('carrera: una carga nueva cancela la lectura anterior y gana la última', async () => {
@@ -1017,7 +1105,8 @@ describe('ReconciliationProcess', () => {
         expect(bankReports.read).toHaveBeenCalledTimes(2);
         expect(legend()!.textContent!.trim()).toBe('Archivo válido');
         expect(statementRows()).toHaveLength(3);
-        expect(loadedBox()!.querySelector('.file-loaded__name')?.textContent?.trim()).toBe('segundo.xlsx');
+        expect(reportDetails()).toHaveLength(1);
+        expect(reportDetails()[0]).toContain('segundo.xlsx');
         expect(nextButton().disabled).toBe(false);
       });
 
@@ -1075,6 +1164,234 @@ describe('ReconciliationProcess', () => {
 
         expect(button.classList.contains('import-dropzone--over')).toBe(false);
       });
+    });
+  });
+
+  describe('paso 1 · varios reportes por conciliación', () => {
+    beforeEach(() => banks.set([BANCOLOMBIA, OTHER_BANK]));
+
+    // Elige el banco y suelta un reporte válido para él.
+    async function addReport(code: string, name: string): Promise<File> {
+      await selectBank(code);
+      const file = xlsx(name);
+      await drop(file);
+      return file;
+    }
+
+    async function openOptions(): Promise<string[]> {
+      bankSelect().querySelector<HTMLElement>('.ant-select-selector')!.click();
+      await settle();
+      return Array.from(document.body.querySelectorAll('.ant-select-item-option')).map((o) => norm(o.textContent));
+    }
+
+    it('agrega un reporte por banco, en el orden en que se cargan', async () => {
+      await renderRun(null);
+      await addReport(BANCOLOMBIA.code, 'bancolombia.xlsx');
+      await addReport(OTHER_BANK.code, 'otro.xlsx');
+
+      expect(reportBanks()).toEqual(['Bancolombia', 'Otro Banco']);
+      expect(reportDetails()[0]).toContain('bancolombia.xlsx');
+      expect(reportDetails()[1]).toContain('otro.xlsx');
+      expect(el.querySelector('.process-reports')!.getAttribute('aria-label')).toBe('Reportes agregados');
+    });
+
+    it('otro reporte del mismo banco reemplaza al anterior', async () => {
+      await renderRun(null);
+      await addReport(BANCOLOMBIA.code, 'viejo.xlsx');
+      await addReport(OTHER_BANK.code, 'otro.xlsx');
+
+      await addReport(BANCOLOMBIA.code, 'nuevo.xlsx');
+
+      expect(reportBanks()).toEqual(['Otro Banco', 'Bancolombia']);
+      expect(reportDetails().join(' ')).not.toContain('viejo.xlsx');
+      expect(reportDetails()[1]).toContain('nuevo.xlsx');
+    });
+
+    it('el select marca con " · agregado" los bancos que ya están en la lista', async () => {
+      await renderRun(null);
+      await addReport(OTHER_BANK.code, 'otro.xlsx');
+
+      expect(await openOptions()).toEqual(['Bancolombia', 'Otro Banco · agregado']);
+    });
+
+    it('"Quitar" saca el reporte de su banco y, sin reportes, deshabilita "Siguiente"', async () => {
+      await renderRun(null);
+      await addReport(BANCOLOMBIA.code, 'bancolombia.xlsx');
+      await addReport(OTHER_BANK.code, 'otro.xlsx');
+
+      const remove = removeButton('Bancolombia')!;
+      expect(norm(remove.textContent)).toBe('Quitar');
+      expect(remove.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+      remove.click();
+      await settle();
+
+      expect(reportBanks()).toEqual(['Otro Banco']);
+      expect(nextButton().disabled).toBe(false);
+
+      removeButton('Otro Banco')!.click();
+      await settle();
+
+      expect(el.querySelector('.process-reports')).toBeNull();
+      expect(nextButton().disabled).toBe(true);
+    });
+
+    it('al quitar un reporte su banco deja de marcarse como agregado', async () => {
+      await renderRun(null);
+      await addReport(OTHER_BANK.code, 'otro.xlsx');
+
+      removeButton('Otro Banco')!.click();
+      await settle();
+
+      expect(await openOptions()).toEqual(['Bancolombia', 'Otro Banco']);
+    });
+
+    it('"Siguiente" carga los reportes uno tras otro, luego cruza una sola vez y pide el resultado', async () => {
+      await renderRun(null);
+      const first = await addReport(BANCOLOMBIA.code, 'bancolombia.xlsx');
+      const second = await addReport(OTHER_BANK.code, 'otro.xlsx');
+
+      nextButton().click();
+      await settle();
+
+      expect(bankReports.uploadFile).toHaveBeenCalledExactlyOnceWith('CON-0007', 'BANCOLOMBIA', first);
+      upload$.next(IMPORTED);
+      upload$.complete();
+      await settle();
+
+      expect(bankReports.uploadFile).toHaveBeenCalledTimes(2);
+      expect(bankReports.uploadFile).toHaveBeenLastCalledWith('CON-0007', 'OTRO', second);
+      expect(bankReports.match).not.toHaveBeenCalled();
+
+      await answer();
+
+      expect(bankReports.match).toHaveBeenCalledExactlyOnceWith('CON-0007');
+      expect(bankReports.allResults).toHaveBeenCalledExactlyOnceWith('CON-0007');
+      expect(internals().loadResults()).toHaveLength(2);
+      // La fila sin franquicia toma los bancos unidos con " / ".
+      expect(internals().result()!.rows[2].channel).toBe('Bancolombia / Otro Banco');
+    });
+
+    it('si falla la carga de un reporte no carga los siguientes ni cruza', async () => {
+      await renderRun(null);
+      await addReport(BANCOLOMBIA.code, 'bancolombia.xlsx');
+      await addReport(OTHER_BANK.code, 'otro.xlsx');
+      nextButton().click();
+      await settle();
+
+      upload$.error(SERVER_ERROR);
+      await settle();
+
+      expect(bankReports.uploadFile).toHaveBeenCalledTimes(1);
+      expect(bankReports.match).not.toHaveBeenCalled();
+      expect(el.querySelector('.validation-error')).not.toBeNull();
+    });
+
+    it('al terminar el cruce vuelve a pedir el encabezado', async () => {
+      await renderRun(null);
+      await addReport(BANCOLOMBIA.code, 'bancolombia.xlsx');
+      nextButton().click();
+      await settle();
+      expect(bankReports.results).toHaveBeenCalledTimes(1);
+
+      await answer();
+
+      expect(bankReports.results).toHaveBeenCalledTimes(2);
+      expect(bankReports.results).toHaveBeenLastCalledWith('CON-0007', 1, 1);
+    });
+  });
+
+  describe('paso 1 · reportes ya ligados en el back', () => {
+    beforeEach(() => {
+      bankReports.results.mockReturnValue(of(headerPage(HEADER_7_LINKED)));
+    });
+
+    it('muestra el aviso con el banco y el archivo de cada reporte ligado', async () => {
+      await renderRun(null);
+
+      expect(norm(linkedNotice()?.textContent)).toBe(
+        'Ya ligados a esta conciliación (se cruzan junto con los nuevos): Bancolombia · ligado.xlsx.',
+      );
+    });
+
+    it('separa con ";" los ligados, termina el último con "." y un banco fuera del catálogo sale con su código', async () => {
+      bankReports.results.mockReturnValue(
+        of(
+          headerPage({
+            ...HEADER_7_LINKED,
+            files: [
+              { fileId: 70, bank: 'BANCOLOMBIA', fileName: 'a.xlsx' },
+              { fileId: 71, bank: 'DESCONOCIDO', fileName: 'b.xlsx' },
+            ],
+          }),
+        ),
+      );
+      await renderRun(null);
+
+      expect(norm(linkedNotice()?.textContent)).toBe(
+        'Ya ligados a esta conciliación (se cruzan junto con los nuevos): Bancolombia · a.xlsx; DESCONOCIDO · b.xlsx.',
+      );
+    });
+
+    it('con reportes ligados "Siguiente" se habilita sin agregar ninguno', async () => {
+      await renderRun(null);
+
+      expect(reportItems()).toHaveLength(0);
+      expect(nextButton().disabled).toBe(false);
+    });
+
+    it('mientras se lee un archivo "Siguiente" queda deshabilitado aunque haya ligados', async () => {
+      await renderRun();
+      pendingRead();
+      await drop(xlsx());
+
+      expect(nextButton().disabled).toBe(true);
+    });
+
+    it('sin reportes nuevos "Siguiente" no carga nada: cruza y pide el resultado directamente', async () => {
+      await renderRun(null);
+
+      nextButton().click();
+      await settle();
+
+      expect(bankReports.uploadFile).not.toHaveBeenCalled();
+      expect(bankReports.match).toHaveBeenCalledExactlyOnceWith('CON-0007');
+      expect(bankReports.allResults).toHaveBeenCalledExactlyOnceWith('CON-0007');
+      expect(internals().result()!.rows[2].channel).toBe('Bancolombia');
+    });
+
+    it('el nombre de las filas une los bancos nuevos y los ligados sin repetirlos', async () => {
+      banks.set([BANCOLOMBIA, OTHER_BANK]);
+      await renderRun(OTHER_BANK.code);
+      await drop(xlsx());
+      await selectBank(BANCOLOMBIA.code);
+      await drop(xlsx('bancolombia.xlsx'));
+
+      nextButton().click();
+      await settle();
+      upload$.next(IMPORTED);
+      upload$.complete();
+      await settle();
+      await answer();
+
+      expect(internals().result()!.rows[2].channel).toBe('Otro Banco / Bancolombia');
+    });
+
+    it('una conciliación confirmada con reportes ligados mantiene "Siguiente" deshabilitado', async () => {
+      bankReports.results.mockReturnValue(
+        of(headerPage({ ...HEADER_7_LINKED, id: 11, status: { code: 'conciliado', description: '' } })),
+      );
+      await render('11');
+
+      expect(linkedNotice()).not.toBeNull();
+      expect(nextButton().disabled).toBe(true);
+    });
+
+    it('sin reportes ligados no muestra el aviso', async () => {
+      bankReports.results.mockReturnValue(of(headerPage({ ...HEADER_7_LINKED, files: [] })));
+      await renderRun(null);
+
+      expect(linkedNotice()).toBeNull();
+      expect(nextButton().disabled).toBe(true);
     });
   });
 
@@ -1264,17 +1581,40 @@ describe('ReconciliationProcess', () => {
       expect(message.info).not.toHaveBeenCalled();
     });
 
-    it('si el reporte ya estaba cargado avisa y de todos modos lo cruza', async () => {
+    it('si el reporte ya estaba cargado no muestra mensaje y de todos modos lo cruza', async () => {
       upload$.next({ ...IMPORTED, alreadyLoaded: true });
       upload$.complete();
       await settle();
 
-      expect(message.info).toHaveBeenCalledTimes(1);
-      expect(message.info).toHaveBeenCalledWith(
-        'Este reporte ya estaba cargado: se liga a la conciliación sin guardarlo otra vez.',
-      );
+      expect(message.info).not.toHaveBeenCalled();
+      expect(internals().loadResults()).toEqual([{ ...IMPORTED, alreadyLoaded: true }]);
       expect(bankReports.match).toHaveBeenCalledWith('CON-0007');
       expect(el.querySelector('.result-kpis')).not.toBeNull();
+    });
+
+    it('antes de que responda la carga no hay resultados de carga', () => {
+      expect(internals().loadResults()).toEqual([]);
+      expect(el.querySelector('app-load-result')).toBeNull();
+    });
+
+    it('guarda la respuesta de la carga, pero la tarjeta "Resultado de la carga" está oculta', async () => {
+      const loaded = { ...IMPORTED, transactionsRead: 5, inserted: 3, skipped: 1, problems: [{ row: 9, message: 'Fecha inválida' }] };
+      upload$.next(loaded);
+      upload$.complete();
+      await settle();
+
+      expect(internals().loadResults()).toEqual([loaded]);
+      expect(el.querySelector('app-load-result')).toBeNull();
+    });
+
+    it('aunque falle el cruce conserva la respuesta de la carga (sin tarjeta)', async () => {
+      bankReports.match.mockReturnValue(throwError(() => httpError(500)));
+      upload$.next(IMPORTED);
+      upload$.complete();
+      await settle();
+
+      expect(internals().loadResults()).toEqual([IMPORTED]);
+      expect(el.querySelector('app-load-result')).toBeNull();
     });
 
     it('muestra engranes en movimiento, el título de proceso y dos subtítulos', () => {
@@ -1477,7 +1817,7 @@ describe('ReconciliationProcess', () => {
       expect(errorButton('Reintentar')!.classList.contains('ant-btn-primary')).toBe(true);
     });
 
-    it('"Volver a la carga" regresa al paso 1 con el mismo archivo y su resumen, sin volver a leerlo', async () => {
+    it('"Volver a la carga" regresa al paso 1 con el mismo reporte y su resumen, sin volver a leerlo', async () => {
       await failUpload(SERVER_ERROR);
 
       errorButton('Volver a la carga')!.click();
@@ -1485,9 +1825,8 @@ describe('ReconciliationProcess', () => {
 
       expect(steps()[0].classList.contains('ant-steps-item-process')).toBeTruthy();
       expect(errorBox()).toBeNull();
-      expect(loadedBox()!.querySelector('.file-loaded__name')?.textContent?.trim()).toBe(
-        'bancolombia_Reporte_Conciliar_20260702_20260706.xlsx',
-      );
+      expect(reportBanks()).toEqual(['Bancolombia']);
+      expect(reportDetails()[0]).toContain('bancolombia_Reporte_Conciliar_20260702_20260706.xlsx');
       expect(legend()!.textContent!.trim()).toBe('Archivo válido');
       expect(bankReports.read).toHaveBeenCalledTimes(1);
       expect(nextButton().disabled).toBe(false);
@@ -1526,6 +1865,22 @@ describe('ReconciliationProcess', () => {
       expect(progress()).toBe(100);
       expect(el.querySelector('.result-kpis')).not.toBeNull();
       expect(steps()[1].classList.contains('ant-steps-item-process')).toBeTruthy();
+    });
+
+    it('"Reintentar" quita el resultado de la carga anterior hasta que llegue el nuevo', async () => {
+      bankReports.match.mockReturnValueOnce(throwError(() => httpError(500)));
+      upload$.next(IMPORTED);
+      upload$.complete();
+      await settle();
+      expect(errorBox()).not.toBeNull();
+      expect(internals().loadResults()).toHaveLength(1);
+
+      errorButton('Reintentar')!.click();
+      await settle();
+
+      expect(internals().loadResults()).toEqual([]);
+      await answer();
+      expect(internals().loadResults()).toEqual([IMPORTED]);
     });
   });
   describe('paso 2 · resultado', () => {
@@ -2862,6 +3217,33 @@ describe('ReconciliationProcess', () => {
     it('sin archivo cargado deja salir sin diálogo', () => {
       expect(leave('/conciliacion')).toBe(true);
       expect(leave('/dashboard')).toBe(true);
+      expect(confirm).not.toHaveBeenCalled();
+    });
+
+    it('con un reporte agregado (aunque la zona de carga quede vacía) pide confirmación', async () => {
+      await drop(xlsx());
+      expect(internals().bankFile()).toBeNull();
+
+      void leave('/conciliacion');
+
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('con un archivo inválido aún sin agregar también pide confirmación', async () => {
+      bankReports.read.mockReturnValue(throwError(() => NOT_A_REPORT));
+      await drop(xlsx());
+
+      void leave('/conciliacion');
+
+      expect(confirm).toHaveBeenCalledTimes(1);
+    });
+
+    it('tras quitar el único reporte deja salir sin diálogo', async () => {
+      await drop(xlsx());
+      removeButton('Bancolombia')!.click();
+      await settle();
+
+      expect(leave('/conciliacion')).toBe(true);
       expect(confirm).not.toHaveBeenCalled();
     });
 

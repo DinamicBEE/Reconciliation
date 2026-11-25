@@ -2,7 +2,8 @@ import { Injectable, computed, inject, signal } from '@angular/core';
 import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
 import { Observable, catchError, debounceTime, of, switchMap, tap } from 'rxjs';
 import { toIsoDate } from '../../../shared/utils/iso-date.util';
-import { CaptureBatchResult, SaleListItem, SalesApiService, SalesListParams } from './sales-api.service';
+import { CatalogService } from '../../../core/services/catalog.service';
+import { SaleListItem, SalesApiService, SalesListParams } from './sales-api.service';
 
 /** Id de `SalesCatalogService.tenderMedia` que recibe `GET /sales` como `tenderMedia`. */
 export type TenderMediaFilter = number | 'all';
@@ -24,16 +25,6 @@ export type SubsidiariaFilter = number | 'all';
 export const SALES_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
 const SEARCH_DEBOUNCE_MS = 300;
 
-function isSameDay(a: Date, b: Date): boolean {
-  return toIsoDate(a) === toIsoDate(b);
-}
-
-/** Tienda y día sobre los que actúa "Reprocesar". */
-export interface ReprocessTarget {
-  date: Date;
-  storeId: number;
-}
-
 /**
  * Estado de "Resumen de venta" con paginación en el servidor sobre `GET /sales`.
  *
@@ -43,6 +34,7 @@ export interface ReprocessTarget {
 @Injectable()
 export class SalesDashboardService {
   private readonly api = inject(SalesApiService);
+  private readonly catalog = inject(CatalogService);
 
   readonly selectedSale = signal<SaleListItem | null>(null);
 
@@ -64,8 +56,10 @@ export class SalesDashboardService {
   }
 
   readonly dateRange = signal<DateRangeFilter>(null);
+  // Ámbito del usuario (7.16 del DED): con una sola ubicación en la sesión arranca filtrada. La empresa
+  // no, porque `GET /sales` aún no filtra por subsidiaria y el select mostraría un filtro que no aplica.
   readonly subsidiariaFilter = signal<SubsidiariaFilter>('all');
-  readonly storeFilter = signal<StoreFilter>('all');
+  readonly storeFilter = signal<StoreFilter>(onlyId(this.catalog.ubicaciones()));
   readonly statusFilter = signal<StatusFilter>('all');
   readonly tenderMediaFilter = signal<TenderMediaFilter>('all');
   readonly search = signal('');
@@ -180,21 +174,6 @@ export class SalesDashboardService {
     return this.api.listAll(this.filters());
   }
 
-  /** Destino de "Reprocesar"; `null` salvo que los filtros acoten a un día y una tienda. */
-  readonly reprocessTarget = computed<ReprocessTarget | null>(() => {
-    const range = this.dateRange();
-    const store = this.storeFilter();
-    if (!range || store === 'all' || !isSameDay(range[0], range[1])) {
-      return null;
-    }
-    return { date: range[0], storeId: store };
-  });
-
-  /** `POST /sales/capture` de un día y una tienda; idempotente (lo existente cuenta como omitido). */
-  reprocessDay(target: ReprocessTarget): Observable<CaptureBatchResult> {
-    return this.api.capture({ ubicacionIds: [target.storeId], dateFrom: toIsoDate(target.date) });
-  }
-
   /** Vuelve a consultar la página actual con los filtros actuales. */
   reload(): void {
     this.refreshTick.update((n) => n + 1);
@@ -207,4 +186,9 @@ export class SalesDashboardService {
   closeSale(): void {
     this.selectedSale.set(null);
   }
+}
+
+// Id de la única entrada del catálogo de la sesión; `'all'` si hay varias o ninguna.
+function onlyId(entries: readonly { id: number }[]): number | 'all' {
+  return entries.length === 1 ? entries[0].id : 'all';
 }

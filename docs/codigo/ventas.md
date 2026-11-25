@@ -24,9 +24,9 @@ etiquetan según el país activo (`CountryProfile`).
   genérico ("Cliente mostrador") no los trae y el Drawer muestra un texto de respaldo.
 - **Pagos**: `payments` es un arreglo para admitir pagos divididos. `Sale.reference` existe aparte
   para que la tabla no tenga que asumir "el primer pago".
-- **`netsuite`** (CU4/CU11 del DED): asiento contable cuando la venta ya está contabilizada; `null`
+- **`netsuite`** (CU7 paso 5 y CU11 del DED): asiento contable cuando la venta ya está contabilizada; `null`
   mientras no. La contabilización es independiente de la conciliación bancaria.
-- **`reconciliation`** (CU4/CU7): la conciliación registrada y su fecha; `null` si la venta sigue
+- **`reconciliation`** (CU7 paso 5 y CU9): la conciliación registrada y su fecha; `null` si la venta sigue
   por conciliar o fue desconciliada. Es la referencia, distinta de `reconciliationStatus` (el estado).
 - **`subsidiariaId`**: id del catálogo de sesión (`CatalogService.subsidiarias()`), no un valor
   propio del mock; alimenta el filtro "Empresa".
@@ -48,9 +48,16 @@ Código: `src/app/shared/models/sale.model.ts`, `src/app/features/sales-dashboar
   estado (`SalesCatalogService`) y búsqueda por folio, documento o cliente. Todos viajan como ids
   del backend. La "x" del range-picker emite `[undefined, undefined]`; se normaliza a `null`.
 - Filtro "Empresa": el select existe pero va deshabilitado con tooltip, porque `GET /sales` aún no
-  filtra por subsidiaria y las ubicaciones del login no traen su subsidiaria.
-- Estado de la fila: `ReconciliationStatusTag` pinta los 3 estados del portal; el `code` del
-  backend usa los mismos valores y un código desconocido cae a "por conciliar".
+  filtra por subsidiaria y las ubicaciones del login no traen su subsidiaria. Arranca en "Todas" para
+  no mostrar un filtro que no aplica.
+- Ámbito por defecto (7.16 del DED): si la sesión tiene **una sola ubicación**, el filtro de tienda
+  arranca en ella. Con varias, en "Todas" (`GET /sales` recibe una sola tienda). El back todavía no
+  limita las ventas al ámbito del usuario.
+- Estado de la fila: ver [#estado-de-conciliacion-de-venta](#estado-de-conciliacion-de-venta).
+- Nota crédito (CU4 paso 5 y 7.29 del DED):
+  - bajo el folio dice "Excluida — registro manual" y en el drawer, "Contabilización: Excluida —
+    registro manual", con un tooltip que explica que no va a NetSuite;
+  - el documento original que corrige todavía no lo trae `GET /sales/{id}`.
 - Drawer: el resumen sale de la fila y el resto de `GET /sales/{id}` (ver
   [#detalle-de-venta](#detalle-de-venta)).
 
@@ -65,6 +72,10 @@ Código: `src/app/features/sales-dashboard/sales-dashboard.*`, `data/sales-dashb
   contacto), Comprobante fiscal (número, CUFE, fecha de facturación, resolución y medios de pago
   DIAN), Productos, Pagos (con el voucher: franquicia, adquirente, aprobación y fecha), Descuentos y
   propinas e Impuestos. "Importes" usa el desglose del detalle si llegó y, si no, los de la fila.
+- Con CUFE, "Comprobante fiscal" agrega el enlace de consulta ante la DIAN (CU7 paso 4):
+  `COUNTRY_PROFILE.invoice.queryUrl(cufe)` (catalogo-vpfe.dian.gov.co, con `encodeURIComponent`). Abre
+  en otra pestaña con `rel="noopener noreferrer"` y su `aria-label` avisa que se abre en una pestaña
+  nueva. Sin CUFE no se muestra.
 - `saleDetail` se descarta si la respuesta es de otra venta (se abrió otra mientras llegaba). Si
   falla, el Drawer lo dice con "Reintentar" y el resumen de la fila sigue visible.
 - `lines` llega vacío en ventas capturadas antes de guardarse los productos; los campos del cliente
@@ -116,30 +127,39 @@ Código: `src/app/features/sales-dashboard/data/sales-api.service.ts`.
 Código: `src/app/features/sales-dashboard/data/sales-catalog.service.ts`.
 
 <a id="reprocesar"></a>
-## "Reprocesar" (`POST /sales/capture`)
+## "Reprocesar" por rango en segundo plano (`POST /sales/capture/jobs`)
 
-- Capture Service, permiso `capture_sales` (`AccessControlService.canReprocessSales`, ver
-  [`sesion-y-acceso.md#permisos-efectivos`](sesion-y-acceso.md#permisos-efectivos)). Sin el
-  permiso el botón no se muestra; el método del componente repite la comprobación como defensa en
-  profundidad.
-- La captura es síncrona desde Facturiza, para una o varias tiendas y un día o rango (hasta 31
-  tiendas × días), e idempotente: repetirla no duplica documentos (cuentan como omitidos). El front
-  la pide para un día y una tienda, por eso el botón solo se habilita cuando los filtros acotan a
-  un día exacto y una tienda (`reprocessTarget()`); el tooltip va en un `<span>` porque un botón
-  `disabled` no dispara hover.
-- Respuestas: 200 todo OK, 207 mixto y 502 con el mismo `CaptureBatchResult` si Facturiza no
-  respondió en ninguna captura. Estados: `OK`, `INCOMPLETE` (faltan o fallaron documentos, o hay
-  conflicto de folio), `ERROR` (Facturiza no respondió o se interrumpió) y `RUNNING` (ya se estaba
-  capturando).
-- La petición va con `SKIP_HTTP_ERROR_ALERT`: los errores no pasan por la alerta genérica porque el
-  502 trae un resultado válido y los 400/404/409 llegan como `ProblemDetail` con `detail`.
-  `describeCaptureResult` / `describeCaptureError` traducen resultado o error (403 sin permiso, 0
-  sin conexión, 409 captura en curso) a un aviso; `reload` indica que entraron documentos nuevos y
-  hay que recargar la tabla.
-- `nzOnOk` devuelve una Promise para que el botón quede en carga mientras dura la captura.
+- CU14 del DED: el usuario elige **rango de fechas, empresa y ubicación**, y el reproceso se ve como
+  una tarea en curso. Capture Service, permiso `capture_sales` (`AccessControlService.canReprocessSales`,
+  ver [`sesion-y-acceso.md#permisos-efectivos`](sesion-y-acceso.md#permisos-efectivos)). Sin el
+  permiso el botón no se muestra; `openReprocess()` repite la comprobación.
+- El botón abre `ReprocessModal`, precargado con el rango y la ubicación de los filtros. "Todas las
+  ubicaciones" manda las de la empresa que tiene la sesión; la relación ubicación → empresa sale de
+  `GET /catalogs/ubicaciones` (`OrganizationCatalogService`). El modal muestra cuántas capturas son
+  (ubicaciones × días); el back acepta hasta 5000 por carga.
+- `POST /sales/capture/jobs` responde 202 al instante con el `jobId`. `CaptureJobService` (en `root`,
+  para que siga al cambiar de pantalla) consulta `GET /sales/capture/jobs/{jobId}` cada 2 s
+  (`timer` + `takeWhile(..., true)`) hasta que deja de estar en `RUNNING`. El `jobId` vive en
+  `sessionStorage` (`sales.captureJob`, con try/catch) para retomar el seguimiento tras recargar. Se
+  limpia al terminar y al cerrar sesión.
+- Solo una carga a la vez: el back responde 409 y el modal deshabilita "Reprocesar" mientras hay una
+  en curso. El seguimiento vive en memoria del servicio: si se reinicia, el `jobId` da 404 y la
+  tarjeta dice que se perdió el seguimiento.
+- `CaptureJobCard`, sobre la tabla:
+  - mientras corre, muestra un `<progress>` nativo (`capturesDone` de `capturesTotal`; sin total
+    queda indeterminado) con su conteo;
+  - al terminar, muestra el resumen en un `role="status"` siempre presente en el DOM, y las
+    capturas con problemas (ubicación, día y motivo) en un `<details>`.
+  - Estilo mínimo del `<progress>` (`accent-color`, ancho): `background` o `border-radius`
+    apagarían el estilo de la plataforma.
+- Si la carga trajo documentos nuevos, `newSalesTick` sube y la pantalla recarga la tabla.
+- Estados: `RUNNING`, `OK`, `INCOMPLETE` (alguna ubicación o día incompleto) y `ERROR` (nada se pudo
+  capturar). Peticiones con `SKIP_HTTP_ERROR_ALERT`. `describeCaptureJob` y `describeCaptureJobError`
+  traducen el resultado y los errores (400 rango inválido, 404, 409, 403, 0) a un aviso.
+- La captura síncrona `POST /sales/capture` (máx. 31 capturas) ya no se usa desde el portal.
 
-Código: `sales-dashboard.ts`, `sales-dashboard.html`, `data/capture-result.util.ts`,
-`data/sales-api.service.ts`.
+Código: `data/capture-job.service.ts`, `data/capture-result.util.ts`, `data/sales-api.service.ts`,
+`reprocess-modal/`, `capture-job-card/`, `sales-dashboard.ts`.
 
 <a id="estado-de-conciliacion-de-venta"></a>
 ## Estado de conciliación de una venta (4 a 3 estados)
@@ -156,8 +176,20 @@ venta) → desconciliado. Ver también
 Impuestos: sin tasa por producto, cada impuesto del país activo (IVA 16 % MX, IVA 19 % CO) se aplica
 a la base gravable de toda la venta (subtotal menos descuento).
 
+Contra el backend, la columna "Estado" pinta el `code` del catálogo
+`GET /sales/catalogs/reconciliation-statuses` con `ReconciliationStatusTag`. Hay 5 estados conocidos:
+- conciliado;
+- por conciliar;
+- desconciliado;
+- `diferencia` ("Con diferencia", naranja): la venta cruzó con el banco por otro monto;
+- `sin_coincidencia` ("Sin coincidencia", volcán): un pago sin transacción del banco.
+
+Un código nuevo se muestra con la descripción del backend (`fallbackLabel`), en gris, en vez de
+disfrazarse de "Por conciliar".
+
 Código: `src/app/features/sales-dashboard/data/sale.util.ts`,
-`src/app/shared/components/sale-status-tag/sale-status-tag.ts`.
+`src/app/shared/components/sale-status-tag/sale-status-tag.ts`,
+`src/app/shared/components/reconciliation-status-tag/reconciliation-status-tag.ts`.
 
 <a id="exportacion"></a>
 ## Exportación del listado

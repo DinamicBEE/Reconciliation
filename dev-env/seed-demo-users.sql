@@ -388,6 +388,17 @@ JOIN app_role r ON r.id = ur.role_id AND r.code = 'ADMIN'
 JOIN app_permission p ON p.code = 'capture_sales'
 ON CONFLICT DO NOTHING;
 
+-- capture_sales también para Contabilidad: la matriz 7.16 del DED le da los reprocesos.
+INSERT INTO app_role_permission (role_id, permission_id)
+SELECT r.id, p.id FROM app_role r JOIN app_permission p ON p.code = 'capture_sales' WHERE r.code = 'CONTABILIDAD'
+ON CONFLICT DO NOTHING;
+INSERT INTO app_user_permission (user_id, permission_id)
+SELECT ur.user_id, p.id
+FROM app_user_role ur
+JOIN app_role r ON r.id = ur.role_id AND r.code = 'CONTABILIDAD'
+JOIN app_permission p ON p.code = 'capture_sales'
+ON CONFLICT DO NOTHING;
+
 -- create_reconciliation (botón "Nueva conciliación", DEV 01197b1) para el rol ADMIN y sus cuentas.
 INSERT INTO app_role_permission (role_id, permission_id)
 SELECT r.id, p.id FROM app_role r JOIN app_permission p ON p.code = 'create_reconciliation' WHERE r.code = 'ADMIN'

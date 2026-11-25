@@ -1,7 +1,10 @@
 <div class="catalogs">
+  <!-- Solo lectura para todos los roles (CU2 del DED) -->
   <p class="catalogs__subtitle">
-          Consulta de solo lectura. Las correcciones a un catálogo o una homologación se solicitan por el canal de soporte.
-        </p>
+    Consulta de solo lectura para todos los roles. Las homologaciones (medios de pago a cuenta puente, ubicaciones y
+    subsidiarias de NetSuite, tributos, establecimientos de adquirencia, bancos) son parametrización de la solución: no
+    se editan desde el portal. Las correcciones a un catálogo o a una homologación se solicitan por el canal de soporte.
+  </p>
 
   <!-- Filtros + tabla (GET /catalogs): MASTER.md "Patrón: card de tabla" -->
   <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
@@ -110,6 +113,9 @@
       <div class="catalog-drawer">
         <section class="catalog-drawer__section">
           <p class="catalog-drawer__description">{{ catalog.description }}</p>
+          <p class="catalog-drawer__readonly text-muted">
+            Solo lectura: este catálogo no se edita desde el portal; las correcciones se piden por soporte.
+          </p>
 
           <div class="info-fields">
             <div class="info-field">

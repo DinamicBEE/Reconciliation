@@ -58,7 +58,7 @@ Código: `src/app/shared/models/catalog-entry.model.ts`.
 <a id="pantalla-catalogos-cargados"></a>
 ## Pantalla "Catálogos cargados"
 
-- CU14 del DED (sección 7.14, prueba 30 de la matriz): relación de los catálogos que el backend
+- CU2 del DED (sección 7.2): relación de los catálogos que el backend
   registra en `catalog_registry` (Core Service), con su número de registros habilitados y fecha de
   última actualización. Dos endpoints: `GET /catalogs?search&type` (lista) y
   `GET /catalogs/items?code&search&page&pageSize` (detalle paginado).
@@ -66,6 +66,8 @@ Código: `src/app/shared/models/catalog-entry.model.ts`.
   la sincronización `POST /netsuite/...`) e `INTERNAL` (propios del sistema). Reemplazan la
   clasificación anterior del front (fiscal, homologación, NetSuite, dato maestro), que no existe en
   el backend. La columna "Origen" muestra `origin` tal como llega.
+- El subtítulo de la pantalla aclara que las homologaciones son parametrización de la solución y no
+  se editan desde el portal (CU2 paso 5); el drawer de cada catálogo repite "Solo lectura".
 - Solo lectura para todos: el portal no tiene mantenimiento de catálogos (DED 2.2) y las
   correcciones se piden por soporte (DED 7.17). El backend acepta altas y ediciones con
   `manage_catalogs`, pero el front no las usa mientras el DED no cambie.
@@ -76,7 +78,7 @@ Código: `src/app/shared/models/catalog-entry.model.ts`.
   `type`). La búsqueda espera 300 ms tras teclear; borrarla aplica en el acto. El backend rechaza
   más de 100 caracteres (400), por eso los campos llevan `maxlength="100"`.
 - El detalle se abre en un Drawer, no en una ruta, porque no tiene flujo propio. Hay catálogos
-  grandes (códigos postales, municipios), así que la búsqueda (CU14 paso 3, contra cualquier
+  grandes (códigos postales, municipios), así que la búsqueda (CU2 paso 3, contra cualquier
   columna) y la paginación son del servidor. `page` es un `linkedSignal` que vuelve a 1 al abrir
   otro catálogo o cambiar la búsqueda; la búsqueda se reinicia al abrir otro catálogo.
 - Cada catálogo trae sus columnas (`key`, `label`, `type`) y cada registro un campo por `key`.

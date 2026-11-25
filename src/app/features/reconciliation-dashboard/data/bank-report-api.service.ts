@@ -4,6 +4,8 @@ import { Observable, map, mergeMap, of, range, switchMap, toArray } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { SKIP_HTTP_ERROR_ALERT } from '../../../core/interceptors/http-error-alert.interceptor';
 import { BankStatementResult } from './bank-statement.util';
+import { RUN_STATUS_BY_CODE } from './reconciliation-api.service';
+import { ReconciliationRun } from './reconciliation-run.model';
 import {
   ReconciliationBankMovement,
   ReconciliationResult,
@@ -123,6 +125,13 @@ export interface BankMatchResults {
   pageSize: number;
 }
 
+/** Todo el resultado del cruce: encabezado, tarjetas y todas las filas (todas las páginas). */
+export interface BankMatchAllResults {
+  reconciliation: ReconciliationHeader;
+  summary: BankMatchSummary;
+  items: BankMatchItem[];
+}
+
 /** Respuesta de `POST /reconciliation/reconciliations/{id}/confirm`: cómo quedaron las ventas. */
 export interface ReconciliationConfirm {
   reconciliation: ReconciliationHeader;
@@ -193,16 +202,17 @@ export class BankReportApiService {
    *
    * @remarks La tabla del paso 2 filtra, ordena y marca líneas en el front, así que necesita todas.
    */
-  allResults(reconciliationId: string): Observable<{ summary: BankMatchSummary; items: BankMatchItem[] }> {
+  allResults(reconciliationId: string): Observable<BankMatchAllResults> {
     return this.results(reconciliationId, 1).pipe(
       switchMap((first) => {
         const pages = first.pageSize > 0 ? Math.ceil(first.total / first.pageSize) : 1;
-        if (pages <= 1) return of({ summary: first.summary, items: first.data });
+        if (pages <= 1) return of({ reconciliation: first.reconciliation, summary: first.summary, items: first.data });
         // El resto de las páginas se pide en paralelo y se reordena.
         return range(2, pages - 1).pipe(
           mergeMap((page) => this.results(reconciliationId, page), RESULTS_CONCURRENCY),
           toArray(),
           map((rest) => ({
+            reconciliation: first.reconciliation,
             summary: first.summary,
             items: [first, ...rest.sort((a, b) => a.page - b.page)].flatMap((page) => page.data),
           })),
@@ -217,6 +227,39 @@ export class BankReportApiService {
       context: skipAlert(),
     });
   }
+}
+
+/** Conciliación mínima desde el encabezado del resultado (no trae empresa, fecha de creación ni ventas). */
+export function runFromHeader(header: ReconciliationHeader): ReconciliationRun {
+  return {
+    id: String(header.id),
+    code: header.code,
+    createdAt: '',
+    companyName: '',
+    storeName: header.store.name,
+    periodStart: header.periodStart,
+    periodEnd: header.periodEnd,
+    status: RUN_STATUS_BY_CODE[header.status.code] ?? 'pendiente',
+    comments: '',
+    salesCount: 0,
+  };
+}
+
+/**
+ * Corrida de la sesión con el estatus del back; sin una de las dos, la que exista.
+ *
+ * @remarks "Desconciliar" solo vive en la sesión (sin endpoint), por eso se conserva.
+ */
+export function mergeRunWithHeader(stored: ReconciliationRun | null, header: ReconciliationHeader | null): ReconciliationRun | null {
+  if (!header) return stored;
+  const remote = runFromHeader(header);
+  if (!stored) return remote;
+  return stored.status === 'desconciliado' ? stored : { ...stored, status: remote.status };
+}
+
+/** `true` si el error es un 404 (la conciliación no existe), no una falla de red o del servidor. */
+export function isNotFound(err: unknown): boolean {
+  return err instanceof HttpErrorResponse && err.status === 404;
 }
 
 function skipAlert(): HttpContext {

@@ -204,3 +204,45 @@
   font-weight: 600;
   color: var(--color-muted-foreground);
 }
+
+// Paso 1: reportes agregados, uno por banco o canal.
+.process-reports {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.process-report {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border: 1px solid var(--color-border);
+  border-radius: 8px;
+}
+
+.process-report__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.process-report__bank {
+  font-size: 14px;
+  color: var(--color-foreground);
+}
+
+.process-report__detail {
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
+}
+
+.process-notice--linked {
+  margin: 12px 0 0;
+}

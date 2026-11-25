@@ -15,7 +15,7 @@ import { formatCatalogValue } from './data/catalog-value.util';
 type TypeFilter = CatalogType | 'all';
 
 /**
- * "Catálogos cargados" (CU14 del DED): catálogos DIAN, NetSuite e internos del backend, de solo lectura.
+ * "Catálogos cargados" (CU2 del DED): catálogos DIAN, NetSuite e internos del backend, de solo lectura.
  *
  * @remarks El detalle se abre en un Drawer, no en una ruta: no tiene flujo propio ni acciones de escritura.
  * @see docs/codigo/catalogos.md#pantalla-catalogos-cargados

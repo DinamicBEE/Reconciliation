@@ -5,6 +5,7 @@ import { environment } from '../../../../environments/environment';
 import { SKIP_HTTP_ERROR_ALERT } from '../../../core/interceptors/http-error-alert.interceptor';
 import {
   BANK_RESULTS_MAX_PAGE_SIZE,
+  BankMatchAllResults,
   BankMatchItem,
   BankMatchResults,
   BankMatchSummary,
@@ -14,6 +15,7 @@ import {
   ReconciliationConfirm,
   ReconciliationHeader,
   describeBankReportError,
+  runFromHeader,
   statementErrorResult,
   toReconciliationResult,
   toResultRow,
@@ -225,27 +227,27 @@ describe('BankReportApiService', () => {
     const resultsReq = (pageNumber: number) =>
       httpMock.expectOne((r) => r.url === `${RECONCILIATIONS}/11/results` && r.params.get('page') === String(pageNumber));
 
-    it('con una sola página devuelve su resumen y sus filas sin pedir más', () => {
-      let received: { summary: BankMatchSummary; items: BankMatchItem[] } | undefined;
+    it('con una sola página devuelve encabezado, resumen y filas sin pedir más', () => {
+      let received: BankMatchAllResults | undefined;
       service.allResults('11').subscribe((r) => (received = r));
 
       resultsReq(1).flush(page(1, [item({ id: 1 }), item({ id: 2 })], 2));
 
-      expect(received).toEqual({ summary: SUMMARY, items: [item({ id: 1 }), item({ id: 2 })] });
+      expect(received).toEqual({ reconciliation: HEADER, summary: SUMMARY, items: [item({ id: 1 }), item({ id: 2 })] });
       httpMock.expectNone((r) => r.url === `${RECONCILIATIONS}/11/results`);
     });
 
     it('sin filas devuelve una lista vacía con el resumen', () => {
-      let received: { summary: BankMatchSummary; items: BankMatchItem[] } | undefined;
+      let received: BankMatchAllResults | undefined;
       service.allResults('11').subscribe((r) => (received = r));
 
       resultsReq(1).flush(page(1, [], 0));
 
-      expect(received).toEqual({ summary: SUMMARY, items: [] });
+      expect(received).toEqual({ reconciliation: HEADER, summary: SUMMARY, items: [] });
     });
 
     it('un pageSize 0 se trata como una sola página', () => {
-      let received: { summary: BankMatchSummary; items: BankMatchItem[] } | undefined;
+      let received: BankMatchAllResults | undefined;
       service.allResults('11').subscribe((r) => (received = r));
 
       resultsReq(1).flush(page(1, [item()], 500, 0));
@@ -255,7 +257,7 @@ describe('BankReportApiService', () => {
     });
 
     it('pide el resto de páginas en paralelo y las une en orden aunque lleguen desordenadas', () => {
-      let received: { summary: BankMatchSummary; items: BankMatchItem[] } | undefined;
+      let received: BankMatchAllResults | undefined;
       service.allResults('11').subscribe((r) => (received = r));
 
       resultsReq(1).flush(page(1, [item({ id: 1 })], 250));
@@ -266,6 +268,7 @@ describe('BankReportApiService', () => {
       third.flush(page(3, [item({ id: 3 })], 250));
       second.flush(page(2, [item({ id: 2 })], 250));
 
+      expect(received?.reconciliation).toEqual(HEADER);
       expect(received?.summary).toEqual(SUMMARY);
       expect(received?.items.map((i) => i.id)).toEqual([1, 2, 3]);
     });
@@ -311,6 +314,35 @@ describe('BankReportApiService', () => {
 
       expect((error as HttpErrorResponse).status).toBe(409);
     });
+  });
+});
+
+describe('runFromHeader', () => {
+  it('arma la conciliación mínima con id en texto, código, tienda y periodo del encabezado', () => {
+    expect(runFromHeader(HEADER)).toEqual({
+      id: '11',
+      code: 'CON-0011',
+      createdAt: '',
+      companyName: '',
+      storeName: 'Cóctel del Mar Chapinero',
+      periodStart: '2026-10-01',
+      periodEnd: '2026-10-15',
+      status: 'pendiente',
+      comments: '',
+      salesCount: 0,
+    });
+  });
+
+  it('traduce el código de estatus del back al estado de la corrida', () => {
+    const withStatus = (code: string) => runFromHeader({ ...HEADER, status: { code, description: code } }).status;
+
+    expect(withStatus('por_conciliar')).toBe('pendiente');
+    expect(withStatus('conciliado')).toBe('conciliado');
+    expect(withStatus('desconciliado')).toBe('desconciliado');
+  });
+
+  it('un estatus desconocido queda como pendiente', () => {
+    expect(runFromHeader({ ...HEADER, status: { code: 'otro', description: 'Otro' } }).status).toBe('pendiente');
   });
 });
 

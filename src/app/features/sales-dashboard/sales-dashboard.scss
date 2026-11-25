@@ -11,6 +11,12 @@
 
 
 
+// Nota crédito excluida de NetSuite: texto normal bajo el folio (la celda es monoespaciada).
+.sale-excluded {
+  font-family: var(--font-body);
+  white-space: nowrap;
+}
+
 // --- Drawer de detalle de venta --------------------------------------------
 .sale-drawer {
   display: flex;
@@ -118,6 +124,13 @@
 // El CUFE es un hash de 96 caracteres sin espacios: se parte donde haga falta.
 .sale-drawer__cufe {
   word-break: break-all;
+}
+
+// Enlace externo (consulta DIAN): texto + icono alineados.
+.sale-drawer__external {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
 }
 
 .sale-drawer__note {

@@ -123,8 +123,8 @@ Código: `user-detail.ts`, `user-detail.html`, `user-detail.scss`.
 - **Contraseña.** `POST /users/{id}/reset-password` genera una temporal, obliga a cambiarla al entrar
   y cierra todas las sesiones. La temporal se muestra en el toast y en "Organización" mientras siga
   pendiente; es de solo lectura (el front nunca la define) y se copia para entregarla por el medio
-  acordado con el cliente (DED, CU3 paso 2).
-- **Desbloqueo (CU3 paso 5).** `PATCH /users/{id}/unlock` también reinicia los intentos fallidos y
+  acordado con el cliente (DED, CU6 paso 2).
+- **Desbloqueo (CU6 paso 5).** `PATCH /users/{id}/unlock` también reinicia los intentos fallidos y
   `lockedUntil`. No hay endpoint para consultar el bloqueo, así que el botón está disponible para toda
   cuenta con `backendUserId`, no solo cuando se ve bloqueada. El 403 (falta `manage_users`) y el 404
   los avisa el interceptor.

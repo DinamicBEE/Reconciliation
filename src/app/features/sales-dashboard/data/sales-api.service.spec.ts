@@ -2,7 +2,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { SKIP_HTTP_ERROR_ALERT } from '../../../core/interceptors/http-error-alert.interceptor';
-import { CaptureBatchResult, SALES_MAX_PAGE_SIZE, SaleListItem, SalesApiService, SalesListPage } from './sales-api.service';
+import { CaptureJob, SALES_MAX_PAGE_SIZE, SaleListItem, SalesApiService, SalesListPage } from './sales-api.service';
 
 // `environment.apiUrl` es '' en desarrollo/pruebas: las rutas son relativas.
 function item(id: number): SaleListItem {
@@ -26,19 +26,25 @@ function page(pageNumber: number, ids: number[], total: number, pageSize = SALES
   return { data: ids.map(item), total, page: pageNumber, pageSize };
 }
 
-const CAPTURE_RESULT: CaptureBatchResult = {
-  status: 'OK',
-  capturedCount: 2,
-  insertedCount: 2,
-  skippedCount: 0,
-  failedCount: 0,
-  capturedAmount: 200,
-  dateFrom: '2026-10-20',
+const CAPTURE_JOB: CaptureJob = {
+  jobId: 'job-1',
+  status: 'RUNNING',
+  dateFrom: '2026-10-19',
   dateTo: '2026-10-20',
   locationsRequested: 1,
-  daysRequested: 1,
-  declaredCount: 2,
-  locations: [],
+  daysRequested: 2,
+  capturesTotal: 2,
+  capturesDone: 0,
+  declaredCount: 0,
+  capturedCount: 0,
+  insertedCount: 0,
+  skippedCount: 0,
+  failedCount: 0,
+  capturedAmount: 0,
+  requestedBy: 'ana',
+  startedAt: '2026-10-21T10:00:00',
+  finishedAt: null,
+  problems: [],
 };
 
 describe('SalesApiService', () => {
@@ -189,33 +195,56 @@ describe('SalesApiService', () => {
     });
   });
 
-  describe('capture', () => {
-    it('hace POST /sales/capture con el cuerpo y sin la alerta genérica de errores', () => {
-      let result: CaptureBatchResult | undefined;
-      service.capture({ ubicacionIds: [7], dateFrom: '2026-10-20' }).subscribe((r) => (result = r));
+  describe('startCaptureJob', () => {
+    it('hace POST /sales/capture/jobs con el cuerpo y sin la alerta genérica de errores', () => {
+      let result: CaptureJob | undefined;
+      const request = { ubicacionIds: [7, 8], dateFrom: '2026-10-19', dateTo: '2026-10-20' };
+      service.startCaptureJob(request).subscribe((r) => (result = r));
 
-      const req = httpMock.expectOne('/sales/capture');
+      const req = httpMock.expectOne('/sales/capture/jobs');
       expect(req.request.method).toBe('POST');
-      expect(req.request.body).toEqual({ ubicacionIds: [7], dateFrom: '2026-10-20' });
+      expect(req.request.body).toEqual(request);
       expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
-      req.flush(CAPTURE_RESULT);
+      req.flush(CAPTURE_JOB, { status: 202, statusText: 'Accepted' });
 
-      expect(result).toEqual(CAPTURE_RESULT);
+      expect(result).toEqual(CAPTURE_JOB);
     });
 
-    it('propaga el 502 con el CaptureBatchResult en el cuerpo del error', () => {
-      const body: CaptureBatchResult = { ...CAPTURE_RESULT, status: 'ERROR', insertedCount: 0 };
+    it('propaga el 409 (otra carga en curso) con su ProblemDetail', () => {
       let error: HttpErrorResponse | undefined;
-      service.capture({ ubicacionIds: [7], dateFrom: '2026-10-20', dateTo: '2026-10-21' }).subscribe({
-        error: (e) => (error = e),
-      });
+      service.startCaptureJob({ ubicacionIds: [7], dateFrom: '2026-10-20' }).subscribe({ error: (e) => (error = e) });
 
-      const req = httpMock.expectOne('/sales/capture');
-      expect(req.request.body).toEqual({ ubicacionIds: [7], dateFrom: '2026-10-20', dateTo: '2026-10-21' });
-      req.flush(body, { status: 502, statusText: 'Bad Gateway' });
+      httpMock.expectOne('/sales/capture/jobs').flush({ detail: 'Ya hay una carga' }, { status: 409, statusText: 'Conflict' });
 
-      expect(error?.status).toBe(502);
-      expect(error?.error).toEqual(body);
+      expect(error?.status).toBe(409);
+      expect(error?.error).toEqual({ detail: 'Ya hay una carga' });
+    });
+  });
+
+  describe('captureJob', () => {
+    it('hace GET /sales/capture/jobs/{id} sin la alerta genérica de errores', () => {
+      let result: CaptureJob | undefined;
+      service.captureJob('job-1').subscribe((r) => (result = r));
+
+      const req = httpMock.expectOne('/sales/capture/jobs/job-1');
+      expect(req.request.method).toBe('GET');
+      expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+      const done: CaptureJob = { ...CAPTURE_JOB, status: 'OK', capturesDone: 2 };
+      req.flush(done);
+
+      expect(result).toEqual(done);
+    });
+
+    it('codifica el id en la ruta', () => {
+      service.captureJob('a/b c').subscribe();
+      httpMock.expectOne('/sales/capture/jobs/a%2Fb%20c').flush(CAPTURE_JOB);
+    });
+
+    it('propaga el 404 (el servicio se reinició)', () => {
+      let status: number | undefined;
+      service.captureJob('job-1').subscribe({ error: (e: HttpErrorResponse) => (status = e.status) });
+      httpMock.expectOne('/sales/capture/jobs/job-1').flush(null, { status: 404, statusText: 'Not Found' });
+      expect(status).toBe(404);
     });
   });
 });

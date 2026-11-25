@@ -68,7 +68,7 @@ export const routes: Routes = [
           import('./features/difference-management/difference-management').then((m) => m.DifferenceManagement),
       },
       {
-        // Sin `data.permission`: solo lectura para cualquier usuario autenticado (CU14; el back no pide permiso).
+        // Sin `data.permission`: solo lectura para cualquier usuario autenticado (CU2 del DED; el back no pide permiso).
         path: 'catalogos',
         loadComponent: () => import('./features/catalogs/catalogs').then((m) => m.Catalogs),
         data: { title: 'Catálogos cargados' },

@@ -1,0 +1,78 @@
+<nz-modal [nzVisible]="open()" nzTitle="Reprocesar ventas" [nzFooter]="footer" nzWidth="520px" (nzOnCancel)="close()">
+  <ng-container *nzModalContent>
+    <p class="reprocess__intro">
+      Se vuelven a traer de Facturiza las ventas del rango elegido. Las que ya existen no se duplican y el proceso
+      sigue en segundo plano.
+    </p>
+
+    <div class="reprocess__form">
+      <div class="reprocess__field">
+        <label class="reprocess__label" for="reprocess-range">Rango de fechas</label>
+        <nz-range-picker
+          id="reprocess-range"
+          class="reprocess__control"
+          nzFormat="dd/MM/yyyy"
+          [ngModel]="range()"
+          (ngModelChange)="onRangeChange($event)"
+        />
+      </div>
+
+      <div class="reprocess__field">
+        <label class="reprocess__label" for="reprocess-company">Empresa</label>
+        <nz-select
+          id="reprocess-company"
+          class="reprocess__control"
+          nzPlaceHolder="Selecciona una empresa"
+          [ngModel]="companyId()"
+          (ngModelChange)="onCompanyChange($event)"
+        >
+          @for (opt of companyOptions(); track opt.value) {
+            <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+          }
+        </nz-select>
+      </div>
+
+      <div class="reprocess__field">
+        <label class="reprocess__label" for="reprocess-store">{{ country.vocabulary.location }}</label>
+        <nz-select
+          id="reprocess-store"
+          class="reprocess__control"
+          [nzDisabled]="companyId() === null"
+          [ngModel]="storeId()"
+          (ngModelChange)="storeId.set($event)"
+        >
+          @for (opt of storeOptions(); track opt.value) {
+            <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+          }
+        </nz-select>
+      </div>
+    </div>
+
+    @if (jobRunning()) {
+      <p class="reprocess__hint reprocess__hint--warning">Ya hay un reproceso en curso; espera a que termine.</p>
+    } @else if (captures() > 0) {
+      <p class="reprocess__hint">
+        {{ ubicacionIds().length }} {{ ubicacionIds().length === 1 ? 'ubicación' : 'ubicaciones' }} ×
+        {{ days() }} {{ days() === 1 ? 'día' : 'días' }} = {{ captures() }}
+        {{ captures() === 1 ? 'captura' : 'capturas' }}.
+      </p>
+    }
+  </ng-container>
+
+  <ng-template #footer>
+    <button nz-button type="button" (click)="close()">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+      </svg>
+      Cancelar
+    </button>
+    <button nz-button nzType="primary" type="button" [disabled]="!canStart()" [nzLoading]="starting()" (click)="start()">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M20 20v-5h-5" />
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4.6 15a8 8 0 0 0 14.4 3.4M19.4 9A8 8 0 0 0 5 5.6" />
+      </svg>
+      Reprocesar
+    </button>
+  </ng-template>
+</nz-modal>

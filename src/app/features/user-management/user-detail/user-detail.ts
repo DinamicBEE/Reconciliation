@@ -654,7 +654,7 @@ export class UserDetail {
     });
   }
 
-  // CU3 paso 5: `PATCH /users/{id}/unlock`; disponible siempre que haya `backendUserId`.
+  // CU6 paso 5: `PATCH /users/{id}/unlock`; disponible siempre que haya `backendUserId`.
   // Ver docs/codigo/usuarios-pantallas.md#detalle-seguridad-y-acceso
   protected onUnlockBackendClick(): void {
     const user = this.user();
@@ -683,7 +683,7 @@ export class UserDetail {
     });
   }
 
-  // Copia la temporal para entregarla por el medio acordado (DED, CU3 paso 2).
+  // Copia la temporal para entregarla por el medio acordado (DED, CU6 paso 2).
   protected async onCopyTemporaryPassword(value: string): Promise<void> {
     try {
       await navigator.clipboard.writeText(value);

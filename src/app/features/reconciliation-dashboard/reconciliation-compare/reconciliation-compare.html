@@ -5,11 +5,11 @@
       <div class="summary-strip" style="--summary-strip-cols: 3">
         <div class="summary-strip__item">
           <span class="summary-strip__label">Conciliación</span>
-          <span class="summary-strip__value font-mono">{{ run.id }}</span>
+          <span class="summary-strip__value font-mono">{{ run.code }}</span>
         </div>
         <div class="summary-strip__item">
           <span class="summary-strip__label">Fecha de creación</span>
-          <span class="summary-strip__value">{{ formatDate(run.createdAt) }}</span>
+          <span class="summary-strip__value">{{ createdLabel() }}</span>
         </div>
         <div class="summary-strip__item">
           <span class="summary-strip__label">Estatus</span>
@@ -17,7 +17,7 @@
         </div>
         <div class="summary-strip__item">
           <span class="summary-strip__label">Empresa</span>
-          <span class="summary-strip__value">{{ run.companyName }}</span>
+          <span class="summary-strip__value">{{ run.companyName || '—' }}</span>
         </div>
         <div class="summary-strip__item">
           <span class="summary-strip__label">Restaurante</span>
@@ -28,18 +28,175 @@
           <span class="summary-strip__value">{{ formatDate(run.periodStart) }} – {{ formatDate(run.periodEnd) }}</span>
         </div>
       </div>
+      @if (files().length > 0) {
+        <p class="compare-files">
+          Reportes del banco:
+          @for (file of files(); track file.fileId; let last = $last) {
+            <span>{{ file.bankName }} · {{ file.fileName }}</span>{{ last ? '' : '; ' }}
+          }
+        </p>
+      }
     </nz-card>
 
-    <nz-card class="compare-placeholder" [nzBodyStyle]="{ padding: '48px 24px' }">
-      <div class="compare-placeholder__body">
-        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M7 7h13M7 7l3-3M7 7l3 3M17 17H4M17 17l-3-3M17 17l-3 3" />
-        </svg>
-        <strong>Comparativa de movimientos POS vs. banco</strong>
-        <span class="text-muted">Esta vista está pendiente por definir.</span>
-      </div>
-    </nz-card>
+    @if (result(); as res) {
+      <!-- KPI del cruce: el activo pone sus líneas primero -->
+      <section class="result-kpis">
+        @for (def of resultKpis; track def.key) {
+          <nz-card
+            [class]="'status-card status-card--clickable status-card-' + def.variant"
+            [class.status-card--active]="focus() === def.status"
+            [nzBodyStyle]="{ padding: '16px 20px' }"
+            role="button"
+            tabindex="0"
+            [attr.aria-pressed]="focus() === def.status"
+            [attr.aria-label]="'Mostrar primero: ' + def.label"
+            (click)="toggleFocus(def.status)"
+            (keydown.enter)="toggleFocus(def.status)"
+            (keydown.space)="toggleFocus(def.status); $event.preventDefault()"
+          >
+            <div class="status-card__body">
+              <span class="status-card__icon">
+                @switch (def.variant) {
+                  @case ('success') {
+                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m8 12 3 3 5-6" />
+                    </svg>
+                  }
+                  @case ('warning') {
+                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 3 2 20h20L12 3Z" />
+                      <path stroke-linecap="round" d="M12 10v4M12 17.5v.01" />
+                    </svg>
+                  }
+                  @default {
+                    <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <circle cx="12" cy="12" r="9" />
+                      <path stroke-linecap="round" d="m9 9 6 6M15 9l-6 6" />
+                    </svg>
+                  }
+                }
+              </span>
+              <div class="status-card__text">
+                <span class="status-card__label">{{ def.label }}</span>
+                <span class="status-card__value font-mono">
+                  {{ res.kpis[def.key].count | number }}
+                  <span class="status-card__percentage">({{ res.kpis[def.key].percentage | number: '1.1-1' }}%)</span>
+                </span>
+              </div>
+            </div>
+          </nz-card>
+        }
+      </section>
+
+      <!-- Tabla del cruce (la misma del paso 2, de solo lectura) -->
+      <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+        <nz-table
+          #tbl
+          [nzData]="tableRows()"
+          [nzPageSize]="10"
+          [nzPageIndex]="pageIndex()"
+          (nzPageIndexChange)="pageIndex.set($event)"
+          nzSize="middle"
+          nzNoResult="No hay movimientos que mostrar."
+        >
+          <thead>
+            <tr>
+              <th style="width: 120px">Fecha</th>
+              <th>Referencias</th>
+              <th class="text-right" style="width: 170px">POS</th>
+              <th class="text-right" style="width: 170px">Banco</th>
+              <th class="text-center" style="width: 160px">Estado</th>
+              <th class="col-truncate" style="--col-max-width: 220px">Notas</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of tbl.data; track row.id) {
+              <tr>
+                <td class="font-mono">{{ row.date | date: 'dd/MM/yyyy' }}</td>
+                <td>
+                  <div class="cell-title font-mono">{{ row.reference }}</div>
+                  <div class="cell-subtitle">{{ row.channel }}</div>
+                </td>
+                <td class="text-right font-mono">
+                  @if (row.pos) {
+                    {{ row.pos.amount | money }}
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+                <td class="text-right font-mono">
+                  @if (row.bank.length > 0) {
+                    {{ bankAmountOf(row) | money }}
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+                <td class="cell-indicator"><app-result-status-tag [status]="row.status" /></td>
+                <td class="col-truncate" style="--col-max-width: 220px" [attr.title]="row.comment || null">
+                  @if (row.comment) {
+                    {{ row.comment }}
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </nz-table>
+      </nz-card>
+
+      <!-- Pendiente: puede seguir en el proceso (cargar más reportes o confirmar) -->
+      @if (canContinue()) {
+        <footer class="compare-footer">
+          <button nz-button nzType="primary" type="button" (click)="continueProcess()">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6" />
+            </svg>
+            Continuar conciliación
+          </button>
+        </footer>
+      }
+    } @else {
+      <nz-card [nzBodyStyle]="{ padding: '48px 24px' }">
+        <div class="compare-empty">
+          @if (loading()) {
+            <span class="text-muted">Cargando el resultado del cruce…</span>
+          } @else if (loadFailed()) {
+            <strong>No se pudo cargar el resultado del cruce.</strong>
+            <button nz-button type="button" (click)="reload()">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+              </svg>
+              Reintentar
+            </button>
+          } @else {
+            <strong>{{ files().length === 0 ? 'Esta conciliación aún no tiene reportes del banco.' : 'Los reportes aún no se cruzan contra las ventas.' }}</strong>
+            @if (canContinue()) {
+              <button nz-button nzType="primary" type="button" (click)="continueProcess()">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6" />
+                </svg>
+                Continuar conciliación
+              </button>
+            }
+          }
+        </div>
+      </nz-card>
+    }
   </div>
+} @else if (loading()) {
+  <p class="text-muted">Cargando la conciliación…</p>
+} @else if (loadFailed() && !loadFailedNotFound()) {
+  <p>
+    No se pudo cargar la conciliación.
+    <button nz-button nzType="link" type="button" (click)="reload()">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+      </svg>
+      Reintentar
+    </button>
+  </p>
 } @else {
   <p>
     Esta conciliación no existe.

@@ -68,13 +68,13 @@ export interface SalePayment {
 /** Estado comercial de la venta (no el de conciliación). */
 export type SaleStatus = 'completada' | 'cancelada';
 
-/** Asiento NetSuite de una venta contabilizada (CU4/CU11 del DED). */
+/** Asiento NetSuite de una venta contabilizada (CU7 paso 5 y CU11 del DED). */
 export interface NetSuiteReference {
   entryId: string; // Id del asiento contable en NetSuite
   postedAt: string; // ISO datetime en que se contabilizó
 }
 
-/** Conciliación registrada de una venta ya conciliada (CU4/CU7 del DED). */
+/** Conciliación registrada de una venta ya conciliada (CU7 paso 5 y CU9 del DED). */
 export interface SaleReconciliationReference {
   id: string; // Id de la conciliación relacionada
   date: string; // ISO date en que se concilió

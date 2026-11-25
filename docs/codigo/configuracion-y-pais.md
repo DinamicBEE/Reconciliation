@@ -61,7 +61,7 @@ Código: `src/environments/environment.ts`, `environment.co.ts`, `api-url.ts`
 | `conciliacion/:runId` | `view_reconciliation` | Comparativa POS vs. banco de una conciliación (id `CON-0001`, ver `ReconciliationRunsStore`) |
 | `conciliacion/:runId/proceso` | `import_settlements` | Proceso en 3 pasos; `confirmLeaveGuard` pide confirmar al salir con un archivo cargado |
 | `conciliacion/:tenderMedia/diferencias/:orderId` | `view_reconciliation` | Cuatro segmentos: no choca con las de dos y tres |
-| `catalogos` | — | Solo lectura para cualquier usuario autenticado (CU14); el backend no pide permiso ([catalogos.md](catalogos.md#pantalla-catalogos-cargados)) |
+| `catalogos` | — | Solo lectura para cualquier usuario autenticado (CU2 del DED); el backend no pide permiso ([catalogos.md](catalogos.md#pantalla-catalogos-cargados)) |
 | `perfil` | — | Abierta a cualquier usuario autenticado |
 | `gestion-de-roles`, `/nuevo`, `/:code` | `manage_roles` | Por permiso, no por rol: un DEV limpio no tiene roles y el backend pide `manage_roles` para administrarlos. |
 | `usuarios`, `usuarios/:userId` | `manage_users` | El alta es un modal de `usuarios`, sin ruta propia |

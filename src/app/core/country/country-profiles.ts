@@ -29,7 +29,7 @@ const MEXICO: CountryProfile = {
     hasCfdiFields: true,
     queryLabel: 'Verificación SAT',
     queryLinkText: 'Verificar CFDI en el SAT',
-    queryUrl: (uuid) => `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${uuid}`,
+    queryUrl: (uuid) => `https://verificacfdi.facturaelectronica.sat.gob.mx/default.aspx?id=${encodeURIComponent(uuid)}`,
   },
   vocabulary: {
     location: 'Sucursal',
@@ -70,7 +70,7 @@ const COLOMBIA: CountryProfile = {
     hasCfdiFields: false,
     queryLabel: 'Consulta DIAN',
     queryLinkText: 'Ver documento en la DIAN',
-    queryUrl: (cufe) => `https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=${cufe}`,
+    queryUrl: (cufe) => `https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=${encodeURIComponent(cufe)}`,
   },
   vocabulary: {
     location: 'Ubicación',

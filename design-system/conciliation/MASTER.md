@@ -2248,7 +2248,7 @@ había forma de traducir su rol real a algo que este frontend reconociera.
 Dos piezas nuevas del backend real conectadas al frontend — cambio de
 backend a "coctel_midd" (rama `feature/login`, sucesor de coctel-del-mar,
 mismo contrato): el endpoint de desbloqueo (`PATCH /users/{id}/unlock`,
-CU3 paso 5) y las listas `subsidiarias`/`ubicaciones` que ya venían en
+CU6 paso 5) y las listas `subsidiarias`/`ubicaciones` que ya venían en
 `UserSummaryDto` pero no se usaban (ver punto 6 de la actualización
 anterior).
 
@@ -2328,7 +2328,7 @@ anterior).
 
 ### Actualización: acuerdos con backend — inactividad y contraseña temporal
 
-**Expiración de sesión por inactividad** (DED 7.2 paso 5). Contrato:
+**Expiración de sesión por inactividad** (DED 7.5, CU5). Contrato:
 `POST /auth/refresh` con un refresh token que lleva más de 30 minutos sin
 actividad (parámetro del backend) responde `401` con body
 `{ "error": "Sesion expirada por inactividad…", "code": "SESSION_IDLE_TIMEOUT" }`.
@@ -2354,7 +2354,7 @@ actividad (parámetro del backend) responde `401` con body
    backend ya invalidó ese refresh token). Pendiente del lado del backend:
    devolver ese 401 con `code`.
 
-**Contraseña inicial generada por el backend** (DED 7.3 paso 2). El detalle
+**Contraseña inicial generada por el backend** (DED 7.6, CU6 paso 2). El detalle
 del usuario (`GET /users/{id}`) trae la key `temporaryPassword`; si llega y no
 está vacía, se muestra en la sección "Organización" de `user-detail` (solo
 lectura también en modo edición, con botón de copiar).
@@ -2413,11 +2413,10 @@ defecto). La configuración de build `co` lo reemplaza por
    direcciones) y los textos internos de ng-zorro. El CSV exportado usa
    punto decimal en ambos países.
 
-## Patrón: catálogos cargados (consulta de solo lectura, CU14 del DED)
+## Patrón: catálogos cargados (consulta de solo lectura, CU2 del DED)
 
 `features/catalogs/` (`/catalogos`, permiso `view_catalogs`) — primera
-pantalla construida contra el DED de Cóctel del Mar (sección 7.14, prueba 30
-de la matriz). Relación de catálogos con su número de registros y fecha de
+pantalla construida contra el DED de Cóctel del Mar (sección 7.2). Relación de catálogos con su número de registros y fecha de
 actualización; abrir uno muestra sus filas con búsqueda. **Sin ninguna acción
 de modificación para ningún rol** (DED 2.2: no hay pantallas de
 mantenimiento, las correcciones van por soporte) — el propio
@@ -2450,7 +2449,7 @@ mantenimiento, las correcciones van por soporte) — el propio
    va en `nzNoResult="..."`.
 5. **Datos mock del cliente, no del resto de la app**: tender media
    (100/102/108/201/205), Major/Family Group y los 8 prefijos de ubicación
-   salen del DED (7.21 y 7.23); cuentas contables, códigos de establecimiento
+   salen del DED (7.21 y 7.25); cuentas contables, códigos de establecimiento
    e ids de tienda Rappi son ilustrativos. Los catálogos fiscales, la
    homologación de impuestos y los códigos de impuesto de NetSuite dependen
    del país (`country-catalogs.mx.ts`: SAT / `country-catalogs.co.ts`: DIAN);
@@ -2473,7 +2472,7 @@ mantenimiento, las correcciones van por soporte) — el propio
 
 Tras el pull de `coctel_midd` `feature/login` (commits "add feature login
 users lists" / "add close session feature, view first pwd..."): el backend
-implementó CU3 completo (alta/lista/edición/estado/verificación de correo de
+implementó CU6 completo (alta/lista/edición/estado/verificación de correo de
 usuarios) y expandió el contrato de errores. Ver también el mensaje de chat
 donde se listaron los endpoints nuevos — este bloque documenta lo que
 CAMBIÓ en el frontend a partir de ahí.
@@ -3224,10 +3223,56 @@ con breadcrumb, también cabe en 72px.
 
 `/login` y `/cambiar-password` (fuera del shell) quedan como están.
 
+### Actualización: detalle de conciliación y varios reportes (DED, seguimiento v2.0)
+
+1. **Detalle de conciliación** (`/conciliacion/:runId`):
+   - arriba, la franja `.summary-strip` de 3 columnas con una línea de reportes ligados;
+   - en medio, los 3 KPI `.status-card` clicables;
+   - abajo, la tabla del paso 2 en `.table-card` **sin checkbox ni acciones**.
+   - Pie alineado a la derecha con "Continuar conciliación" si sigue pendiente. Estado vacío
+     centrado con el motivo y el mismo botón.
+2. **Paso 1 con varios reportes:** bajo la zona de carga, una lista (`.process-reports`, `role="list"`
+   porque es `flex` sin viñetas):
+   - cada reporte es una fila con borde de 1px y radio de 8px: banco en 14px y detalle en 12px
+     atenuado (archivo, registros, total);
+   - a la derecha, "Quitar" (`nzType="text"`, icono de papelera + label).
+
+   Los reportes ya ligados se listan en un `.process-notice` aparte.
+3. **"Resultado de la carga" oculta** por ahora (el componente sigue disponible).
+4. **Nota crédito en ventas:** bajo el folio, un `.cell-subtitle` en la fuente del cuerpo (la celda es
+   monoespaciada) con "Excluida — registro manual" y un tooltip. En el drawer, el campo
+   "Contabilización".
+
+### Actualización: alineación con el DED de observaciones (15-oct)
+
+1. **Estado de venta:** `ReconciliationStatusTag` suma "Con diferencia" (`orange`) y "Sin
+   coincidencia" (`volcano`). Un código desconocido usa la descripción del backend en gris
+   (`default`); ya no se muestra como "Por conciliar".
+2. **Reprocesar por rango (CU14):**
+   - El botón de la toolbar siempre está habilitado (con `capture_sales`) y abre un modal de 520px
+     con label 13px semibold + control a todo el ancho: rango, empresa y ubicación. Bajo los campos,
+     una pista con "N ubicaciones × M días = K capturas".
+   - Pie del modal: "Cancelar" + "Reprocesar" (icono + label).
+3. **Tarea en curso:** `CaptureJobCard` sobre la card de la tabla, con borde izquierdo de 4px
+   (primario mientras corre; éxito, advertencia o error al terminar).
+   - Mientras corre: un **`<progress>` nativo** con estilo mínimo (`accent-color`, `inline-size:
+     100%`).
+   - Al terminar: el resumen en `role="status"` (siempre en el DOM) y las capturas con problemas en
+     un `<details>` con fondo de advertencia. Botón "Cerrar" solo al terminar.
+4. **Resultado de la carga (CU8 paso 6):**
+   - Card propia en el paso 2 del proceso, sobre los KPI: título 16px bold, subtítulo con banco,
+     archivo y rango.
+   - 4 métricas en grid (leídos, incorporados, omitidos por duplicado, con error; esta en rojo si es
+     mayor que 0) y las líneas rechazadas en un `<details>` con fondo de error.
+5. **Enlace externo (consulta DIAN):** `<a target="_blank" rel="noopener noreferrer">` con icono de
+   "abrir fuera" de 14px, `inline-flex` + `gap: 4px`, y un `aria-label` que agrega "(se abre en una
+   pestaña nueva)" al texto visible.
+
 ### Actualización: conciliación ligada a sus reportes (rama conciliations, 131475b)
 
 1. **Paso 1:** sobre la zona de carga, campo **"Banco o canal"** (label 13px semibold + `nz-select` de
-   máx. 320px, `nzLoading` mientras llega `GET /reconciliations/banks`). Un solo reporte por ahora.
+   máx. 320px, `nzLoading` mientras llega `GET /reconciliations/banks`). Varios reportes, uno por banco
+   (ver la actualización de "Detalle de conciliación y varios reportes").
    Si la conciliación ya está confirmada, una nota `.process-notice` lo dice y el select queda
    deshabilitado.
 2. **Paso 2:** el botón primario del pie dice **"Confirmar conciliación"** (icono de escudo) y usa

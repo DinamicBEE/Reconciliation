@@ -1,4 +1,4 @@
-// Contrato de solo lectura de "Catálogos cargados" (CU14 del DED, 7.14): `GET /catalogs` y `GET /catalogs/items`.
+// Contrato de solo lectura de "Catálogos cargados" (CU2 del DED, 7.2): `GET /catalogs` y `GET /catalogs/items`.
 
 /**
  * Tipo de catálogo del backend: fijo de la DIAN, sincronizado desde NetSuite o interno del sistema.

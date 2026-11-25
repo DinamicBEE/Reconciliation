@@ -1,22 +1,26 @@
 import { formatNumber } from '@angular/common';
-import { HttpErrorResponse } from '@angular/common/http';
-import { WritableSignal, signal } from '@angular/core';
+import { WritableSignal, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { es_ES, provideNzI18n } from 'ng-zorro-antd/i18n';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { ModalOptions, NzModalService } from 'ng-zorro-antd/modal';
 import { NzOptionComponent, NzSelectComponent } from 'ng-zorro-antd/select';
+import { NzTooltipDirective } from 'ng-zorro-antd/tooltip';
 import { Subject, of, throwError } from 'rxjs';
 import { AccessControlService } from '../../core/auth/access-control.service';
 import { ACTIVE_COUNTRY, provideCountry } from '../../core/country/active-country';
+import { COUNTRY_PROFILES } from '../../core/country/country-profiles';
+import { CountryProfile } from '../../core/country/country.model';
 import { MoneyPipe } from '../../core/country/money.pipe';
 import { CatalogService } from '../../core/services/catalog.service';
+import { OrganizationCatalogService } from '../../core/services/organization-catalog.service';
 import { PermissionKey } from '../../shared/models/access.model';
-import { CaptureBatchResult, SaleDetail, SaleListItem } from './data/sales-api.service';
+import { CaptureJobService } from './data/capture-job.service';
+import { CaptureJob, SaleDetail, SaleListItem } from './data/sales-api.service';
 import { SalesCatalogService } from './data/sales-catalog.service';
-import { DateRangeFilter, ReprocessTarget, SalesDashboardService } from './data/sales-dashboard.service';
+import { DateRangeFilter, SalesDashboardService } from './data/sales-dashboard.service';
+import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { SalesDashboard } from './sales-dashboard';
 
 const STORES = [
@@ -122,21 +126,18 @@ function saleDetail(overrides: Partial<SaleDetail> = {}): SaleDetail {
   };
 }
 
-function captureResult(overrides: Partial<CaptureBatchResult> = {}): CaptureBatchResult {
+// Doble de `CaptureJobService` (root): la tarjeta y el modal tienen su propia spec.
+function createCaptureJobsStub() {
+  const job = signal<CaptureJob | null>(null);
+  const followError = signal<string | null>(null);
   return {
-    status: 'OK',
-    capturedCount: 3,
-    insertedCount: 2,
-    skippedCount: 1,
-    failedCount: 0,
-    capturedAmount: 300,
-    dateFrom: '2026-10-20',
-    dateTo: '2026-10-20',
-    locationsRequested: 1,
-    daysRequested: 1,
-    declaredCount: 3,
-    locations: [],
-    ...overrides,
+    job,
+    scope: signal(''),
+    followError,
+    running: computed(() => job()?.status === 'RUNNING' && !followError()),
+    newSalesTick: signal(0),
+    start: vi.fn(),
+    dismiss: vi.fn(),
   };
 }
 
@@ -161,7 +162,6 @@ function createServiceStub() {
     total: signal(0),
     loading: signal(false),
     loadFailed: signal(false),
-    reprocessTarget: signal<ReprocessTarget | null>(null),
     setDateRange: vi.fn(),
     setSubsidiariaFilter: vi.fn(),
     setStoreFilter: vi.fn(),
@@ -171,7 +171,6 @@ function createServiceStub() {
     setPage: vi.fn(),
     setPageSize: vi.fn(),
     exportRows: vi.fn(() => of<SaleListItem[]>([])),
-    reprocessDay: vi.fn(() => of(captureResult())),
     reload: vi.fn(),
     openSale: vi.fn(),
     closeSale: vi.fn(),
@@ -184,21 +183,21 @@ describe('SalesDashboard', () => {
   let service: ReturnType<typeof createServiceStub>;
   let permissions: WritableSignal<PermissionKey[]>;
   let salesCatalog: { ensureLoaded: ReturnType<typeof vi.fn> };
-  let modal: { confirm: ReturnType<typeof vi.fn> };
+  let captureJobs: ReturnType<typeof createCaptureJobsStub>;
   let message: { info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
 
-  async function setup(granted: PermissionKey[] = ['view_dashboard']) {
+  async function setup(granted: PermissionKey[] = ['view_dashboard'], country: CountryProfile = ACTIVE_COUNTRY) {
     service = createServiceStub();
     permissions = signal(granted);
     salesCatalog = { ensureLoaded: vi.fn() };
-    modal = { confirm: vi.fn() };
+    captureJobs = createCaptureJobsStub();
     message = { info: vi.fn(), create: vi.fn() };
 
     TestBed.configureTestingModule({
       imports: [SalesDashboard],
       providers: [
         // Igual que `app.config.ts`: país, i18n y adaptador de fechas de ng-zorro.
-        provideCountry(ACTIVE_COUNTRY),
+        provideCountry(country),
         provideNzI18n(es_ES),
         provideNzDateFnsAdapter(),
         {
@@ -232,12 +231,13 @@ describe('SalesDashboard', () => {
           },
         },
         { provide: NzMessageService, useValue: message },
+        { provide: CaptureJobService, useValue: captureJobs },
+        { provide: OrganizationCatalogService, useValue: { ubicaciones: signal([]), ensureLoaded: vi.fn() } },
       ],
     });
     // `overrideProvider` (no `overrideComponent`) reemplaza en el injector del componente
     // sin recompilar en JIT, así la cobertura sigue mapeada a la plantilla.
     TestBed.overrideProvider(SalesDashboardService, { useValue: service });
-    TestBed.overrideProvider(NzModalService, { useValue: modal });
     await TestBed.compileComponents();
 
     fixture = TestBed.createComponent(SalesDashboard);
@@ -261,8 +261,7 @@ describe('SalesDashboard', () => {
     (selects()[index].componentInstance as NzSelectComponent).listOfNzOptionComponent
       .toArray()
       .map((opt: NzOptionComponent) => ({ value: opt.nzValue, label: opt.nzLabel }));
-  const lastConfirm = () => modal.confirm.mock.calls.at(-1)![0] as ModalOptions;
-  const confirmOk = () => (lastConfirm().nzOnOk as () => Promise<void>)();
+  const reprocessModal = () => fixture.debugElement.query(By.directive(ReprocessModal))?.componentInstance as ReprocessModal | undefined;
 
   async function render() {
     await fixture.whenStable();
@@ -314,11 +313,33 @@ describe('SalesDashboard', () => {
       service.rows.set([sale(2, { documentType: 'CREDIT_NOTE', time: null, customer: null, tenderMedia: null })]);
       await render();
 
-      const [folio, date, , customer, media] = cells(tableRows()[0]);
-      expect(folio).toBe('A-2 Nota crédito');
+      const [, date, , customer, media] = cells(tableRows()[0]);
+      const folioCell = tableRows()[0].querySelector('td')!;
+      expect(folioCell.firstChild?.textContent?.trim()).toBe('A-2');
+      expect(folioCell.querySelector('nz-tag')?.textContent?.trim()).toBe('Nota crédito');
       expect(date).toBe('20/10/2026');
       expect(customer).toBe('Sin cliente');
       expect(media).toBe('Sin pagos');
+    });
+
+    it('una nota crédito avisa bajo el folio que está excluida, con el motivo en un tooltip', async () => {
+      service.rows.set([sale(2, { documentType: 'CREDIT_NOTE' })]);
+      await render();
+
+      const excluded = fixture.debugElement.query(By.css('tbody tr.clickable-row td .sale-excluded'));
+      expect(excluded.nativeElement.textContent.trim()).toBe('Excluida — registro manual');
+      expect(excluded.nativeElement.classList.contains('cell-subtitle')).toBe(true);
+      expect(excluded.injector.get(NzTooltipDirective).title).toBe(
+        'Las notas crédito no se envían a NetSuite: el área contable las registra a mano.',
+      );
+    });
+
+    it('una factura no lleva la marca de excluida', async () => {
+      service.rows.set([sale(1)]);
+      await render();
+
+      expect(el.querySelector('.sale-excluded')).toBeNull();
+      expect(tableRows()[0].querySelector('td:first-child nz-tag')).toBeNull();
     });
 
     it('un pago mixto muestra el medio principal y cuántos pagos más hay', async () => {
@@ -329,14 +350,16 @@ describe('SalesDashboard', () => {
       expect(cells(tableRows()[0])[4]).toBe('Tarjeta +2');
     });
 
-    it('un código de estado desconocido se muestra como "Por conciliar"', async () => {
+    it('el estado usa la etiqueta del código conocido y, si es desconocido, la descripción del backend', async () => {
       service.rows.set([
         sale(4, { reconciliationStatus: { id: 12, code: 'desconciliado', description: 'x' } }),
-        sale(5, { reconciliationStatus: { id: 99, code: 'NUEVO', description: 'Nuevo' } }),
+        sale(5, { reconciliationStatus: { id: 13, code: 'diferencia', description: 'x' } }),
+        sale(6, { reconciliationStatus: { id: 14, code: 'sin_coincidencia', description: 'x' } }),
+        sale(7, { reconciliationStatus: { id: 99, code: 'NUEVO', description: 'Estado nuevo' } }),
       ]);
       await render();
-      expect(cells(tableRows()[0])[5]).toBe('Desconciliado');
-      expect(cells(tableRows()[1])[5]).toBe('Por conciliar');
+      expect(tableRows().map((row) => cells(row)[5])).toEqual(['Desconciliado', 'Con diferencia', 'Sin coincidencia', 'Estado nuevo']);
+      expect(tableRows()[3].querySelector('nz-tag')!.classList).toContain('ant-tag-default');
     });
 
     it('clic en la fila o en "Ver detalles" abre el detalle de la venta', async () => {
@@ -362,6 +385,13 @@ describe('SalesDashboard', () => {
       expect(drawer?.textContent).toContain('Venta A-7');
       expect(drawer?.textContent).toContain('XAXX010101000');
       expect(drawer?.textContent).toContain('(pago mixto: 2 pagos)');
+    });
+
+    it('el drawer muestra el estado con la descripción del backend si el código es desconocido', async () => {
+      service.selectedSale.set(sale(7, { reconciliationStatus: { id: 99, code: 'NUEVO', description: 'Estado nuevo' } }));
+      await render();
+
+      expect(document.querySelector('.ant-drawer .info-field__value-row nz-tag')?.textContent?.trim()).toBe('Estado nuevo');
     });
   });
 
@@ -410,6 +440,33 @@ describe('SalesDashboard', () => {
         'Impuestos',
         'Importes',
       ]);
+    });
+
+    describe('Contabilización de notas crédito', () => {
+      it('una nota crédito muestra "Contabilización: Excluida — registro manual" con su tooltip', async () => {
+        await open(saleDetail(), sale(7, { documentType: 'CREDIT_NOTE' }));
+
+        expect(fields('Resumen de la venta')['Contabilización']).toBe('Excluida — registro manual');
+        const value = fixture.debugElement.query(
+          (node) => node.nativeElement instanceof HTMLElement && node.nativeElement.textContent?.trim() === 'Excluida — registro manual' && node.nativeElement.classList.contains('info-field__value'),
+        );
+        expect(value.injector.get(NzTooltipDirective).title).toBe(
+          'Las notas crédito no se envían a NetSuite: el área contable las registra a mano.',
+        );
+      });
+
+      it('el campo va después del tipo de documento', async () => {
+        await open(saleDetail(), sale(7, { documentType: 'CREDIT_NOTE' }));
+
+        const labels = Object.keys(fields('Resumen de la venta'));
+        expect(labels[labels.indexOf('Contabilización') - 1]).toMatch(/documento/i);
+      });
+
+      it('una factura no muestra el campo', async () => {
+        await open();
+
+        expect(fields('Resumen de la venta')['Contabilización']).toBeUndefined();
+      });
     });
 
     it('sin detalle (aún no llega) solo muestra el resumen de la fila y los importes', async () => {
@@ -474,6 +531,7 @@ describe('SalesDashboard', () => {
           'Resolución DIAN': '18760000001',
           'Medios de pago DIAN': '10 Efectivo, 48 Tarjeta Crédito',
           CUFE: 'cufe-abc-123',
+          [ACTIVE_COUNTRY.invoice.queryLabel]: ACTIVE_COUNTRY.invoice.queryLinkText,
         });
         expect(section('Comprobante fiscal')!.querySelector('.sale-drawer__cufe')!.getAttribute('title')).toBe('cufe-abc-123');
       });
@@ -498,6 +556,12 @@ describe('SalesDashboard', () => {
         await open(saleDetail({ fiscal: null }));
 
         expect(section('Comprobante fiscal')).toBeUndefined();
+      });
+
+      it('sin CUFE no ofrece el enlace de consulta', async () => {
+        await open(saleDetail({ fiscal: { ...saleDetail().fiscal!, cufe: null } }));
+
+        expect(section('Comprobante fiscal')!.querySelector('a')).toBeNull();
       });
     });
 
@@ -699,23 +763,17 @@ describe('SalesDashboard', () => {
   });
 
   describe('Reprocesar', () => {
-    const TARGET: ReprocessTarget = { date: new Date(2026, 9, 20), storeId: 7 };
-
-    it('no se muestra sin el permiso capture_sales', async () => {
+    it('no se muestra sin el permiso capture_sales, ni el modal', async () => {
       await setup(['view_dashboard', 'export_reports']);
       expect(buttonByText('Reprocesar')).toBeUndefined();
+      expect(reprocessModal()).toBeUndefined();
     });
 
-    it('con capture_sales se muestra deshabilitado si no hay un día y una tienda', async () => {
+    it('con capture_sales siempre está habilitado, con icono + label', async () => {
       await setup(['view_dashboard', 'capture_sales']);
-      expect(buttonByText('Reprocesar')?.disabled).toBe(true);
-    });
-
-    it('se habilita con un objetivo de reproceso', async () => {
-      await setup(['capture_sales']);
-      service.reprocessTarget.set(TARGET);
-      await render();
-      expect(buttonByText('Reprocesar')?.disabled).toBe(false);
+      const button = buttonByText('Reprocesar')!;
+      expect(button.disabled).toBe(false);
+      expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
     });
 
     it('al perder el permiso desaparece', async () => {
@@ -725,78 +783,101 @@ describe('SalesDashboard', () => {
       expect(buttonByText('Reprocesar')).toBeUndefined();
     });
 
-    it('pide confirmación con el día y la tienda, sin capturar todavía', async () => {
+    it('abre el modal con el rango y la ubicación de los filtros', async () => {
       await setup(['capture_sales']);
-      service.reprocessTarget.set(TARGET);
+      const range: [Date, Date] = [new Date(2026, 9, 19), new Date(2026, 9, 20)];
+      service.dateRange.set(range);
+      service.storeFilter.set(8);
       await render();
+      expect(reprocessModal()!.open()).toBe(false);
+
       buttonByText('Reprocesar')!.click();
-
-      expect(modal.confirm).toHaveBeenCalledTimes(1);
-      expect(lastConfirm().nzTitle).toBe('Reprocesar día');
-      expect(lastConfirm().nzContent).toContain('<b>20/10/2026</b> de <b>Centro</b>');
-      expect(lastConfirm().nzOkText).toBe('Reprocesar');
-      expect(service.reprocessDay).not.toHaveBeenCalled();
-    });
-
-    it('usa "#id" cuando la tienda no está en las ubicaciones del login', async () => {
-      await setup(['capture_sales']);
-      service.reprocessTarget.set({ date: new Date(2026, 0, 5), storeId: 99 });
       await render();
-      buttonByText('Reprocesar')!.click();
-      expect(lastConfirm().nzContent).toContain('<b>05/01/2026</b> de <b>#99</b>');
+
+      expect(reprocessModal()!.open()).toBe(true);
+      expect(reprocessModal()!.initialRange()).toEqual(range);
+      expect(reprocessModal()!.initialStoreId()).toBe(8);
     });
 
-    it('al confirmar captura, avisa el resultado y recarga si entraron documentos', async () => {
+    it('con "todas las ubicaciones" el modal abre sin ubicación', async () => {
       await setup(['capture_sales']);
-      service.reprocessTarget.set(TARGET);
-      await render();
-      buttonByText('Reprocesar')!.click();
-      await confirmOk();
-
-      expect(service.reprocessDay).toHaveBeenCalledWith(TARGET);
-      expect(message.create).toHaveBeenCalledWith('success', expect.stringContaining('Centro del 20/10/2026'), {
-        nzDuration: 4500,
-      });
-      expect(service.reload).toHaveBeenCalledTimes(1);
+      expect(reprocessModal()!.initialStoreId()).toBeNull();
+      expect(reprocessModal()!.initialRange()).toBeNull();
     });
 
-    it('sin documentos nuevos avisa pero no recarga', async () => {
-      await setup(['capture_sales']);
-      service.reprocessTarget.set(TARGET);
-      service.reprocessDay.mockReturnValue(of(captureResult({ insertedCount: 0, skippedCount: 3 })));
-      await render();
-      buttonByText('Reprocesar')!.click();
-      await confirmOk();
-
-      expect(message.create).toHaveBeenCalledWith('success', expect.any(String), { nzDuration: 4500 });
-      expect(service.reload).not.toHaveBeenCalled();
-    });
-
-    it('un error HTTP se describe y se avisa con más duración, sin recargar', async () => {
-      await setup(['capture_sales']);
-      service.reprocessTarget.set(TARGET);
-      service.reprocessDay.mockReturnValue(
-        throwError(() => new HttpErrorResponse({ status: 409, error: { detail: 'Captura en curso' } })),
-      );
-      await render();
-      buttonByText('Reprocesar')!.click();
-
-      await expect(confirmOk()).resolves.toBeUndefined();
-      expect(message.create).toHaveBeenCalledWith('warning', 'Captura en curso', { nzDuration: 8000 });
-      expect(service.reload).not.toHaveBeenCalled();
-    });
-
-    it('el reprocesamiento se ignora si no hay objetivo (defensa en profundidad)', async () => {
-      await setup(['capture_sales']);
-      (fixture.componentInstance as unknown as { onReprocessClick(): void }).onReprocessClick();
-      expect(modal.confirm).not.toHaveBeenCalled();
-    });
-
-    it('sin permiso se ignora aunque haya objetivo (defensa en profundidad)', async () => {
+    it('sin permiso se ignora la apertura (defensa en profundidad)', async () => {
       await setup(['view_dashboard']);
-      service.reprocessTarget.set(TARGET);
-      (fixture.componentInstance as unknown as { onReprocessClick(): void }).onReprocessClick();
-      expect(modal.confirm).not.toHaveBeenCalled();
+      const cmp = fixture.componentInstance as unknown as { openReprocess(): void; reprocessOpen(): boolean };
+      cmp.openReprocess();
+      expect(cmp.reprocessOpen()).toBe(false);
+    });
+  });
+
+  describe('reproceso en segundo plano', () => {
+    beforeEach(() => setup(['view_dashboard']));
+
+    it('sin carga no muestra la tarjeta de avance', () => {
+      expect(el.querySelector('app-capture-job-card')).toBeNull();
+    });
+
+    it('con una carga muestra la tarjeta de avance', async () => {
+      captureJobs.job.set({ jobId: 'job-1', status: 'RUNNING', capturesTotal: 2, capturesDone: 1, problems: [] } as unknown as CaptureJob);
+      await render();
+
+      const card = el.querySelector('app-capture-job-card');
+      expect(card).not.toBeNull();
+      expect(card!.textContent).toContain('Reproceso en curso');
+    });
+
+    it('al entrar no recarga la tabla', () => {
+      expect(service.reload).not.toHaveBeenCalled();
+    });
+
+    it('recarga la tabla cada vez que una carga trae documentos nuevos', async () => {
+      captureJobs.newSalesTick.set(1);
+      await render();
+      expect(service.reload).toHaveBeenCalledTimes(1);
+
+      captureJobs.newSalesTick.set(2);
+      await render();
+      expect(service.reload).toHaveBeenCalledTimes(2);
+    });
+  });
+
+  describe('consulta pública del documento (Colombia)', () => {
+    const CO = COUNTRY_PROFILES.CO;
+    const link = () => document.querySelector<HTMLAnchorElement>('.ant-drawer a.sale-drawer__external');
+
+    beforeEach(() => setup(['view_dashboard'], CO));
+
+    async function openWithCufe(cufe: string | null): Promise<void> {
+      service.selectedSale.set(sale(7));
+      service.saleDetail.set(saleDetail({ fiscal: { ...saleDetail().fiscal!, cufe } }));
+      await render();
+    }
+
+    it('con CUFE muestra "Ver documento en la DIAN" en otra pestaña, sin opener ni referrer', async () => {
+      await openWithCufe('cufe-abc-123');
+
+      const a = link()!;
+      expect(a.textContent?.trim()).toBe('Ver documento en la DIAN');
+      expect(a.getAttribute('href')).toBe('https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=cufe-abc-123');
+      expect(a.getAttribute('target')).toBe('_blank');
+      expect(a.getAttribute('rel')).toBe('noopener noreferrer');
+      expect(a.getAttribute('aria-label')).toBe('Ver documento en la DIAN (se abre en una pestaña nueva)');
+      expect(a.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+    });
+
+    it('codifica el CUFE en la URL', async () => {
+      await openWithCufe('a&b=c d');
+
+      expect(link()!.getAttribute('href')).toBe('https://catalogo-vpfe.dian.gov.co/document/searchqr?documentkey=a%26b%3Dc%20d');
+    });
+
+    it('sin CUFE no muestra el enlace', async () => {
+      await openWithCufe(null);
+
+      expect(link()).toBeNull();
     });
   });
 

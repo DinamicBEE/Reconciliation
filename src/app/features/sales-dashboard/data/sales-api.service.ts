@@ -138,9 +138,9 @@ export interface SaleDetail {
 export const SALES_MAX_PAGE_SIZE = 100;
 
 /**
- * Cuerpo de `POST /sales/capture` (Capture Service, permiso `capture_sales`).
+ * Cuerpo de `POST /sales/capture/jobs` (Capture Service, permiso `capture_sales`).
  *
- * @remarks Captura síncrona e idempotente; el front la pide para un día y una tienda.
+ * @remarks Idempotente: lo ya capturado cuenta como omitido. Cada ubicación y día es una captura.
  * @see docs/codigo/ventas.md#reprocesar
  */
 export interface CaptureRequest {
@@ -150,54 +150,50 @@ export interface CaptureRequest {
 }
 
 /**
- * `OK` completo; `INCOMPLETE` faltan o fallaron documentos, o hay conflicto de folio;
- * `ERROR` Facturiza no respondió o se interrumpió; `RUNNING` ya se estaba capturando.
+ * `RUNNING` en curso; al terminar `OK` completo, `INCOMPLETE` alguna ubicación o día quedó
+ * incompleto y `ERROR` no se pudo capturar nada.
  */
 export type CaptureStatus = 'OK' | 'INCOMPLETE' | 'ERROR' | 'RUNNING';
 
-interface CaptureCounts {
-  status: CaptureStatus;
-  capturedCount: number; // documentos recibidos
-  insertedCount: number; // nuevos guardados
-  skippedCount: number; // ya existían
-  failedCount: number; // no se pudieron guardar
-  capturedAmount: number;
-}
-
-/** Resultado de un día de una tienda (una corrida de la bitácora). */
-export interface CaptureDayResult extends CaptureCounts {
-  captureLogId: number; // 0 si ya se estaba capturando (no se volvió a capturar)
+/** Ubicación y día de una carga que no quedó `OK`. */
+export interface CaptureJobProblem {
   ubicacionId: number;
-  businessDate: string;
-  declaredCount: number | null; // lo que Facturiza declara; null si no respondió
-  pages: number;
+  businessDate: string; // yyyy-MM-dd
+  status: CaptureStatus;
   errorMessage: string | null;
 }
 
-/** Resultado de una tienda en el rango pedido. */
-export interface CaptureLocationResult extends CaptureCounts {
-  ubicacionId: number;
-  dateFrom: string;
-  dateTo: string;
-  daysRequested: number;
-  declaredCount: number;
-  days: CaptureDayResult[];
-}
-
-/** Respuesta de `POST /sales/capture`: 200 todo OK, 207 mixto y 502 (con este mismo cuerpo) si Facturiza no respondió. */
-export interface CaptureBatchResult extends CaptureCounts {
+/**
+ * Carga en segundo plano: respuesta de `POST /sales/capture/jobs` (202) y de `GET .../jobs/{jobId}`.
+ *
+ * @remarks El seguimiento vive en memoria del servicio: tras un reinicio el `jobId` da 404.
+ * @see docs/codigo/ventas.md#reprocesar
+ */
+export interface CaptureJob {
+  jobId: string;
+  status: CaptureStatus;
   dateFrom: string;
   dateTo: string;
   locationsRequested: number;
   daysRequested: number;
-  declaredCount: number;
-  locations: CaptureLocationResult[];
+  capturesTotal: number; // ubicaciones × días
+  capturesDone: number;
+  declaredCount: number; // lo que Facturiza declara en lo ya terminado
+  capturedCount: number; // documentos recibidos
+  insertedCount: number; // nuevos guardados
+  skippedCount: number; // ya existían
+  failedCount: number;
+  capturedAmount: number;
+  requestedBy: string;
+  startedAt: string;
+  finishedAt: string | null;
+  problems: CaptureJobProblem[]; // máximo 100
 }
 
 /**
- * Cliente de `GET /sales` (Core Service, permiso `view_dashboard`) y `POST /sales/capture`.
+ * Cliente de `GET /sales` (Core Service, permiso `view_dashboard`) y del reproceso (`/sales/capture/jobs`).
  *
- * @remarks `GET /sales` solo lee lo ya capturado; traer ventas de Facturiza es `POST /sales/capture`.
+ * @remarks `GET /sales` solo lee lo ya capturado; traer ventas de Facturiza es `POST /sales/capture/jobs`.
  * @see docs/codigo/ventas.md#api-de-ventas
  */
 @Injectable({ providedIn: 'root' })
@@ -206,15 +202,18 @@ export class SalesApiService {
   private readonly apiUrl = environment.apiUrl;
 
   /**
-   * Captura desde Facturiza sin la alerta genérica (`SKIP_HTTP_ERROR_ALERT`).
+   * Inicia el reproceso en segundo plano (202 al instante) sin la alerta genérica.
    *
-   * @returns Observable con el resultado; falla con `HttpErrorResponse` (502 con resultado, o `ProblemDetail`) que quien llama traduce con `describeCaptureError`.
+   * @returns La carga recién creada; falla con `HttpErrorResponse` (400, 404, 409 otra en curso, 403).
    * @see docs/codigo/ventas.md#reprocesar
    */
-  capture(request: CaptureRequest): Observable<CaptureBatchResult> {
-    return this.http.post<CaptureBatchResult>(`${this.apiUrl}/sales/capture`, request, {
-      context: new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true),
-    });
+  startCaptureJob(request: CaptureRequest): Observable<CaptureJob> {
+    return this.http.post<CaptureJob>(`${this.apiUrl}/sales/capture/jobs`, request, { context: skipAlert() });
+  }
+
+  /** Avance de una carga (permiso `view_dashboard`); 404 si no existe o el servicio se reinició. */
+  captureJob(jobId: string): Observable<CaptureJob> {
+    return this.http.get<CaptureJob>(`${this.apiUrl}/sales/capture/jobs/${encodeURIComponent(jobId)}`, { context: skipAlert() });
   }
 
   /** Detalle completo de una venta; `id` es el de la fila de `GET /sales`. 404 si no existe. */
@@ -248,4 +247,8 @@ function toHttpParams(params: SalesListParams): HttpParams {
     httpParams = httpParams.set(key, String(value));
   }
   return httpParams;
+}
+
+function skipAlert(): HttpContext {
+  return new HttpContext().set(SKIP_HTTP_ERROR_ALERT, true);
 }

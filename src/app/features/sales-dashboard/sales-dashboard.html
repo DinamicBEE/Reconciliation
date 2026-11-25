@@ -1,4 +1,8 @@
 <div class="sales-dashboard">
+  <!-- Reproceso en segundo plano: avance y resultado -->
+  @if (captureJobs.job()) {
+    <app-capture-job-card />
+  }
 
   <!-- Filtros + tabla: MASTER.md "Patrón: card de tabla" -->
   <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
@@ -67,25 +71,22 @@
 
       <span class="toolbar__spacer"></span>
 
-      <!-- Reprocesar: el tooltip va en el <span> porque un botón disabled no dispara hover -->
+      <!-- Reprocesar (CU14): rango, empresa y ubicación en un modal; corre en segundo plano -->
       @if (access.canReprocessSales()) {
-        <span
+        <button
+          nz-button
+          type="button"
+          (click)="openReprocess()"
           nz-tooltip
-          [nzTooltipTitle]="
-            service.reprocessTarget()
-              ? 'Volver a traer de Facturiza las ventas de ese día y esa tienda'
-              : 'Selecciona una fecha específica (un solo día) y una tienda para habilitar el reproceso'
-          "
+          nzTooltipTitle="Volver a traer de Facturiza las ventas de un rango de fechas"
         >
-          <button nz-button type="button" [disabled]="!service.reprocessTarget()" (click)="onReprocessClick()">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M20 20v-5h-5" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4.6 15a8 8 0 0 0 14.4 3.4M19.4 9A8 8 0 0 0 5 5.6" />
-            </svg>
-            Reprocesar
-          </button>
-        </span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 20v-5h-5" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4.6 15a8 8 0 0 0 14.4 3.4M19.4 9A8 8 0 0 0 5 5.6" />
+          </svg>
+          Reprocesar
+        </button>
       }
 
       <!-- Exportar: permiso propio export_reports (matriz 7.16 del DED) -->
@@ -146,6 +147,7 @@
                 {{ sale.folio }}
                 @if (sale.documentType === 'CREDIT_NOTE') {
                   <nz-tag nzColor="orange">Nota crédito</nz-tag>
+                  <div class="cell-subtitle sale-excluded" nz-tooltip [nzTooltipTitle]="creditNoteHint">Excluida — registro manual</div>
                 }
               </td>
               <td class="font-mono">
@@ -159,7 +161,7 @@
                 {{ sale.customer?.name ?? 'Sin cliente' }}
               </td>
               <td>{{ tenderMediaText(sale) }}</td>
-              <td><app-reconciliation-status-tag [status]="statusOf(sale)" /></td>
+              <td><app-reconciliation-status-tag [status]="sale.reconciliationStatus.code" [fallbackLabel]="sale.reconciliationStatus.description" /></td>
               <td class="text-right font-mono">{{ sale.subtotal | money }}</td>
               <td class="text-right font-mono">{{ sale.taxes | money }}</td>
               <td class="text-right font-mono">{{ sale.total | money }}</td>
@@ -188,6 +190,10 @@
     </div>
   </nz-card>
 </div>
+
+@if (access.canReprocessSales()) {
+  <app-reprocess-modal [(open)]="reprocessOpen" [initialRange]="service.dateRange()" [initialStoreId]="reprocessStoreId()" />
+}
 
 <!-- Drawer de detalle: resumen de la fila + GET /sales/{id} (docs/codigo/ventas.md#detalle-de-venta) -->
 <nz-drawer
@@ -223,6 +229,20 @@
               </span>
               <span class="info-field__value">{{ sale.documentType === 'CREDIT_NOTE' ? 'Nota crédito' : 'Factura' }}</span>
             </div>
+
+            <!-- Nota crédito: no se contabiliza en NetSuite (CU4 paso 5, 7.29) -->
+            @if (sale.documentType === 'CREDIT_NOTE') {
+              <div class="info-field">
+                <span class="info-field__head">
+                  <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <circle cx="12" cy="12" r="9" />
+                    <path stroke-linecap="round" d="M5.6 5.6l12.8 12.8" />
+                  </svg>
+                  <span class="info-field__label">Contabilización</span>
+                </span>
+                <span class="info-field__value" nz-tooltip [nzTooltipTitle]="creditNoteHint">Excluida — registro manual</span>
+              </div>
+            }
 
             <div class="info-field">
               <span class="info-field__head">
@@ -298,7 +318,7 @@
                 <span class="info-field__label">Estado de conciliación</span>
               </span>
               <div class="info-field__value-row">
-                <app-reconciliation-status-tag [status]="statusOf(sale)" />
+                <app-reconciliation-status-tag [status]="sale.reconciliationStatus.code" [fallbackLabel]="sale.reconciliationStatus.description" />
               </div>
             </div>
           </div>
@@ -368,6 +388,24 @@
                   <span class="info-field__head"><span class="info-field__label">CUFE</span></span>
                   <span class="info-field__value font-mono sale-drawer__cufe" [attr.title]="fiscal.cufe">{{ fiscal.cufe ?? '—' }}</span>
                 </div>
+                <!-- Consulta pública del documento (CU7 paso 4); abre en otra pestaña -->
+                @if (fiscal.cufe) {
+                  <div class="info-field">
+                    <span class="info-field__head"><span class="info-field__label">{{ country.invoice.queryLabel }}</span></span>
+                    <a
+                      class="info-field__value sale-drawer__external"
+                      [href]="country.invoice.queryUrl(fiscal.cufe)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      [attr.aria-label]="country.invoice.queryLinkText + ' (se abre en una pestaña nueva)'"
+                    >
+                      {{ country.invoice.queryLinkText }}
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                      </svg>
+                    </a>
+                  </div>
+                }
               </div>
             </section>
           }

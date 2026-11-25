@@ -470,7 +470,7 @@ export class UserManagementService {
   }
 
   /**
-   * Guarda datos personales y organización de otra persona con `PATCH /users/{id}` (CU3 paso 3).
+   * Guarda datos personales y organización de otra persona con `PATCH /users/{id}` (CU6 paso 4).
    *
    * @remarks El resultado combina el `input` con la respuesta, autoritativa para roles, estado y listas.
    * @returns Observable con el `AppUser` actualizado; falla sin `backendUserId` o con 400 `INVALID_LOCATION`/`INVALID_CATALOG_ITEM`.
@@ -622,7 +622,7 @@ export class UserManagementService {
   }
 
   /**
-   * Cambia el estado con `PATCH /users/{id}/status` (CU3 paso 4); la respuesta reconcilia el registro.
+   * Cambia el estado con `PATCH /users/{id}/status` (CU6 paso 4); la respuesta reconcilia el registro.
    *
    * @returns Observable con el `AppUser` actualizado; falla si ya tiene ese estado o no tiene `backendUserId`.
    * @see docs/codigo/usuarios.md#acciones-administrativas
@@ -662,7 +662,7 @@ export class UserManagementService {
   }
 
   /**
-   * Desbloquea con `PATCH /users/{id}/unlock` (CU3 paso 5): contador de intentos a 0 y sin `lockedUntil`.
+   * Desbloquea con `PATCH /users/{id}/unlock` (CU6 paso 5): contador de intentos a 0 y sin `lockedUntil`.
    *
    * @see docs/codigo/usuarios.md#acciones-administrativas
    */
@@ -690,7 +690,7 @@ export class UserManagementService {
   }
 
   /**
-   * Marca el correo como verificado con `POST /users/{id}/verify-email` (CU3 paso 6).
+   * Marca el correo como verificado con `POST /users/{id}/verify-email` (CU6).
    *
    * @returns Observable con el `AppUser` actualizado; falla sin llamar si el correo ya está verificado.
    * @see docs/codigo/usuarios.md#acciones-administrativas

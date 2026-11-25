@@ -18,18 +18,21 @@ import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { NzStepsModule } from 'ng-zorro-antd/steps';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzTableModule } from 'ng-zorro-antd/table';
-import { Subscription, interval, map, switchMap, take, tap } from 'rxjs';
+import { Subscription, concatMap, from, interval, map, switchMap, take, tap, toArray } from 'rxjs';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { MoneyPipe } from '../../../core/country/money.pipe';
 import { BankFileDropzone } from '../components/bank-file-dropzone/bank-file-dropzone';
 import { ProcessingIndicator } from '../components/processing-indicator/processing-indicator';
 import { StatementResult } from '../components/statement-result/statement-result';
-import { BankCatalogService } from '../data/bank-catalog.service';
+import { LoadResult } from '../components/load-result/load-result';
+import { BankCatalogService, BankOption } from '../data/bank-catalog.service';
 import {
   BankReportApiService,
+  BankReportImport,
   ReconciliationConfirm,
-  ReconciliationHeader,
   describeBankReportError,
+  isNotFound,
+  mergeRunWithHeader,
   statementErrorResult,
   toReconciliationResult,
   toStatementResult,
@@ -43,8 +46,6 @@ import {
 } from '../data/reconciliation-result.model';
 import { ResultCsvAdjustment, bankTotal, buildResultCsv } from '../data/reconciliation-result.util';
 import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
-import { ReconciliationRun } from '../data/reconciliation-run.model';
-import { RUN_STATUS_BY_CODE } from '../data/reconciliation-api.service';
 import { ConfirmLeave } from './confirm-leave.guard';
 import { LINE_ACTION_LABEL, LineDetail, LineResolution } from './line-detail/line-detail';
 import { ResultStatusTag } from './result-status-tag/result-status-tag';
@@ -94,6 +95,7 @@ export type KpiFocus = ReconciliationResultStatus | 'por_gestionar';
     ResultStatusTag,
     BankFileDropzone,
     StatementResult,
+    LoadResult,
     ProcessingIndicator,
     MoneyPipe,
   ],
@@ -114,22 +116,28 @@ export class ReconciliationProcess implements ConfirmLeave {
   private readonly bankCatalog = inject(BankCatalogService);
   private readonly destroyRef = inject(DestroyRef);
 
-  // Si la sesión no la recibió (p. ej. tras recargar), el encabezado sale de `GET .../results`.
-  private readonly remoteRun = rxResource({
-    params: () => (this.runs.find(this.runId()) ? undefined : this.runId() || undefined),
-    stream: ({ params: id }) =>
-      this.bankReports.results(id, 1, 1).pipe(map((page) => runFromHeader(page.reconciliation))),
+  // Encabezado de `GET .../results`: la conciliación si la sesión no la tiene y sus reportes ya ligados.
+  private readonly header = rxResource({
+    params: () => this.runId() || undefined,
+    stream: ({ params: id }) => this.bankReports.results(id, 1, 1).pipe(map((page) => page.reconciliation)),
   });
-  protected readonly run = computed(
-    () =>
-      this.runs.find(this.runId()) ??
-      (this.remoteRun.hasValue() ? (this.remoteRun.value() ?? null) : null),
-  );
-  protected readonly runLoading = this.remoteRun.isLoading;
-  // Confirmada: el backend ya no acepta reportes ni cruces.
-  protected readonly confirmed = computed(() => this.run()?.status === 'conciliado');
+  private readonly headerValue = computed(() => (this.header.hasValue() ? (this.header.value() ?? null) : null));
+  protected readonly run = computed(() => mergeRunWithHeader(this.runs.find(this.runId()), this.headerValue()));
+  protected readonly runLoading = computed(() => this.header.isLoading() && !this.runs.find(this.runId()));
+  // Falla de red o del servidor (no un 404): se ofrece reintentar en vez de "no existe".
+  protected readonly runFailed = computed(() => {
+    const err = this.header.error();
+    return !!err && !isNotFound(err);
+  });
+  /** Reportes que el back ya tiene ligados (no se pueden quitar: no hay endpoint). */
+  protected readonly linkedFiles = computed(() => this.headerValue()?.files ?? []);
+  // Ya no está pendiente: el backend no acepta reportes ni cruces.
+  protected readonly confirmed = computed(() => {
+    const status = this.run()?.status;
+    return !!status && status !== 'pendiente';
+  });
 
-  // Paso 1: banco o canal del reporte (`GET /reconciliations/banks`); por ahora un solo reporte por conciliación.
+  // Paso 1: un reporte por banco o canal (`GET /reconciliations/banks`); el archivo válido se agrega a la lista.
   protected readonly banks = this.bankCatalog.banks;
   protected readonly banksLoading = this.bankCatalog.loading;
   protected readonly bankCode = signal<string | null>(null);
@@ -142,11 +150,20 @@ export class ReconciliationProcess implements ConfirmLeave {
   protected readonly bankFile = signal<File | null>(null);
   protected readonly statement = signal<BankStatementResult | null>(null);
   protected readonly reading = signal(false);
+  // Banco con que se leyó la vista previa del card derecho.
+  protected readonly previewBank = signal<BankOption | null>(null);
+  /** Reportes listos para cargar, uno por banco o canal. */
+  protected readonly reports = signal<readonly ProcessReport[]>([]);
+  protected readonly reportCodes = computed(() => new Set(this.reports().map((r) => r.bank.code)));
 
   // Paso 2 · Validación: carga del reporte, cruce contra las ventas y resultado (reconciliation-service).
   protected readonly validationProgress = signal(0);
   protected readonly validationDone = signal(false);
   protected readonly validationError = signal<string | null>(null);
+  // Conteos de la carga del reporte (incorporados, omitidos por duplicado y con error).
+  protected readonly loadResults = signal<readonly BankReportImport[]>([]);
+  // Oculta por ahora la tarjeta "Resultado de la carga" (falta definir dónde mostrarla).
+  protected readonly showLoadResult = false;
   private validationSub: Subscription | null = null;
   private readSub: Subscription | null = null;
   private confirmSub: Subscription | null = null;
@@ -224,7 +241,7 @@ export class ReconciliationProcess implements ConfirmLeave {
   protected readonly canNext = computed(() => {
     switch (this.currentStep()) {
       case 0:
-        return !this.confirmed() && this.bank() !== null && this.statement()?.state === 'valid';
+        return !this.confirmed() && !this.reading() && (this.reports().length > 0 || this.linkedFiles().length > 0);
       case 1:
         return this.validationDone() && this.allRowsChecked() && !this.confirming();
       default:
@@ -265,7 +282,7 @@ export class ReconciliationProcess implements ConfirmLeave {
    * @see docs/codigo/conciliacion.md#proceso-paso-a-paso
    */
   confirmLeave(nextUrl: string): boolean | Promise<boolean> {
-    if (this.allowLeave || this.bankFile() === null) return true;
+    if (this.allowLeave || (this.bankFile() === null && this.reports().length === 0)) return true;
     if (this.leaveDialogOpen) return false;
 
     const toReconciliation = nextUrl.split(/[?#]/)[0] === '/conciliacion';
@@ -326,14 +343,15 @@ export class ReconciliationProcess implements ConfirmLeave {
   // Carga → cruce → resultado completo; la barra avanza sola hasta el 80% y el 100% llega con el resultado.
   protected startValidation(): void {
     const run = this.run();
-    const file = this.bankFile();
-    const bank = this.bank();
-    if (!run || !file || !bank) return;
+    const reports = this.reports();
+    if (!run || (reports.length === 0 && this.linkedFiles().length === 0)) return;
+    const bankNames = new Set([...reports.map((r) => r.bank.name), ...this.linkedFiles().map((f) => this.bankName(f.bank))]);
 
     this.validationSub?.unsubscribe();
     this.validationProgress.set(0);
     this.validationDone.set(false);
     this.validationError.set(null);
+    this.loadResults.set([]);
     this.result.set(null);
     this.selectedIds.set(new Set());
     this.resolutions.set(new Map());
@@ -346,15 +364,12 @@ export class ReconciliationProcess implements ConfirmLeave {
       .subscribe((tick) => this.validationProgress.set((tick + 1) * VALIDATION_TICK_PCT));
     sub.add(ticker);
     sub.add(
-      this.bankReports
-        .uploadFile(run.id, bank.code, file)
+      // Un reporte tras otro; luego un solo cruce con todos los de la conciliación.
+      from(reports)
         .pipe(
-          tap((loaded) => {
-            if (loaded.alreadyLoaded)
-              this.message.info(
-                'Este reporte ya estaba cargado: se liga a la conciliación sin guardarlo otra vez.',
-              );
-          }),
+          concatMap((report) => this.bankReports.uploadFile(run.id, report.bank.code, report.file)),
+          tap((loaded) => this.loadResults.update((list) => [...list, loaded])),
+          toArray(),
           switchMap(() => this.bankReports.match(run.id)),
           switchMap(() => this.bankReports.allResults(run.id)),
         )
@@ -363,7 +378,8 @@ export class ReconciliationProcess implements ConfirmLeave {
             // Si responde antes del 80%, se corta el temporizador para que la barra no retroceda.
             ticker.unsubscribe();
             this.validationProgress.set(100);
-            this.result.set(toReconciliationResult(summary, items, bank.name));
+            this.result.set(toReconciliationResult(summary, items, [...bankNames].join(' / ')));
+            this.header.reload();
             this.validationDone.set(true);
           },
           error: (err: unknown) => {
@@ -475,18 +491,39 @@ export class ReconciliationProcess implements ConfirmLeave {
     this.readBankFile(file);
   }
 
-  // Cambiar de banco vuelve a leer el archivo ya elegido con el lector de ese banco.
+  // Cambiar de banco vuelve a leer el archivo que aún no se agregó con el lector de ese banco.
   protected onBankChange(code: string | null): void {
     this.bankCode.set(code);
     const file = this.bankFile();
-    if (file) this.readBankFile(file);
+    if (file) {
+      this.readBankFile(file);
+      return;
+    }
+    // Sin archivo, la vista previa anterior ya no corresponde al banco elegido.
+    this.readSub?.unsubscribe();
+    this.statement.set(null);
+    this.previewBank.set(null);
   }
 
-  // Vista previa en el back (`POST /reconciliation/bank-reports/read`); una carga nueva cancela la anterior.
+  protected reloadRun(): void {
+    this.header.reload();
+  }
+
+  protected removeReport(code: string): void {
+    this.reports.update((list) => list.filter((r) => r.bank.code !== code));
+  }
+
+  protected bankName(code: string): string {
+    return this.bankCatalog.find(code)?.name ?? code;
+  }
+
+  // Vista previa (`POST /reconciliation/bank-reports/read`); una carga nueva cancela la anterior.
+  // Si es válido se agrega (o reemplaza el de ese banco) y la zona de carga queda libre para otro.
   private readBankFile(file: File): void {
     const bank = this.bank();
     this.readSub?.unsubscribe();
     this.statement.set(null);
+    this.previewBank.set(bank);
     if (!bank) {
       this.reading.set(false);
       return;
@@ -494,8 +531,14 @@ export class ReconciliationProcess implements ConfirmLeave {
     this.reading.set(true);
     this.readSub = this.bankReports.read(bank.code, file).subscribe({
       next: (read) => {
-        this.statement.set(toStatementResult(read));
+        const statement = toStatementResult(read);
+        this.statement.set(statement);
         this.reading.set(false);
+        if (statement.state === 'valid') {
+          this.reports.update((list) => [...list.filter((r) => r.bank.code !== bank.code), { bank, file, statement }]);
+          this.bankFile.set(null);
+          this.bankCode.set(null);
+        }
       },
       error: (err: unknown) => {
         this.statement.set(statementErrorResult(err));
@@ -505,18 +548,9 @@ export class ReconciliationProcess implements ConfirmLeave {
   }
 }
 
-// Conciliación mínima desde el encabezado de `GET .../results` (no trae empresa, fecha de creación ni ventas).
-function runFromHeader(header: ReconciliationHeader): ReconciliationRun {
-  return {
-    id: String(header.id),
-    code: header.code,
-    createdAt: '',
-    companyName: '',
-    storeName: header.store.name,
-    periodStart: header.periodStart,
-    periodEnd: header.periodEnd,
-    status: RUN_STATUS_BY_CODE[header.status.code] ?? 'pendiente',
-    comments: '',
-    salesCount: 0,
-  };
+/** Reporte del paso 1 ya leído y válido, listo para cargarse en la conciliación. */
+interface ProcessReport {
+  bank: BankOption;
+  file: File;
+  statement: BankStatementResult;
 }

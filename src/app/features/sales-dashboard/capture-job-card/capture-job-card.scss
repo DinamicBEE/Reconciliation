@@ -1,0 +1,84 @@
+:host {
+  display: block;
+}
+
+// Borde izquierdo con el color del estado (MASTER.md "status-card").
+.capture-job {
+  border-left: 4px solid var(--color-primary) !important;
+}
+
+.capture-job--success {
+  border-left-color: var(--color-tag-success-fg) !important;
+}
+
+.capture-job--warning {
+  border-left-color: var(--color-tag-warning-fg) !important;
+}
+
+.capture-job--error {
+  border-left-color: var(--color-tag-error-fg) !important;
+}
+
+.capture-job__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.capture-job__text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.capture-job__title {
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--color-foreground);
+}
+
+.capture-job__scope,
+.capture-job__counts,
+.capture-job__result {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+// `<progress>` nativo: solo color y ancho, sin estilos que apaguen el de la plataforma.
+.capture-job__bar {
+  display: block;
+  inline-size: 100%;
+  margin-top: 12px;
+  accent-color: var(--color-primary);
+}
+
+.capture-job__counts {
+  margin: 8px 0 0;
+}
+
+// Siempre en el DOM: una región `role="status"` oculta no anuncia al llenarse.
+.capture-job__result {
+  margin: 0;
+}
+
+.capture-job__problems {
+  margin-top: 8px;
+  font-size: 13px;
+
+  summary {
+    cursor: pointer;
+    color: var(--color-primary);
+  }
+
+  ul {
+    margin: 8px 0 0;
+    padding: 8px 12px 8px 28px;
+    max-height: 200px;
+    overflow-y: auto;
+    border-radius: 6px;
+    color: var(--color-tag-warning-fg);
+    background: var(--color-tag-warning-bg);
+  }
+}

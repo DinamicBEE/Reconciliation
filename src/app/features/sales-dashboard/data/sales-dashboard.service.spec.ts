@@ -1,7 +1,9 @@
+import { WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, of, throwError } from 'rxjs';
+import { CatalogService } from '../../../core/services/catalog.service';
+import { CatalogEntry } from '../../../shared/models/catalog-entry.model';
 import {
-  CaptureBatchResult,
   SaleDetail,
   SaleListItem,
   SalesApiService,
@@ -65,9 +67,11 @@ describe('SalesDashboardService', () => {
   let api: {
     list: ReturnType<typeof vi.fn<(params: SalesListParams) => Observable<SalesListPage>>>;
     listAll: ReturnType<typeof vi.fn>;
-    capture: ReturnType<typeof vi.fn>;
     detail: ReturnType<typeof vi.fn<(id: number) => Observable<SaleDetail>>>;
   };
+  // Ámbito de la sesión: por defecto sin ubicaciones (todas).
+  let ubicaciones: WritableSignal<readonly CatalogEntry[]>;
+  let subsidiarias: WritableSignal<readonly CatalogEntry[]>;
 
   beforeEach(() => {
     // `debounceTime` usa temporizadores: se controlan con los de Vitest.
@@ -75,11 +79,16 @@ describe('SalesDashboardService', () => {
     api = {
       list: vi.fn(() => of(PAGE)),
       listAll: vi.fn(() => of([item(1)])),
-      capture: vi.fn(),
       detail: vi.fn((id: number) => of(detail(id))),
     };
+    ubicaciones = signal<readonly CatalogEntry[]>([]);
+    subsidiarias = signal<readonly CatalogEntry[]>([]);
     TestBed.configureTestingModule({
-      providers: [SalesDashboardService, { provide: SalesApiService, useValue: api }],
+      providers: [
+        SalesDashboardService,
+        { provide: SalesApiService, useValue: api },
+        { provide: CatalogService, useValue: { ubicaciones: ubicaciones.asReadonly(), subsidiarias: subsidiarias.asReadonly() } },
+      ],
     });
     service = TestBed.inject(SalesDashboardService);
   });
@@ -96,6 +105,42 @@ describe('SalesDashboardService', () => {
   }
 
   const lastParams = () => api.list.mock.calls.at(-1)![0];
+
+  describe('filtro inicial por el ámbito de la sesión', () => {
+    // Servicio nuevo con el ámbito que el test fijó antes de crearlo.
+    const fresh = () => TestBed.runInInjectionContext(() => new SalesDashboardService());
+
+    it('sin ubicaciones en la sesión arranca con todas', () => {
+      expect(service.storeFilter()).toBe('all');
+      expect(service.subsidiariaFilter()).toBe('all');
+    });
+
+    it('con una sola ubicación arranca filtrado por ella y la consulta inicial la manda', () => {
+      ubicaciones.set([{ id: 42, nombre: 'Chapinero' }]);
+      const scoped = fresh();
+
+      expect(scoped.storeFilter()).toBe(42);
+      flushQuery();
+      // Consultan los dos servicios: el del beforeEach (todas) y el nuevo (la ubicación).
+      expect(api.list.mock.calls.map(([params]) => params.store)).toEqual(expect.arrayContaining([undefined, 42]));
+    });
+
+    it('con varias ubicaciones arranca con todas', () => {
+      ubicaciones.set([
+        { id: 42, nombre: 'Chapinero' },
+        { id: 43, nombre: 'Usaquén' },
+      ]);
+
+      expect(fresh().storeFilter()).toBe('all');
+    });
+
+    it('la empresa sigue en todas aunque la sesión tenga una sola', () => {
+      subsidiarias.set([{ id: 5, nombre: 'Coctel del Mar' }]);
+      ubicaciones.set([{ id: 42, nombre: 'Chapinero' }]);
+
+      expect(fresh().subsidiariaFilter()).toBe('all');
+    });
+  });
 
   describe('consulta inicial', () => {
     it('pide la página 1 con el tamaño por defecto y sin filtros', () => {
@@ -281,42 +326,6 @@ describe('SalesDashboardService', () => {
 
       expect(api.listAll).toHaveBeenCalledWith({ ...NO_FILTERS, store: 7, search: 'x' });
       expect(rows).toEqual([item(1)]);
-    });
-  });
-
-  describe('reproceso', () => {
-    it('sin rango de fechas no hay objetivo', () => {
-      service.setStoreFilter(7);
-      expect(service.reprocessTarget()).toBeNull();
-    });
-
-    it('con todas las tiendas no hay objetivo', () => {
-      service.setDateRange([new Date(2026, 9, 20), new Date(2026, 9, 20)]);
-      expect(service.reprocessTarget()).toBeNull();
-    });
-
-    it('con un rango de varios días no hay objetivo', () => {
-      service.setStoreFilter(7);
-      service.setDateRange([new Date(2026, 9, 19), new Date(2026, 9, 20)]);
-      expect(service.reprocessTarget()).toBeNull();
-    });
-
-    it('un solo día (aunque cambie la hora) y una tienda definen el objetivo', () => {
-      const day = new Date(2026, 9, 20, 0, 0);
-      service.setStoreFilter(7);
-      service.setDateRange([day, new Date(2026, 9, 20, 23, 59)]);
-      expect(service.reprocessTarget()).toEqual({ date: day, storeId: 7 });
-    });
-
-    it('reprocessDay hace la captura de esa tienda y ese día', () => {
-      const result = { status: 'OK' } as CaptureBatchResult;
-      api.capture.mockReturnValue(of(result));
-      let received: CaptureBatchResult | undefined;
-
-      service.reprocessDay({ date: new Date(2026, 9, 5), storeId: 7 }).subscribe((r) => (received = r));
-
-      expect(api.capture).toHaveBeenCalledWith({ ubicacionIds: [7], dateFrom: '2026-10-05' });
-      expect(received).toBe(result);
     });
   });
 

@@ -126,9 +126,14 @@ Código: `data/bank-statement-reader.service.ts`, `data/bank-statement.util.ts`.
 - `BankCatalogService` lo pide de forma perezosa (`ensureLoaded`, una vez por sesión; reintenta si
   falló) y lo usa el select "Banco o canal" del paso 1 del proceso. El modal "Nueva conciliación"
   no pide banco: el backend liga los reportes a la conciliación en la carga.
-- Por ahora el front permite **un solo reporte por conciliación**, aunque el backend acepta uno por
-  banco o canal. Cambiar de banco con un archivo ya elegido lo vuelve a leer con el lector de ese
-  banco.
+- **Varios reportes por conciliación** (CU8, 7.30 del DED), uno por banco o canal:
+  - Un archivo válido en la vista previa se agrega a la lista del paso 1. Si ya había uno de ese
+    banco, lo reemplaza. Después el select y la zona de carga quedan libres para el siguiente.
+  - El select marca con " · agregado" los bancos que ya están en la lista.
+  - Cambiar de banco solo vuelve a leer un archivo que todavía no se agregó (p. ej. uno inválido).
+  - Los reportes que el back ya tiene ligados (`files` del encabezado de `GET .../results`) se
+    listan aparte. No se pueden quitar, porque no hay endpoint para desligarlos, y se cruzan junto con
+    los nuevos.
 
 Código: `data/bank-catalog.service.ts`.
 
@@ -143,8 +148,14 @@ Código: `data/bank-catalog.service.ts`.
   responden 409.
 - Paso 1: banco + archivo → vista previa (`toStatementResult`): sin transacciones es "Archivo
   inválido"; con filas que no cuadran, "Campos faltantes" (no deja avanzar); un 400 trae el motivo
-  del back (p. ej. "No parece un reporte de Davivienda…"). "Siguiente" exige banco, archivo válido y
-  que la conciliación no esté confirmada.
+  del back (p. ej. "No parece un reporte de Davivienda…"). "Siguiente" exige al menos un reporte
+  agregado o ya ligado, que no se esté leyendo un archivo y que la conciliación no esté confirmada.
+- Paso 2: los reportes se suben uno tras otro (`concatMap`), luego un solo cruce y el resultado. Las
+  filas sin franquicia llevan como subtítulo los bancos de la conciliación unidos con " / ".
+- Tarjeta "Resultado de la carga" (`LoadResult`, CU8 paso 6): **oculta por ahora**
+  (`showLoadResult = false`) mientras se define dónde mostrarla. Cuenta, por reporte, los movimientos
+  leídos, incorporados, omitidos por duplicado y con error, y las líneas rechazadas
+  (`loadResults`). Las filas ilegibles con línea y motivo sí se ven en el paso 1 (`StatementResult`).
 - Paso 2: carga → cruce → resultado; la barra avanza sola hasta el 80% y el 100% llega con el
   resultado. El resultado se trae completo (`allResults`, de 100 en 100 en paralelo) porque la
   tabla filtra, ordena y marca líneas en el front; al ir por conciliación son decenas o cientos de
@@ -162,7 +173,8 @@ Código: `data/bank-catalog.service.ts`.
 - Las acciones por línea (ajustar, reconciliar, marcar pendiente) siguen solo en el front: el
   backend aún no las guarda.
 
-Código: `data/bank-report-api.service.ts`, `reconciliation-process/reconciliation-process.ts`.
+Código: `data/bank-report-api.service.ts`, `reconciliation-process/reconciliation-process.ts`,
+`components/load-result/load-result.ts`.
 
 <a id="envio-y-resultado"></a>
 ## Resultado: modelo y datos de ejemplo
@@ -317,11 +329,24 @@ Código: `src/app/shared/data/reconciliation-overrides.store.ts`,
 `resolved-matches.store.ts`.
 
 <a id="comparativa"></a>
-## Comparativa POS contra banco
+## Detalle de una conciliación (`/conciliacion/:runId`)
 
-- `/conciliacion/:runId`, desde "Ver" o la fila de la tabla. Qué se compara y cómo se presenta está
-  por definir: la pantalla muestra el resumen de la corrida y un espacio reservado.
-- Si el id no existe, muestra un aviso con enlace de vuelta.
+- Se abre con un clic en la fila de la tabla de "Conciliación bancaria" o con "Ver". Todo sale de
+  `GET .../results` (`allResults`, todas las páginas; permiso `view_reconciliation`), así que funciona
+  también tras recargar la página: si la sesión no tiene la corrida, la arma del encabezado
+  (`runFromHeader`).
+- Muestra los datos generales (código, fecha de creación, estatus, empresa, restaurante, periodo) y
+  los reportes ligados. Debajo van los 3 KPI del cruce y **la misma tabla del paso 2, de solo
+  lectura**: sin checkbox ni acciones por línea, que aún no se guardan en el back.
+- Clic en un KPI pone sus líneas primero, como en el paso 2.
+- Sin filas: si no hay reportes, "aún no tiene reportes del banco"; si los hay, "aún no se cruzan".
+- "Continuar conciliación" lleva al proceso (`/conciliacion/:id/proceso`) cuando hay
+  `import_settlements` y la conciliación no está confirmada. Aparece en el estado vacío y al pie de
+  la tabla.
+- El estatus que manda es el del back (`mergeRunWithHeader`), salvo "Desconciliar", que hoy solo vive en
+  la sesión. "Continuar conciliación" solo aparece en las pendientes. El proceso usa la misma regla.
+- Con error de red o del servidor, "Reintentar"; solo un 404 dice que la conciliación no existe. El
+  subtítulo del encabezado repite código, restaurante y periodo.
 
 Código: `src/app/features/reconciliation-dashboard/reconciliation-compare/**`.
 

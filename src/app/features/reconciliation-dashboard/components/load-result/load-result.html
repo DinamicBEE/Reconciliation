@@ -1,0 +1,49 @@
+<nz-card [nzBodyStyle]="{ padding: '24px' }">
+  <div class="load-result__head">
+    <strong class="load-result__title">Resultado de la carga</strong>
+    <span class="load-result__subtitle">
+      {{ bankName() ?? result().bank }} · {{ result().fileName }}@if (period()) {
+        · {{ period() }}
+      }
+    </span>
+  </div>
+
+  <!-- Resumen anunciado una sola vez al terminar la carga -->
+  <p class="load-result__summary" role="status">
+    @if (result().alreadyLoaded) {
+      Este reporte ya estaba cargado: se ligó a la conciliación sin guardarlo otra vez.
+    } @else {
+      Se incorporaron {{ result().inserted | number }} de {{ result().transactionsRead | number }} movimientos leídos.
+    }
+  </p>
+
+  <dl class="load-result__metrics">
+    <div class="load-result__metric">
+      <dt>Leídos</dt>
+      <dd class="font-mono">{{ result().transactionsRead | number }}</dd>
+    </div>
+    <div class="load-result__metric">
+      <dt>Incorporados</dt>
+      <dd class="font-mono">{{ result().inserted | number }}</dd>
+    </div>
+    <div class="load-result__metric">
+      <dt>Omitidos por duplicado</dt>
+      <dd class="font-mono">{{ result().skipped | number }}</dd>
+    </div>
+    <div class="load-result__metric" [class.load-result__metric--error]="errorCount() > 0">
+      <dt>Con error</dt>
+      <dd class="font-mono">{{ errorCount() | number }}</dd>
+    </div>
+  </dl>
+
+  @if (errorCount() > 0) {
+    <details class="load-result__problems">
+      <summary>Ver {{ errorCount() === 1 ? 'la línea rechazada' : 'las ' + errorCount() + ' líneas rechazadas' }}</summary>
+      <ul>
+        @for (problem of result().problems; track $index) {
+          <li>Línea {{ problem.row }}: {{ problem.message }}</li>
+        }
+      </ul>
+    </details>
+  }
+</nz-card>

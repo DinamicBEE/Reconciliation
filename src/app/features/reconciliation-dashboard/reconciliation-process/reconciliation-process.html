@@ -42,7 +42,7 @@
               </span>
               <div class="process-source__text">
                 <strong class="process-source__title">Archivo Bancario</strong>
-                <span class="process-source__subtitle">Un reporte por conciliación (.xlsx)</span>
+                <span class="process-source__subtitle">Un reporte por banco o canal (.xlsx)</span>
               </div>
             </div>
 
@@ -62,12 +62,53 @@
                 (ngModelChange)="onBankChange($event)"
               >
                 @for (option of banks(); track option.code) {
-                  <nz-option [nzValue]="option.code" [nzLabel]="option.name" />
+                  <nz-option
+                    [nzValue]="option.code"
+                    [nzLabel]="reportCodes().has(option.code) ? option.name + ' · agregado' : option.name"
+                  />
                 }
               </nz-select>
             </div>
 
             <app-bank-file-dropzone [file]="bankFile()" (selected)="onBankFileSelected($event)" />
+
+            <!-- Reportes listos para cargar (uno por banco o canal) -->
+            @if (reports().length > 0) {
+              <ul class="process-reports" role="list" aria-label="Reportes agregados">
+                @for (report of reports(); track report.bank.code) {
+                  <li class="process-report">
+                    <div class="process-report__text">
+                      <strong class="process-report__bank">{{ report.bank.name }}</strong>
+                      <span class="process-report__detail">
+                        {{ report.file.name }} · {{ report.statement.summary?.totalRecords | number }} registros ·
+                        {{ report.statement.summary?.totalAmount | money }}
+                      </span>
+                    </div>
+                    <button
+                      nz-button
+                      nzType="text"
+                      type="button"
+                      [attr.aria-label]="'Quitar el reporte de ' + report.bank.name"
+                      (click)="removeReport(report.bank.code)"
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                      </svg>
+                      Quitar
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+
+            @if (linkedFiles().length > 0) {
+              <p class="process-notice process-notice--linked">
+                Ya ligados a esta conciliación (se cruzan junto con los nuevos):
+                @for (file of linkedFiles(); track file.fileId; let last = $last) {
+                  {{ bankName(file.bank) }} · {{ file.fileName }}{{ last ? '.' : ';' }}
+                }
+              </p>
+            }
           </nz-card>
 
           <!-- Card "Banco (extracto bancario)" -->
@@ -79,7 +120,7 @@
                   <path stroke-linecap="round" d="M5 10v8M9.5 10v8M14.5 10v8M19 10v8M3 21h18" />
                 </svg>
               </span>
-              <strong class="process-source__title">{{ bank()?.name ?? 'Banco' }} (reporte del banco)</strong>
+              <strong class="process-source__title">{{ (bank() ?? previewBank())?.name ?? 'Banco' }} (reporte del banco)</strong>
             </div>
 
             <app-statement-result
@@ -91,6 +132,12 @@
         </section>
       }
       @case (1) {
+        <!-- Paso 2 · Resultado de la carga: oculto hasta definir dónde mostrarlo -->
+        @if (showLoadResult) {
+          @for (loaded of loadResults(); track loaded.fileId) {
+            <app-load-result [result]="loaded" [bankName]="bankName(loaded.bank)" />
+          }
+        }
         @if (result(); as res) {
           <!-- Paso 2 · Resultado: KPI y tabla -->
           <section class="result-kpis">
@@ -376,6 +423,16 @@
   </div>
 } @else if (runLoading()) {
   <p class="text-muted">Cargando la conciliación…</p>
+} @else if (runFailed()) {
+  <p>
+    No se pudo cargar la conciliación.
+    <button nz-button nzType="link" type="button" (click)="reloadRun()">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+      </svg>
+      Reintentar
+    </button>
+  </p>
 } @else {
   <p>
     Esta conciliación no existe.

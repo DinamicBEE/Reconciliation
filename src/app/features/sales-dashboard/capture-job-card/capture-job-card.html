@@ -1,0 +1,54 @@
+@if (jobs.job(); as job) {
+  <nz-card [class]="'capture-job capture-job--' + variant()" [nzBodyStyle]="{ padding: '16px 24px' }">
+    <div class="capture-job__head">
+      <div class="capture-job__text">
+        <strong class="capture-job__title" id="capture-job-title">{{ title() }}</strong>
+        @if (jobs.scope()) {
+          <span class="capture-job__scope">{{ jobs.scope() }}</span>
+        }
+      </div>
+      @if (!jobs.running()) {
+        <button nz-button type="button" (click)="jobs.dismiss()">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+          </svg>
+          Cerrar
+        </button>
+      }
+    </div>
+
+    @if (jobs.running()) {
+      <!-- Sin `value` mientras no hay total: barra indeterminada -->
+      <progress
+        class="capture-job__bar"
+        aria-labelledby="capture-job-title"
+        [attr.max]="job.capturesTotal || null"
+        [attr.value]="job.capturesTotal ? job.capturesDone : null"
+      ></progress>
+      <p class="capture-job__counts">
+        {{ job.capturesDone | number }} de {{ job.capturesTotal | number }} capturas ·
+        {{ job.insertedCount | number }} nuevos · {{ job.skippedCount | number }} ya existían
+        @if (job.failedCount) {
+          · {{ job.failedCount | number }} con error
+        }
+      </p>
+    }
+
+    <!-- Resultado final, anunciado una vez -->
+    <p class="capture-job__result" role="status">{{ finalText() }}</p>
+
+    @if (!jobs.running() && job.problems.length) {
+      <details class="capture-job__problems">
+        <summary>Ver {{ job.problems.length }} {{ job.problems.length === 1 ? 'captura' : 'capturas' }} con problemas</summary>
+        <ul>
+          @for (problem of job.problems; track $index) {
+            <li>
+              {{ storeName(problem.ubicacionId) }} · {{ formatDate(problem.businessDate) }}:
+              {{ problem.errorMessage ?? (problem.status === 'RUNNING' ? 'ya la estaba capturando otro proceso' : 'incompleta') }}
+            </li>
+          }
+        </ul>
+      </details>
+    }
+  </nz-card>
+}
