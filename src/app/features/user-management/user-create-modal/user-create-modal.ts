@@ -1,6 +1,6 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, model, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, ElementRef, computed, effect, inject, model, signal, viewChild } from '@angular/core';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
-import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { AbstractControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
@@ -67,6 +67,7 @@ export class UserCreateModal {
     this.service.managerCandidates().map((m) => ({ value: m.id, label: fullName(m) })),
   );
   protected readonly submitting = signal(false);
+  private readonly formEl = viewChild<ElementRef<HTMLFormElement>>('formEl');
 
   constructor() {
     // Quitar una subsidiaria quita sus ubicaciones elegidas.
@@ -85,14 +86,24 @@ export class UserCreateModal {
     });
   }
 
+  private focusFirstInvalid(): void {
+    this.formEl()?.nativeElement.querySelector<HTMLElement>('input.ng-invalid, nz-select.ng-invalid input')?.focus();
+  }
+
   protected onCancel(): void {
     if (this.submitting()) return;
     this.open.set(false);
   }
 
+  // Un error se muestra al salir del campo (touched), no mientras se escribe.
+  protected showError(control: AbstractControl): boolean {
+    return control.invalid && control.touched;
+  }
+
   protected onSubmit(): void {
     if (this.form.invalid) {
       this.form.markAllAsTouched();
+      this.focusFirstInvalid();
       return;
     }
 

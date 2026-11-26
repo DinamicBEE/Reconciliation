@@ -18,6 +18,15 @@ nuevo debe seguir esas convenciones salvo desviación deliberada y documentada.
 paletas o patrones — pero para ESTE proyecto, `design-system/conciliation/MASTER.md`
 manda sobre cualquier sugerencia genérica de la skill.
 
+## Regla: modern-web-guidance en todo cambio o creación
+
+Antes de crear o cambiar cualquier HTML, CSS o JS/TS del lado del cliente (pantallas, formularios,
+modales, tablas, estilos, accesibilidad, rendimiento), invoca la skill `modern-web-guidance`: busca
+(`search`), recupera (`retrieve`) y aplica las guías antes de escribir soluciones propias o añadir
+dependencias. Aplica a todas las sesiones y agentes del proyecto. Quedan fuera backend, scripts,
+CI/CD y cambios triviales (renombres, textos). Al entregar, cierra con la sección
+`### Modern Web Guidance` que la skill describe. Las convenciones de `MASTER.md` mandan si chocan.
+
 ## Regla: actualizar documentos (docs/)
 
 Cada vez que se **actualice un documento** de `docs/` (PDF, Excel, etc.; los `.md` de

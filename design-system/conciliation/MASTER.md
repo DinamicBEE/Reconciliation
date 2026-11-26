@@ -227,18 +227,20 @@ tabla").
 
 `.card-centered` (`max-width: 560px; margin: 0 auto;` sobre el `<nz-card>`) servía para una pantalla
 de UN SOLO formulario sin nada al lado. Ya no tiene consumidores: el alta de usuario pasó a un modal
-de dos columnas ("Patrón: modal de alta de usuario") y la clase se retiró de `user-detail.scss`.
+("Patrón: modal de alta de usuario") y la clase se retiró de `user-detail.scss`.
 Si reaparece una pantalla así, no debe estirarse de borde a borde como `.tab-card` o una tabla, y su
 botón de guardar va centrado al final del formulario.
 
 ### Patrón: modal de alta de usuario (`UserCreateModal`)
 
 Mismo esqueleto que el modal "Nueva conciliación" (ver "Patrón: conciliaciones…"): `nz-modal` sin footer,
-`nzWidth="820px"`, grid de 2 columnas (`.new-user`; 1 en ≤ 640px). **Izquierda**, el formulario en columna
-(etiqueta con icono arriba, control debajo, error en línea con `--color-destructive`) y el botón primario
-"Crear usuario"; **derecha**, una `nz-card` (`.new-user__hero`, borde sólido `2px var(--color-primary)` con
-`!important`, `position: sticky` para no perderse al hacer scroll) con el icono de usuario+ sobre
-`.bank-badge`, el título "Alta de usuario" y su leyenda. `UserList` lo aloja y lo abre con
+`nzWidth="960px"`. **Arriba**, una `nz-card` horizontal (`.new-user__hero`, borde sólido
+`2px var(--color-primary)` con `!important`) con el icono de usuario+ sobre `.bank-badge`, el título
+"Alta de usuario" y su leyenda. **Debajo**, el formulario en grid de 3 columnas (`.new-user__form`; 2 bajo
+720px y 1 bajo 480px con `@container new-user`, no con media queries): etiqueta con icono arriba (`*` en los
+obligatorios), control debajo y error en línea con `--color-destructive` (`aria-invalid`, `aria-describedby`,
+`aria-live`); al enviar con errores el foco va al primer campo inválido. Al pie, la nota y el botón primario
+"Crear usuario". `UserList` lo aloja y lo abre con
 `[(open)]="createModalOpen"`; al crear, el modal navega al detalle del usuario nuevo (ahí aparece la contraseña
 temporal) y al cerrarse reinicia el formulario. Un solo `FormGroup` (`form`), con `toSignal` para lo que lee la
 plantilla (app zoneless).

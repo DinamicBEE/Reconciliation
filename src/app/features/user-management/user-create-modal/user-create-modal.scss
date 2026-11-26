@@ -1,27 +1,32 @@
 @use '../../../shared/styles/bank-badge';
 
-// Formulario a la izquierda y card de presentación a la derecha; una columna si es angosto.
+// Contenedor de consulta: el formulario pasa de 3 a 2 columnas bajo 720px y a 1 bajo 480px.
 .new-user {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 24px;
-
-  @media (max-width: 640px) {
-    grid-template-columns: 1fr;
-  }
+  container: new-user / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
 }
 
 .new-user__form {
-  display: flex;
-  flex-direction: column;
-  gap: 14px;
-  min-width: 0;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px 20px;
+
+  @container new-user (inline-size < 720px) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  @container new-user (inline-size < 480px) {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .new-user__field {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  min-width: 0;
 }
 
 .new-user__label {
@@ -41,6 +46,10 @@
 .new-user__error {
   font-size: 12px;
   color: var(--color-destructive);
+
+  &:empty {
+    display: none;
+  }
 }
 
 .new-user__switch {
@@ -51,32 +60,37 @@
   font-weight: 600;
 }
 
-.new-user__hint {
-  font-size: 12px;
-  margin: 0;
+.new-user__footer {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 24px;
 }
 
-.new-user__submit {
-  width: 100%;
+.new-user__hint {
+  flex: 1 1 280px;
+  font-size: 12px;
+  margin: 0;
 }
 
 // `!important` para ganarle al borde global de `.ant-card`. MASTER.md "Patrón: card base"
 .new-user__hero {
   border: 2px solid var(--color-primary) !important;
-  align-self: start;
-  position: sticky;
-  top: 0;
 }
 
 .new-user__hero-body {
   display: flex;
-  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: 12px;
-  height: 100%;
-  min-height: 240px;
-  text-align: center;
+  gap: 16px;
+}
+
+.new-user__hero-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
 }
 
 .new-user__hero-title {

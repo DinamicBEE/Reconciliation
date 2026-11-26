@@ -75,7 +75,8 @@ Código: `user-detail.ts` (`infoForm`, `orgForm`, el `effect` de sincronización
 ## Alta de usuario (modal)
 
 "Nuevo usuario" en la lista abre `UserCreateModal` (`[(open)]` sobre `createModalOpen` de `UserList`):
-formulario a la izquierda y card de presentación a la derecha, como el modal "Nueva conciliación".
+card de presentación arriba y formulario de 3 columnas debajo (2 y 1 según el ancho del modal, con
+`@container`).
 
 - **Formulario.** Un `FormGroup` tipado (`form`). `Validators.required` sobre `roleIds` exige al menos
   un rol. Subsidiarias y ubicaciones sí se piden al crear y admiten varias
@@ -86,7 +87,8 @@ formulario a la izquierda y card de presentación a la derecha, como el modal "N
 - **Ubicaciones por subsidiaria.** Igual que en el detalle: solo las de las subsidiarias elegidas, y
   quitar una subsidiaria poda sus ubicaciones.
 - **Envío.** Rechaza un correo ya presente en la lista; con `POST /users` en vuelo el botón y el cierre
-  quedan deshabilitados. Si falla, el interceptor avisa y el modal queda abierto con lo escrito. Si
+  quedan deshabilitados. Con errores de validación, el foco va al primer campo inválido. Si falla, el
+  interceptor avisa y el modal queda abierto con lo escrito. Si
   funciona, cierra el modal y navega a `/usuarios/:id`, donde se ve la contraseña temporal.
 - **Apertura y cierre.** Un `effect` pide los combos al abrir (`ensureLoaded`) y reinicia el formulario al
   cerrar.
