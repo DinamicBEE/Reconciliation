@@ -47,12 +47,18 @@ Código: `src/app/shared/models/sale.model.ts`, `src/app/features/sales-dashboar
 - Filtros: rango de fechas, tienda (ubicaciones del login vía `CatalogService`), medio de pago y
   estado (`SalesCatalogService`) y búsqueda por folio, documento o cliente. Todos viajan como ids
   del backend. La "x" del range-picker emite `[undefined, undefined]`; se normaliza a `null`.
-- Filtro "Empresa": el select existe pero va deshabilitado con tooltip, porque `GET /sales` aún no
-  filtra por subsidiaria y las ubicaciones del login no traen su subsidiaria. Arranca en "Todas" para
-  no mostrar un filtro que no aplica.
+- Filtro "Empresa" (2.7 del seguimiento): se resuelve **en el front**; `GET /sales` solo recibe la
+  tienda (`store`, un id). La subsidiaria de cada ubicación sale de `GET /catalogs/ubicaciones`
+  (`OrganizationCatalogService`, que la pantalla carga al abrir); sin esa relación cargada, el select
+  de tienda muestra todas las de la sesión.
+  - `companyStores`: tiendas de la sesión en la empresa elegida.
+  - Con una empresa elegida, el select de tienda pierde "Todas" (el back no acepta varias tiendas) y
+    `effectiveStore` es la tienda elegida si pertenece a la empresa o, si no, la primera de ella. Es
+    lo que viaja en `filters()`, la exportación y el reproceso.
+  - "Todas las empresas" vuelve a ofrecer "Todas" las tiendas.
 - Ámbito por defecto (7.16 del DED): si la sesión tiene **una sola ubicación**, el filtro de tienda
-  arranca en ella. Con varias, en "Todas" (`GET /sales` recibe una sola tienda). El back todavía no
-  limita las ventas al ámbito del usuario.
+  arranca en ella y la empresa en la única subsidiaria de la sesión. Con varias, en "Todas". El back
+  todavía no limita las ventas al ámbito del usuario.
 - Estado de la fila: ver [#estado-de-conciliacion-de-venta](#estado-de-conciliacion-de-venta).
 - Nota crédito (CU4 paso 5 y 7.29 del DED):
   - bajo el folio dice "Excluida — registro manual" y en el drawer, "Contabilización: Excluida —

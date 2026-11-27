@@ -1,11 +1,25 @@
 import { ReconciliationRun, ReconciliationRunStatus } from './reconciliation-run.model';
 import {
   RECONCILIATION_RUN_STATUS_LABEL,
+  RUN_HISTORY_EVENT_LABEL,
   buildRunCsv,
   canDesconciliar,
   canDownload,
+  canEditLines,
+  canRetryReversal,
   createdDay,
 } from './reconciliation-run.util';
+
+const ALL_STATUSES: ReconciliationRunStatus[] = [
+  'conciliado',
+  'pendiente',
+  'desconciliacion_pendiente',
+  'error_reversion',
+  'desconciliado',
+];
+
+// Estados para los que `fn` devuelve true.
+const allowed = (fn: (r: ReconciliationRun) => boolean) => ALL_STATUSES.filter((status) => fn(run({ status })));
 
 function run(overrides: Partial<ReconciliationRun> = {}): ReconciliationRun {
   return {
@@ -29,7 +43,21 @@ describe('reconciliation-run.util', () => {
       expect(RECONCILIATION_RUN_STATUS_LABEL).toEqual({
         conciliado: 'Conciliado',
         pendiente: 'Pendiente',
+        desconciliacion_pendiente: 'Desconciliación pendiente',
+        error_reversion: 'Error de reversión',
         desconciliado: 'Desconciliado',
+      });
+    });
+  });
+
+  describe('RUN_HISTORY_EVENT_LABEL', () => {
+    it('etiqueta cada evento del historial en español', () => {
+      expect(RUN_HISTORY_EVENT_LABEL).toEqual({
+        desconciliacion_solicitada: 'Desconciliación solicitada',
+        error_reversion: 'Error de reversión',
+        reintento_reversion: 'Reintento de reversión',
+        desconciliada: 'Desconciliada',
+        linea_resuelta: 'Línea gestionada',
       });
     });
   });
@@ -39,6 +67,19 @@ describe('reconciliation-run.util', () => {
       expect(canDesconciliar(run({ status: 'conciliado' }))).toBe(true);
       expect(canDesconciliar(run({ status: 'pendiente' }))).toBe(false);
       expect(canDesconciliar(run({ status: 'desconciliado' }))).toBe(false);
+      expect(allowed(canDesconciliar)).toEqual(['conciliado']);
+    });
+  });
+
+  describe('canRetryReversal', () => {
+    it('solo tras un error de reversión', () => {
+      expect(allowed(canRetryReversal)).toEqual(['error_reversion']);
+    });
+  });
+
+  describe('canEditLines', () => {
+    it('solo con la conciliación pendiente o ya desconciliada', () => {
+      expect(allowed(canEditLines)).toEqual(['pendiente', 'desconciliado']);
     });
   });
 
@@ -50,6 +91,11 @@ describe('reconciliation-run.util', () => {
 
     it('no permite descargar una pendiente', () => {
       expect(canDownload(run({ status: 'pendiente' }))).toBe(false);
+    });
+
+    it('no permite descargar con una reversión en curso, pero sí tras un error de reversión', () => {
+      expect(canDownload(run({ status: 'desconciliacion_pendiente' }))).toBe(false);
+      expect(canDownload(run({ status: 'error_reversion' }))).toBe(true);
     });
   });
 
@@ -74,9 +120,7 @@ describe('reconciliation-run.util', () => {
     });
 
     it('usa la etiqueta del estatus, no su valor interno', () => {
-      const statuses: ReconciliationRunStatus[] = ['conciliado', 'pendiente', 'desconciliado'];
-
-      for (const status of statuses) {
+      for (const status of ALL_STATUSES) {
         const row = buildRunCsv(run({ status })).split('\n')[1];
         expect(row.split(',')[5]).toBe(RECONCILIATION_RUN_STATUS_LABEL[status]);
       }

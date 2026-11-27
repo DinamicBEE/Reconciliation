@@ -8,7 +8,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzDatePickerModule } from 'ng-zorro-antd/date-picker';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
-import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
+import { NzModalModule } from 'ng-zorro-antd/modal';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { toIsoDate } from '../../shared/utils/iso-date.util';
 import { AccessControlService } from '../../core/auth/access-control.service';
@@ -22,8 +22,10 @@ import {
   StatusFilter,
 } from './data/reconciliation.service';
 import { ReconciliationRun } from './data/reconciliation-run.model';
-import { buildRunCsv, canDesconciliar, canDownload } from './data/reconciliation-run.util';
+import { buildRunCsv, canDesconciliar, canDownload, canRetryReversal } from './data/reconciliation-run.util';
 import { RunStatusTag } from './run-status-tag/run-status-tag';
+import { UnreconcileModal } from './components/unreconcile-modal/unreconcile-modal';
+import { UnreconcileService } from './data/unreconcile.service';
 
 /**
  * Tabla de conciliaciones (`GET /reconciliations`) y modal "Nueva conciliación" (`POST /reconciliations`).
@@ -44,6 +46,7 @@ import { RunStatusTag } from './run-status-tag/run-status-tag';
     NzTooltipModule,
     NzModalModule,
     RunStatusTag,
+    UnreconcileModal,
   ],
   providers: [ReconciliationService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -53,7 +56,7 @@ import { RunStatusTag } from './run-status-tag/run-status-tag';
 export class ReconciliationDashboard {
   protected readonly service = inject(ReconciliationService);
   private readonly router = inject(Router);
-  private readonly modal = inject(NzModalService);
+  private readonly unreconcile = inject(UnreconcileService);
   private readonly message = inject(NzMessageService);
   private readonly catalog = inject(CatalogService);
   private readonly organization = inject(OrganizationCatalogService);
@@ -61,6 +64,7 @@ export class ReconciliationDashboard {
 
   protected readonly canDesconciliar = canDesconciliar;
   protected readonly canDownload = canDownload;
+  protected readonly canRetryReversal = canRetryReversal;
   protected readonly pageSizes = RECONCILIATION_PAGE_SIZES;
 
   protected readonly statusOptions: { value: StatusFilter; label: string }[] = [
@@ -78,19 +82,25 @@ export class ReconciliationDashboard {
     this.service.setDateRange(value as DateRangeFilter);
   }
 
-  // Irreversible en la sesión y solo en el front (el backend aún no tiene endpoint): se confirma antes.
+  // "Desconciliar" con motivo (CU10): el modal lo pide y la reversión sigue en segundo plano.
+  protected readonly unreconciling = signal<ReconciliationRun | null>(null);
+
   protected onDesconciliarClick(run: ReconciliationRun): void {
-    if (!canDesconciliar(run)) return;
-    this.modal.confirm({
-      nzTitle: 'Desconciliar',
-      nzContent: `¿Desconciliar la conciliación <b>${run.code}</b> de <b>${run.storeName}</b> (${this.formatPeriod(run)})? Pasará a "Desconciliado".`,
-      nzOkText: 'Desconciliar',
-      nzOkDanger: true,
-      nzOnOk: () => {
-        this.service.markDesconciliado(run);
-        this.message.success(`La conciliación ${run.code} se marcó como desconciliada.`);
-      },
-    });
+    if (canDesconciliar(run)) this.unreconciling.set(run);
+  }
+
+  protected onUnreconcileConfirmed(reason: string): void {
+    const run = this.unreconciling();
+    if (!run) return;
+    this.unreconcile.request(run.id, reason);
+    this.unreconciling.set(null);
+    this.message.info(`Se solicitó desconciliar ${run.code}. Queda en "Desconciliación pendiente" mientras se revierte.`);
+  }
+
+  protected onRetryReversal(run: ReconciliationRun): void {
+    if (!canRetryReversal(run)) return;
+    this.unreconcile.retry(run.id);
+    this.message.info(`Se reintenta la reversión de ${run.code}.`);
   }
 
   // CSV con BOM UTF-8 para que Excel respete los acentos.

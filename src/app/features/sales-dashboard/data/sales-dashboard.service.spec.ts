@@ -2,6 +2,7 @@ import { WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { CatalogService } from '../../../core/services/catalog.service';
+import { OrganizationCatalogService, UbicacionCatalogEntry } from '../../../core/services/organization-catalog.service';
 import { CatalogEntry } from '../../../shared/models/catalog-entry.model';
 import {
   SaleDetail,
@@ -72,6 +73,9 @@ describe('SalesDashboardService', () => {
   // Ámbito de la sesión: por defecto sin ubicaciones (todas).
   let ubicaciones: WritableSignal<readonly CatalogEntry[]>;
   let subsidiarias: WritableSignal<readonly CatalogEntry[]>;
+  // Relación tienda → empresa (`GET /catalogs/ubicaciones`); vacía = sin cargar.
+  let relation: WritableSignal<readonly UbicacionCatalogEntry[]>;
+  let ensureOrganization: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
     // `debounceTime` usa temporizadores: se controlan con los de Vitest.
@@ -83,11 +87,14 @@ describe('SalesDashboardService', () => {
     };
     ubicaciones = signal<readonly CatalogEntry[]>([]);
     subsidiarias = signal<readonly CatalogEntry[]>([]);
+    relation = signal<readonly UbicacionCatalogEntry[]>([]);
+    ensureOrganization = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         SalesDashboardService,
         { provide: SalesApiService, useValue: api },
         { provide: CatalogService, useValue: { ubicaciones: ubicaciones.asReadonly(), subsidiarias: subsidiarias.asReadonly() } },
+        { provide: OrganizationCatalogService, useValue: { ubicaciones: relation.asReadonly(), ensureLoaded: ensureOrganization } },
       ],
     });
     service = TestBed.inject(SalesDashboardService);
@@ -134,9 +141,29 @@ describe('SalesDashboardService', () => {
       expect(fresh().storeFilter()).toBe('all');
     });
 
-    it('la empresa sigue en todas aunque la sesión tenga una sola', () => {
+    it('con una sola ubicación y una sola empresa arranca también en esa empresa', () => {
       subsidiarias.set([{ id: 5, nombre: 'Coctel del Mar' }]);
       ubicaciones.set([{ id: 42, nombre: 'Chapinero' }]);
+
+      expect(fresh().subsidiariaFilter()).toBe(5);
+    });
+
+    it('con una sola ubicación pero varias empresas, la empresa arranca en todas', () => {
+      subsidiarias.set([
+        { id: 5, nombre: 'Coctel del Mar' },
+        { id: 6, nombre: 'Hipermar' },
+      ]);
+      ubicaciones.set([{ id: 42, nombre: 'Chapinero' }]);
+
+      expect(fresh().subsidiariaFilter()).toBe('all');
+    });
+
+    it('con varias ubicaciones la empresa arranca en todas aunque haya una sola', () => {
+      subsidiarias.set([{ id: 5, nombre: 'Coctel del Mar' }]);
+      ubicaciones.set([
+        { id: 42, nombre: 'Chapinero' },
+        { id: 43, nombre: 'Usaquén' },
+      ]);
 
       expect(fresh().subsidiariaFilter()).toBe('all');
     });
@@ -265,6 +292,96 @@ describe('SalesDashboardService', () => {
       expect(service.subsidiariaFilter()).toBe(5);
       expect(lastParams()).toEqual({ ...NO_FILTERS, page: 1, pageSize: 10 });
       expect('subsidiaria' in lastParams()).toBe(false);
+    });
+  });
+
+  describe('filtro Empresa (resuelto en el front)', () => {
+    const STORES: CatalogEntry[] = [
+      { id: 7, nombre: 'Centro' },
+      { id: 8, nombre: 'Polanco' },
+      { id: 9, nombre: 'Satélite' },
+    ];
+    const RELATION: UbicacionCatalogEntry[] = [
+      { id: 7, nombre: 'Centro', subsidiariaId: 1 },
+      { id: 8, nombre: 'Polanco', subsidiariaId: 2 },
+      { id: 9, nombre: 'Satélite', subsidiariaId: 1 },
+    ];
+
+    beforeEach(() => {
+      ubicaciones.set(STORES);
+      relation.set(RELATION);
+      flushQuery();
+    });
+
+    const ids = (list: readonly CatalogEntry[]) => list.map((u) => u.id);
+
+    it('pide la relación tienda → empresa al crearse', () => {
+      expect(ensureOrganization).toHaveBeenCalledTimes(1);
+    });
+
+    it('con "Todas las empresas" ofrece todas las tiendas y la tienda elegida viaja tal cual', () => {
+      expect(ids(service.companyStores())).toEqual([7, 8, 9]);
+      expect(service.effectiveStore()).toBe('all');
+
+      service.setStoreFilter(8);
+      expect(service.effectiveStore()).toBe(8);
+    });
+
+    it('con una empresa solo ofrece sus tiendas, en el orden de la sesión', () => {
+      service.setSubsidiariaFilter(1);
+
+      expect(ids(service.companyStores())).toEqual([7, 9]);
+    });
+
+    it('con una empresa y "todas las tiendas" viaja la primera tienda de la empresa', () => {
+      service.setSubsidiariaFilter(1);
+      flushQuery();
+
+      expect(service.effectiveStore()).toBe(7);
+      expect(lastParams()).toMatchObject({ store: 7, page: 1 });
+    });
+
+    it('si la tienda elegida pertenece a la empresa, se respeta', () => {
+      service.setStoreFilter(9);
+      service.setSubsidiariaFilter(1);
+      flushQuery();
+
+      expect(service.effectiveStore()).toBe(9);
+      expect(lastParams().store).toBe(9);
+    });
+
+    it('si la tienda elegida es de otra empresa, viaja la primera de la empresa elegida', () => {
+      service.setStoreFilter(8);
+      service.setSubsidiariaFilter(1);
+      flushQuery();
+
+      expect(service.storeFilter()).toBe(8);
+      expect(service.effectiveStore()).toBe(7);
+      expect(lastParams().store).toBe(7);
+      expect(service.filters().store).toBe(7);
+    });
+
+    it('una empresa sin tiendas en la sesión no manda tienda', () => {
+      service.setSubsidiariaFilter(3);
+
+      expect(service.companyStores()).toEqual([]);
+      expect(service.effectiveStore()).toBe('all');
+      expect(service.filters().store).toBeUndefined();
+    });
+
+    it('sin la relación cargada no acota: ofrece todas las tiendas', () => {
+      relation.set([]);
+      service.setSubsidiariaFilter(2);
+
+      expect(ids(service.companyStores())).toEqual([7, 8, 9]);
+    });
+
+    it('al volver a "Todas las empresas" la tienda elegida vuelve a mandar', () => {
+      service.setStoreFilter(8);
+      service.setSubsidiariaFilter(1);
+      service.setSubsidiariaFilter('all');
+
+      expect(service.effectiveStore()).toBe(8);
     });
   });
 

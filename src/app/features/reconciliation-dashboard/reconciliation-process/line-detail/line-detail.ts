@@ -18,25 +18,11 @@ import { BankStatementReader } from '../../data/bank-statement-reader.service';
 import { BankStatementResult } from '../../data/bank-statement.util';
 import { ReconciliationBankMovement, ReconciliationResultRow, ReconciliationResultStatus } from '../../data/reconciliation-result.model';
 import { bankTotal, movementFromSettlement, settlementFromMovement } from '../../data/reconciliation-result.util';
+import { LINE_ACTION_LABEL, LineResolution } from '../../data/line-resolution.model';
 import { validateNote } from './note.util';
 
-/** Acción con la que se resuelve una línea: marcarla pendiente, ajustar el monto o reconciliar con un archivo. */
-export type LineActionType = 'pendiente' | 'ajuste' | 'reconciliacion';
-
-/** Acción registrada sobre una línea: el motivo y, al ajustar, los movimientos del banco elegidos. */
-export interface LineResolution {
-  rowId: string;
-  type: LineActionType;
-  comment: string;
-  movements?: ReconciliationBankMovement[];
-}
-
-/** Etiqueta visible de cada {@link LineActionType}. */
-export const LINE_ACTION_LABEL: Record<LineActionType, string> = {
-  pendiente: 'Marcada como pendiente',
-  ajuste: 'Monto ajustado',
-  reconciliacion: 'Reconciliada con archivo',
-};
+export { LINE_ACTION_LABEL } from '../../data/line-resolution.model';
+export type { LineActionType, LineResolution } from '../../data/line-resolution.model';
 
 const VARIANT: Record<ReconciliationResultStatus, string> = {
   coincide: 'success',
@@ -81,6 +67,8 @@ export class LineDetail {
   readonly row = input.required<ReconciliationResultRow>();
   /** Acción ya registrada: el detalle queda de solo lectura. */
   readonly resolution = input<LineResolution | null>(null);
+  /** Sin acciones: la conciliación ya no admite cambios (p. ej. confirmada). */
+  readonly readonly = input(false);
   readonly resolved = output<LineResolution>();
 
   protected readonly service = inject(DifferenceManagementService);
@@ -102,7 +90,7 @@ export class LineDetail {
 
   protected readonly actionLabel = LINE_ACTION_LABEL;
   protected readonly isMatched = computed(() => this.row().status === 'coincide');
-  protected readonly canManage = computed(() => this.access.hasPermission('manage_differences'));
+  protected readonly canManage = computed(() => !this.readonly() && this.access.hasPermission('manage_differences'));
 
   // Al ajustar, el monto del banco y la diferencia salen de la suma de lo seleccionado (aunque sea nada).
   private readonly selecting = computed(() => this.mode() === 'ajuste');

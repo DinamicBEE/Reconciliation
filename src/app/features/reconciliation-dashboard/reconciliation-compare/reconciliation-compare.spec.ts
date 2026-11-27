@@ -5,7 +5,9 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
+import { NzMessageService } from 'ng-zorro-antd/message';
 import { AccessControlService } from '../../../core/auth/access-control.service';
+import { AuthService } from '../../../core/auth/auth.service';
 import { ACTIVE_COUNTRY, provideCountry } from '../../../core/country/active-country';
 import { MoneyPipe } from '../../../core/country/money.pipe';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
@@ -19,7 +21,23 @@ import {
 } from '../data/bank-report-api.service';
 import { MOCK_RECONCILIATION_RUNS } from '../data/reconciliation-runs.mock-data';
 import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
+import { UnreconcileService } from '../data/unreconcile.service';
 import { ReconciliationCompare } from './reconciliation-compare';
+
+// `localStorage` en memoria: aísla el store (en Node 26 el global puede no funcionar).
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (key: string) => data.get(key) ?? null,
+    key: (index: number) => [...data.keys()][index] ?? null,
+    removeItem: (key: string) => void data.delete(key),
+    setItem: (key: string, value: string) => void data.set(key, String(value)),
+  };
+}
 
 const BANCOLOMBIA: BankOption = { id: 1, code: 'BANCOLOMBIA', name: 'Bancolombia' };
 const OTHER_BANK: BankOption = { id: 2, code: 'OTRO', name: 'Otro Banco' };
@@ -91,8 +109,15 @@ describe('ReconciliationCompare', () => {
   let allResults: Mock<(id: string) => Observable<BankMatchAllResults>>;
   let hasPermission: Mock<(key: string) => boolean>;
   let navigate: ReturnType<typeof vi.spyOn>;
+  let unreconcile: { request: Mock<(id: string, reason: string) => void>; retry: Mock<(id: string) => void> };
+  let message: { success: Mock<(text: string) => void>; info: Mock<(text: string) => void> };
+  let store: ReconciliationRunsStore;
 
   beforeEach(async () => {
+    // El store persiste en localStorage: uno en memoria por prueba.
+    vi.stubGlobal('localStorage', memoryStorage());
+    unreconcile = { request: vi.fn(), retry: vi.fn() };
+    message = { success: vi.fn(), info: vi.fn() };
     banks = signal<readonly BankOption[]>([BANCOLOMBIA, OTHER_BANK]);
     ensureBanks = vi.fn();
     allResults = vi.fn(() => of(results()));
@@ -113,9 +138,13 @@ describe('ReconciliationCompare', () => {
           },
         },
         { provide: AccessControlService, useValue: { hasPermission } },
+        { provide: UnreconcileService, useValue: unreconcile },
+        { provide: NzMessageService, useValue: message },
+        { provide: AuthService, useValue: { currentUser: signal({ displayName: 'Ana López', username: 'ana' }) } },
       ],
     }).compileComponents();
-    TestBed.inject(ReconciliationRunsStore).upsert(MOCK_RECONCILIATION_RUNS);
+    store = TestBed.inject(ReconciliationRunsStore);
+    store.upsert(MOCK_RECONCILIATION_RUNS);
 
     const router = TestBed.inject(Router);
     await router.navigateByUrl('/detalle');
@@ -124,6 +153,8 @@ describe('ReconciliationCompare', () => {
     fixture = TestBed.createComponent(ReconciliationCompare);
     el = fixture.nativeElement as HTMLElement;
   });
+
+  afterEach(() => vi.unstubAllGlobals());
 
   async function render(runId?: string): Promise<void> {
     if (runId !== undefined) fixture.componentRef.setInput('runId', runId);
@@ -353,7 +384,8 @@ describe('ReconciliationCompare', () => {
 
       expect(bodyRows()).toHaveLength(4);
       expect(buttonsLabeled('Continuar conciliación')).toHaveLength(0);
-      expect(el.querySelector('.compare-footer')).toBeNull();
+      // El pie solo ofrece "Desconciliar".
+      expect(norm(el.querySelector('.compare-footer')?.textContent)).toBe('Desconciliar');
     });
 
     it('sin el permiso import_settlements no lo ofrece', async () => {
@@ -485,6 +517,205 @@ describe('ReconciliationCompare', () => {
       expect(allResults).toHaveBeenCalledTimes(2);
       expect(emptyState()).toBeNull();
       expect(bodyRows()).toHaveLength(4);
+    });
+  });
+
+  describe('detalle de línea y desconciliación', () => {
+    const CONCILIADO = results(ITEMS, { ...HEADER_7, id: 1, code: 'CON-0001', status: { code: 'conciliado', description: '' } });
+    const REASON = 'Depósito duplicado en el banco';
+
+    const drawerTitle = () => norm(document.body.querySelector('.ant-drawer-title')?.textContent) || undefined;
+    const lineDetail = () => document.body.querySelector<HTMLElement>('app-line-detail');
+    const drawerButton = (label: string) =>
+      Array.from(document.body.querySelectorAll<HTMLButtonElement>('.ant-drawer button')).find((b) => norm(b.textContent) === label);
+    const alertOf = (title: string) =>
+      Array.from(el.querySelectorAll<HTMLElement>('nz-alert')).find((a) => norm(a.querySelector('.ant-alert-message')?.textContent) === title);
+    const historyRows = () =>
+      Array.from(el.querySelectorAll<HTMLElement>('.table-card'))
+        .find((card) => norm(card.querySelector('.ant-card-head-title')?.textContent) === 'Historial')
+        ?.querySelectorAll<HTMLElement>('tbody tr:not(.ant-table-placeholder)') ?? [];
+    const historyCells = () =>
+      Array.from(historyRows()).map((tr) => Array.from(tr.querySelectorAll('td')).slice(1).map((td) => norm(td.textContent)));
+
+    async function openRow(index: number, how: 'click' | 'enter' = 'click'): Promise<void> {
+      const row = bodyRows()[index];
+      if (how === 'click') row.click();
+      else row.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+      await render();
+    }
+
+    it('click en una línea abre el drawer con su detalle', async () => {
+      await render('CON-0007');
+      expect(lineDetail()).toBeNull();
+
+      await openRow(1);
+
+      expect(drawerTitle()).toBe('Detalle de la línea — AUT-2');
+      expect(norm(lineDetail()?.textContent)).toContain('Banco (Movimientos)');
+    });
+
+    it('Enter sobre una línea también abre el detalle', async () => {
+      await render('CON-0007');
+
+      await openRow(2, 'enter');
+
+      expect(drawerTitle()).toBe('Detalle de la línea — AUT-3');
+    });
+
+    it('conciliada: el detalle es de solo lectura (sin acciones)', async () => {
+      allResults.mockReturnValue(of(CONCILIADO));
+      await render('CON-0001');
+
+      await openRow(1);
+
+      expect(lineDetail()).not.toBeNull();
+      expect(drawerButton('Marcar pendiente')).toBeUndefined();
+      expect(norm(lineDetail()!.querySelector('.line-resolution')?.textContent)).toBe(
+        'Sin acción registrada. La conciliación no admite cambios en este estado.',
+      );
+    });
+
+    it('pendiente: el detalle permite gestionar y guarda la acción sin anotarla en el historial', async () => {
+      await render('CON-0007');
+      await openRow(1);
+
+      drawerButton('Marcar pendiente')!.click();
+      await render();
+
+      expect(store.resolutionsOf('CON-0007').get('2')).toEqual({ rowId: '2', type: 'pendiente', comment: '' });
+      expect(store.historyOf('CON-0007')).toEqual([]);
+      expect(message.success).toHaveBeenCalledWith('Marcada como pendiente.');
+      expect(lineDetail()).toBeNull();
+    });
+
+    describe('desconciliada', () => {
+      beforeEach(async () => {
+        store.requestUnreconcile('CON-0001', REASON, 'Ana López');
+        store.completeUnreconcile('CON-0001');
+        allResults.mockReturnValue(of(CONCILIADO));
+        await render('CON-0001');
+      });
+
+      it('muestra el aviso con el motivo y no ofrece "Desconciliar"', () => {
+        expect(norm(alertOf('Conciliación desconciliada')?.textContent)).toContain(`Motivo: ${REASON}`);
+        expect(el.querySelector('.compare-footer')).toBeNull();
+      });
+
+      it('el detalle es editable y la acción queda en el historial con la referencia', async () => {
+        await openRow(1);
+
+        drawerButton('Marcar pendiente')!.click();
+        await render();
+
+        expect(store.resolutionsOf('CON-0001').get('2')?.type).toBe('pendiente');
+        expect(store.historyOf('CON-0001')[0]).toMatchObject({
+          type: 'linea_resuelta',
+          user: 'Ana López',
+          detail: 'AUT-2 · Marcada como pendiente',
+        });
+        expect(historyCells()[0].slice(0, 2)).toEqual(['Línea gestionada', 'Ana López']);
+        expect(bodyRows()[1].textContent).toContain('Marcada como pendiente');
+      });
+
+      it('"Volver a ajustar" quita la acción de una línea resuelta y vuelve a ofrecer las acciones', async () => {
+        store.saveResolution('CON-0001', { rowId: '2', type: 'pendiente', comment: '' });
+        await openRow(1);
+        expect(drawerButton('Marcar pendiente')).toBeUndefined();
+
+        drawerButton('Volver a ajustar')!.click();
+        await render();
+
+        expect(store.resolutionsOf('CON-0001').has('2')).toBe(false);
+        expect(drawerButton('Volver a ajustar')).toBeUndefined();
+        expect(drawerButton('Marcar pendiente')).toBeDefined();
+      });
+
+      it('"Volver a ajustar" no aparece en líneas sin acción', async () => {
+        await openRow(1);
+
+        expect(drawerButton('Volver a ajustar')).toBeUndefined();
+      });
+    });
+
+    describe('"Desconciliar" desde el pie', () => {
+      beforeEach(async () => {
+        allResults.mockReturnValue(of(CONCILIADO));
+        await render('CON-0001');
+      });
+
+      const modalButton = (label: string) =>
+        Array.from(document.body.querySelectorAll<HTMLButtonElement>('.ant-modal-footer button')).find((b) => norm(b.textContent) === label);
+
+      it('abre el modal de motivo y al confirmar pide la reversión', async () => {
+        buttonsLabeled('Desconciliar')[0].click();
+        await render();
+        expect(norm(document.body.querySelector('.unreconcile__intro')?.textContent)).toContain('CON-0001');
+
+        const field = document.body.querySelector<HTMLTextAreaElement>('#unreconcile-reason')!;
+        field.value = `  ${REASON}  `;
+        field.dispatchEvent(new Event('input'));
+        modalButton('Desconciliar')!.click();
+        await render();
+
+        expect(unreconcile.request).toHaveBeenCalledExactlyOnceWith('CON-0001', REASON);
+        expect(message.info).toHaveBeenCalledWith('Se solicitó desconciliar CON-0001.');
+      });
+
+      it('"Cancelar" cierra el modal sin pedir nada', async () => {
+        buttonsLabeled('Desconciliar')[0].click();
+        await render();
+
+        modalButton('Cancelar')!.click();
+        await render();
+
+        expect(unreconcile.request).not.toHaveBeenCalled();
+        expect(document.body.querySelector('.unreconcile__intro')).toBeNull();
+      });
+    });
+
+    describe('estado de la reversión e historial', () => {
+      beforeEach(() => allResults.mockReturnValue(of(CONCILIADO)));
+
+      it('pendiente: aviso con el motivo, sin "Desconciliar" y el historial con la solicitud', async () => {
+        store.requestUnreconcile('CON-0001', REASON, 'Ana López');
+        await render('CON-0001');
+
+        expect(norm(alertOf('Desconciliación pendiente')?.textContent)).toContain(`Motivo: ${REASON}`);
+        expect(strip()[2]).toEqual({ label: 'Estatus', value: 'Desconciliación pendiente' });
+        expect(buttonsLabeled('Desconciliar')).toHaveLength(0);
+        expect(historyCells()).toEqual([['Desconciliación solicitada', 'Ana López', REASON]]);
+      });
+
+      it('error: aviso con el detalle y "Reintentar reversión" llama al servicio', async () => {
+        store.requestUnreconcile('CON-0001', REASON, 'Ana López');
+        store.failUnreconcile('CON-0001', 'NetSuite no respondió');
+        await render('CON-0001');
+
+        const alert = alertOf('Error de reversión')!;
+        expect(norm(alert.textContent)).toContain('NetSuite no respondió');
+        expect(norm(alert.textContent)).toContain(`Motivo: ${REASON}`);
+
+        buttonsLabeled('Reintentar reversión')[0].click();
+
+        expect(unreconcile.retry).toHaveBeenCalledExactlyOnceWith('CON-0001');
+      });
+
+      it('el historial va del más reciente al más antiguo', async () => {
+        store.requestUnreconcile('CON-0001', REASON, 'Ana López');
+        store.failUnreconcile('CON-0001', 'Timeout');
+        await render('CON-0001');
+
+        expect(historyCells()).toEqual([
+          ['Error de reversión', 'Sistema', 'Timeout'],
+          ['Desconciliación solicitada', 'Ana López', REASON],
+        ]);
+      });
+
+      it('sin eventos no muestra el historial', async () => {
+        await render('CON-0001');
+
+        expect(historyRows()).toHaveLength(0);
+      });
     });
   });
 

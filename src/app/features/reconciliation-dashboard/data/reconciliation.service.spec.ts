@@ -10,6 +10,21 @@ import { ReconciliationRun } from './reconciliation-run.model';
 import { ReconciliationRunsStore } from './reconciliation-runs.store';
 import { ReconciliationService } from './reconciliation.service';
 
+// `localStorage` en memoria: aísla el store (en Node 26 el global puede no funcionar).
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (key: string) => data.get(key) ?? null,
+    key: (index: number) => [...data.keys()][index] ?? null,
+    removeItem: (key: string) => void data.delete(key),
+    setItem: (key: string, value: string) => void data.set(key, String(value)),
+  };
+}
+
 const URL = `${environment.apiUrl}/reconciliations`;
 
 const STATUSES: ReconciliationStatusOption[] = [
@@ -428,15 +443,19 @@ describe('ReconciliationService', () => {
     });
   });
 
-  describe('markDesconciliado', () => {
-    it('marca la corrida en el store y la tabla la muestra desconciliada', async () => {
-      await start();
+  describe('estado local de la desconciliación', () => {
+    // El store persiste en localStorage: uno en memoria por prueba.
+    beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));
+    afterEach(() => vi.unstubAllGlobals());
+
+    it('la tabla muestra el estado que el store superpone a una corrida conciliada', async () => {
+      await start(listPage([dto(1, { status: { id: 2, code: 'conciliado', description: '' } }), dto(2)]));
       const [first, second] = service.runs();
 
-      service.markDesconciliado(first);
+      store.requestUnreconcile(first.id, 'Motivo', 'Ana');
 
-      expect(store.find(first.id)?.status).toBe('desconciliado');
-      expect(service.runs().map((r) => r.status)).toEqual(['desconciliado', second.status]);
+      expect(store.find(first.id)?.status).toBe('desconciliacion_pendiente');
+      expect(service.runs().map((r) => r.status)).toEqual(['desconciliacion_pendiente', second.status]);
     });
   });
 });

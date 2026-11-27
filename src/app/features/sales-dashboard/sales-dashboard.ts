@@ -75,14 +75,14 @@ export class SalesDashboard {
   protected readonly creditNoteHint = 'Las notas crédito no se envían a NetSuite: el área contable las registra a mano.';
   protected readonly exporting = signal(false);
 
-  // Ubicaciones del login (`CatalogService`); su id es el `store` de `GET /sales`.
+  // Ubicaciones del login en la empresa elegida; su id es el `store` de `GET /sales`.
+  // Con una empresa no hay "Todas": el back recibe una sola tienda.
   protected readonly storeOptions = computed<{ value: StoreFilter; label: string }[]>(() => [
-    { value: 'all', label: this.country.vocabulary.allLocations },
-    ...this.catalog.ubicaciones().map((u) => ({ value: u.id, label: u.nombre })),
+    ...(this.service.subsidiariaFilter() === 'all' ? [{ value: 'all' as const, label: this.country.vocabulary.allLocations }] : []),
+    ...this.service.companyStores().map((u) => ({ value: u.id, label: u.nombre })),
   ]);
 
-  // Subsidiarias del login; el select va deshabilitado porque `GET /sales` no filtra
-  // por subsidiaria (ver docs/codigo/ventas.md#resumen-de-venta).
+  // Subsidiarias del login: el filtro se resuelve en el front acotando las tiendas.
   protected readonly subsidiariaOptions = computed<{ value: SubsidiariaFilter; label: string }[]>(() => [
     { value: 'all', label: 'Todas las empresas' },
     ...this.catalog.subsidiarias().map((s) => ({ value: s.id, label: s.nombre })),
@@ -201,7 +201,7 @@ export class SalesDashboard {
   }
 
   protected reprocessStoreId(): number | null {
-    const store = this.service.storeFilter();
+    const store = this.service.effectiveStore();
     return store === 'all' ? null : store;
   }
 }

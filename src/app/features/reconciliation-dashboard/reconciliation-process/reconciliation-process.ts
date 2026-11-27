@@ -190,7 +190,8 @@ export class ReconciliationProcess implements ConfirmLeave {
 
   // Línea abierta en el drawer de detalle y acciones ya registradas por línea.
   protected readonly managing = signal<ReconciliationResultRow | null>(null);
-  protected readonly resolutions = signal<ReadonlyMap<string, LineResolution>>(new Map());
+  // Viven en el store (por conciliación) para que el detalle de la conciliación las vea y las continúe.
+  protected readonly resolutions = computed(() => this.runs.resolutionsOf(this.runId()));
   protected readonly actionLabel = LINE_ACTION_LABEL;
 
   // Una línea con diferencia o sin coincidencia solo se puede marcar tras una acción en su detalle.
@@ -354,7 +355,6 @@ export class ReconciliationProcess implements ConfirmLeave {
     this.loadResults.set([]);
     this.result.set(null);
     this.selectedIds.set(new Set());
-    this.resolutions.set(new Map());
     this.focus.set(null);
     this.pageIndex.set(1);
 
@@ -378,7 +378,10 @@ export class ReconciliationProcess implements ConfirmLeave {
             // Si responde antes del 80%, se corta el temporizador para que la barra no retroceda.
             ticker.unsubscribe();
             this.validationProgress.set(100);
-            this.result.set(toReconciliationResult(summary, items, [...bankNames].join(' / ')));
+            const result = toReconciliationResult(summary, items, [...bankNames].join(' / '));
+            this.result.set(result);
+            // Las líneas ya resueltas (p. ej. desde el detalle de la conciliación) arrancan marcadas.
+            this.selectedIds.set(new Set(result.rows.filter((row) => this.resolutions().has(row.id)).map((row) => row.id)));
             this.header.reload();
             this.validationDone.set(true);
           },
@@ -450,7 +453,8 @@ export class ReconciliationProcess implements ConfirmLeave {
 
   // Registrar la acción habilita la marca de la línea y la marca.
   protected onLineResolved(resolution: LineResolution): void {
-    this.resolutions.update((current) => new Map(current).set(resolution.rowId, resolution));
+    const runId = this.runId();
+    if (runId) this.runs.saveResolution(runId, resolution);
     this.selectedIds.update((current) => new Set(current).add(resolution.rowId));
     this.closeDetail();
     this.message.success(`${LINE_ACTION_LABEL[resolution.type]}.`);

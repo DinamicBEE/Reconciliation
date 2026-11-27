@@ -1,9 +1,9 @@
 <nz-modal [nzVisible]="open()" nzTitle="Reprocesar ventas" [nzFooter]="footer" nzWidth="520px" (nzOnCancel)="close()">
   <ng-container *nzModalContent>
-    <p class="reprocess__intro">
+    <!-- <p class="reprocess__intro">
       Se vuelven a traer de Facturiza las ventas del rango elegido. Las que ya existen no se duplican y el proceso
       sigue en segundo plano.
-    </p>
+    </p> -->
 
     <div class="reprocess__form">
       <div class="reprocess__field">
@@ -50,13 +50,14 @@
 
     @if (jobRunning()) {
       <p class="reprocess__hint reprocess__hint--warning">Ya hay un reproceso en curso; espera a que termine.</p>
-    } @else if (captures() > 0) {
+    } 
+    <!-- @else if (captures() > 0) {
       <p class="reprocess__hint">
         {{ ubicacionIds().length }} {{ ubicacionIds().length === 1 ? 'ubicación' : 'ubicaciones' }} ×
         {{ days() }} {{ days() === 1 ? 'día' : 'días' }} = {{ captures() }}
         {{ captures() === 1 ? 'captura' : 'capturas' }}.
       </p>
-    }
+    } -->
   </ng-container>
 
   <ng-template #footer>

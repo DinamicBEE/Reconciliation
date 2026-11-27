@@ -1,10 +1,18 @@
 /**
  * Estado de una corrida completa; `pendiente` significa que aún no termina (`por_conciliar` en el backend).
  *
- * @remarks No es `ReconciliationStatus` (por día + medio de pago) de `shared/models`.
- * @see docs/codigo/conciliacion.md#corridas
+ * @remarks `desconciliacion_pendiente` y `error_reversion` son del flujo "Desconciliar" (CU10) y hoy viven en el front.
+ * @see docs/codigo/conciliacion.md#desconciliar
  */
-export type ReconciliationRunStatus = 'conciliado' | 'pendiente' | 'desconciliado';
+export type ReconciliationRunStatus =
+  | 'conciliado'
+  | 'pendiente'
+  | 'desconciliacion_pendiente'
+  | 'error_reversion'
+  | 'desconciliado';
+
+/** Estados que conoce el backend (catálogo `reconciliation-statuses`); los únicos que se filtran en el servidor. */
+export type BackendRunStatus = 'conciliado' | 'pendiente' | 'desconciliado';
 
 /** Conciliación (corrida) de una empresa, un restaurante y un periodo: POS contra banco. */
 export interface ReconciliationRun {
@@ -25,4 +33,22 @@ export interface NewReconciliationRunInput {
   storeId: number;
   periodStart: string; // 'yyyy-MM-dd'
   periodEnd: string; // 'yyyy-MM-dd'
+}
+
+/** Evento del historial de una conciliación (desconciliación y ajustes de línea posteriores). */
+export type RunHistoryEventType =
+  | 'desconciliacion_solicitada'
+  | 'error_reversion'
+  | 'reintento_reversion'
+  | 'desconciliada'
+  | 'linea_resuelta';
+
+/** Entrada del historial: quién, cuándo y, si aplica, el motivo o el detalle. */
+export interface RunHistoryEvent {
+  id: string;
+  type: RunHistoryEventType;
+  at: string; // instante ISO
+  user: string; // nombre visible de quien lo hizo ('Sistema' para la reversión)
+  reason: string; // motivo capturado ('' si no aplica)
+  detail: string; // dato adicional: referencia de la línea, error de la reversión… ('' si no aplica)
 }

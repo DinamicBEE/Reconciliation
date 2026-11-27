@@ -49,3 +49,15 @@
   display: flex;
   justify-content: flex-end;
 }
+
+.compare-footer {
+  gap: 8px;
+}
+
+.line-reopen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}

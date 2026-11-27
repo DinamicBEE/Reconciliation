@@ -133,11 +133,13 @@
 
       } @else {
         <span id="line-notes" class="info-field__value line-notes__value" [class.text-muted]="!noteValue()">
-          {{ noteValue() || (resolution() ? '—' : 'Elige Ajustar monto o Reconciliar para escribir el motivo.') }}
+          {{ noteValue() || (resolution() || readonly() ? '—' : 'Elige Ajustar monto o Reconciliar para escribir el motivo.') }}
         </span>
       }
       @if (resolution(); as done) {
         <p class="line-resolution">{{ actionLabel[done.type] }}.</p>
+      } @else if (readonly() && !isMatched()) {
+        <p class="line-resolution text-muted">Sin acción registrada. La conciliación no admite cambios en este estado.</p>
       } @else if (!isMatched()) {
         <!-- Acciones de la línea -->
         <section class="line-actions">

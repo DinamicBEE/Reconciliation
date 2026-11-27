@@ -1,0 +1,40 @@
+.unreconcile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.unreconcile__intro {
+  margin: 0 0 8px;
+  color: var(--color-muted-foreground);
+}
+
+.unreconcile__label {
+  font-weight: 500;
+}
+
+.unreconcile__field--invalid {
+  border-color: var(--color-destructive);
+}
+
+.unreconcile__error {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  color: var(--color-destructive);
+}
+
+// Oculta a la vista, visible para lectores de pantalla (región que anuncia el error).
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  border: 0;
+  white-space: nowrap;
+}

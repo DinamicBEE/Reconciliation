@@ -5,15 +5,29 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { NzTableModule } from 'ng-zorro-antd/table';
+import { NzAlertModule } from 'ng-zorro-antd/alert';
+import { NzDrawerModule } from 'ng-zorro-antd/drawer';
+import { NzMessageService } from 'ng-zorro-antd/message';
+import { AuthService } from '../../../core/auth/auth.service';
 import { AccessControlService } from '../../../core/auth/access-control.service';
 import { MoneyPipe } from '../../../core/country/money.pipe';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
 import { BankCatalogService } from '../data/bank-catalog.service';
 import { BankReportApiService, isNotFound, mergeRunWithHeader, toReconciliationResult } from '../data/bank-report-api.service';
-import { ReconciliationResultRow, ReconciliationResultStatus } from '../data/reconciliation-result.model';
+import { LINE_ACTION_LABEL, LineResolution } from '../data/line-resolution.model';
+import { ReconciliationBankMovement, ReconciliationResultRow, ReconciliationResultStatus } from '../data/reconciliation-result.model';
 import { bankTotal } from '../data/reconciliation-result.util';
 import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
-import { createdDay } from '../data/reconciliation-run.util';
+import {
+  RUN_HISTORY_EVENT_LABEL,
+  canDesconciliar,
+  canEditLines,
+  canRetryReversal,
+  createdDay,
+} from '../data/reconciliation-run.util';
+import { UnreconcileService } from '../data/unreconcile.service';
+import { UnreconcileModal } from '../components/unreconcile-modal/unreconcile-modal';
+import { LineDetail } from '../reconciliation-process/line-detail/line-detail';
 import { ResultStatusTag } from '../reconciliation-process/result-status-tag/result-status-tag';
 import { RunStatusTag } from '../run-status-tag/run-status-tag';
 
@@ -25,14 +39,27 @@ const RESULT_KPIS = [
 ] as const;
 
 /**
- * Detalle de una conciliación (`/conciliacion/:runId`): datos generales, KPI y la tabla del cruce, de solo lectura.
+ * Detalle de una conciliación (`/conciliacion/:runId`): datos generales, KPI, tabla del cruce e historial.
  *
- * @remarks Todo sale de `GET .../results` (todas las páginas); sin reportes o sin cruce invita a continuar.
+ * @remarks Cada línea abre su detalle (el del paso 2); se edita si está pendiente o desconciliada (CU10).
  * @see docs/codigo/conciliacion.md#comparativa
  */
 @Component({
   selector: 'app-reconciliation-compare',
-  imports: [CommonModule, RouterLink, NzCardModule, NzTableModule, NzButtonModule, MoneyPipe, RunStatusTag, ResultStatusTag],
+  imports: [
+    CommonModule,
+    RouterLink,
+    NzCardModule,
+    NzTableModule,
+    NzButtonModule,
+    NzAlertModule,
+    NzDrawerModule,
+    MoneyPipe,
+    RunStatusTag,
+    ResultStatusTag,
+    LineDetail,
+    UnreconcileModal,
+  ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reconciliation-compare.html',
   styleUrl: './reconciliation-compare.scss',
@@ -47,6 +74,9 @@ export class ReconciliationCompare {
   private readonly router = inject(Router);
   private readonly access = inject(AccessControlService);
   private readonly pageHeader = inject(PageHeaderService);
+  private readonly unreconcile = inject(UnreconcileService);
+  private readonly auth = inject(AuthService);
+  private readonly message = inject(NzMessageService);
 
   private readonly resource = rxResource({
     params: () => this.runId() || undefined,
@@ -59,9 +89,11 @@ export class ReconciliationCompare {
   // Falla de red o del servidor (no un 404): se ofrece reintentar en vez de "no existe".
   protected readonly loadFailedNotFound = computed(() => isNotFound(this.resource.error()));
 
-  protected readonly selectedRun = computed(() =>
-    mergeRunWithHeader(this.runs.find(this.runId()), this.data()?.reconciliation ?? null),
-  );
+  // Tras recargar la sesión no tiene la corrida: el estado de su desconciliación se aplica igual.
+  protected readonly selectedRun = computed(() => {
+    const run = mergeRunWithHeader(this.runs.find(this.runId()), this.data()?.reconciliation ?? null);
+    return run ? this.runs.withLocalStatus(run) : null;
+  });
 
   // Sin fecha de creación cuando la corrida salió del encabezado (la sesión no la tenía).
   protected readonly createdLabel = computed(() => {
@@ -92,6 +124,30 @@ export class ReconciliationCompare {
     return [...rows.filter((r) => r.status === focus), ...rows.filter((r) => r.status !== focus)];
   });
 
+  // Detalle de línea (el del paso 2) y acciones registradas, compartidas con el proceso.
+  protected readonly managing = signal<ReconciliationResultRow | null>(null);
+  protected readonly resolutions = computed(() => this.runs.resolutionsOf(this.runId()));
+  protected readonly actionLabel = LINE_ACTION_LABEL;
+  protected readonly linesEditable = computed(() => {
+    const run = this.selectedRun();
+    return !!run && canEditLines(run);
+  });
+
+  // Desconciliación (CU10): motivo, estado de la reversión e historial.
+  protected readonly unreconciling = signal(false);
+  protected readonly canDesconciliar = computed(() => {
+    const run = this.selectedRun();
+    return !!run && canDesconciliar(run);
+  });
+  protected readonly canRetryReversal = computed(() => {
+    const run = this.selectedRun();
+    return !!run && canRetryReversal(run);
+  });
+  protected readonly unreconcileReason = computed(() => this.runs.reasonOf(this.runId() ?? ''));
+  protected readonly history = computed(() => this.runs.historyOf(this.runId() ?? ''));
+  protected readonly historyLabel = RUN_HISTORY_EVENT_LABEL;
+  protected readonly lastError = computed(() => this.history().find((e) => e.type === 'error_reversion')?.detail ?? '');
+
   /** Pendiente y con permiso de carga: puede seguir en el proceso. */
   protected readonly canContinue = computed(
     () => this.access.hasPermission('import_settlements') && this.selectedRun()?.status === 'pendiente',
@@ -121,8 +177,66 @@ export class ReconciliationCompare {
     this.pageIndex.set(1);
   }
 
+  // Movimientos del banco de la línea: los elegidos al ajustar, o los que trajo el back.
+  protected movementsOf(row: ReconciliationResultRow): readonly ReconciliationBankMovement[] {
+    const saved = this.resolutions().get(row.id);
+    return saved?.type === 'ajuste' && saved.movements ? saved.movements : row.bank;
+  }
+
   protected bankAmountOf(row: ReconciliationResultRow): number {
-    return bankTotal(row.bank);
+    return bankTotal(this.movementsOf(row));
+  }
+
+  protected isAdjusted(row: ReconciliationResultRow): boolean {
+    return this.resolutions().get(row.id)?.type === 'ajuste';
+  }
+
+  protected noteOf(row: ReconciliationResultRow): string {
+    return this.resolutions().get(row.id)?.comment || row.comment;
+  }
+
+  protected openDetail(row: ReconciliationResultRow): void {
+    this.managing.set(row);
+  }
+
+  protected closeDetail(): void {
+    this.managing.set(null);
+  }
+
+  // Tras desconciliar, cada acción queda en el historial de la conciliación.
+  protected onLineResolved(resolution: LineResolution): void {
+    const run = this.selectedRun();
+    const row = this.managing();
+    if (!run || !row || !canEditLines(run)) return;
+    const log = run.status === 'desconciliado' ? { user: this.userName(), reference: `${row.reference} · ${LINE_ACTION_LABEL[resolution.type]}` } : undefined;
+    this.runs.saveResolution(run.id, resolution, log);
+    this.closeDetail();
+    this.message.success(`${LINE_ACTION_LABEL[resolution.type]}.`);
+  }
+
+  // Desconciliada: una línea ya resuelta se puede reabrir para volver a ajustarla.
+  protected reopenLine(row: ReconciliationResultRow): void {
+    const run = this.selectedRun();
+    if (!run || run.status !== 'desconciliado') return;
+    this.runs.clearResolution(run.id, row.id);
+  }
+
+  protected onUnreconcileConfirmed(reason: string): void {
+    const run = this.selectedRun();
+    if (!run || !canDesconciliar(run)) return;
+    this.unreconcile.request(run.id, reason);
+    this.unreconciling.set(false);
+    this.message.info(`Se solicitó desconciliar ${run.code}.`);
+  }
+
+  protected retryReversal(): void {
+    const run = this.selectedRun();
+    if (run && canRetryReversal(run)) this.unreconcile.retry(run.id);
+  }
+
+  private userName(): string {
+    const user = this.auth.currentUser();
+    return user?.displayName || user?.username || 'Usuario';
   }
 
   protected formatDate(isoDate: string): string {

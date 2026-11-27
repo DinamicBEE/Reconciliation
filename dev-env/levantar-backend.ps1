@@ -4,14 +4,15 @@
 #   ... -Reseed                                                                       # solo vuelve a aplicar la siembra
 #
 # No modifica el repo del backend: usa SU docker-compose.yml tal cual (--project-directory) con las variables
-# de dev-env/.env y un nombre de proyecto propio (coctel_dev_v7) => volumen propio (coctel_dev_v7_coctel_postgres_data).
+# de dev-env/.env y un nombre de proyecto propio (coctel_dev_v8) => volumen propio (coctel_dev_v8_coctel_postgres_data).
 # El sufijo sube cada vez que DEV modifica la migración V1 (Flyway rechaza una base creada con el V1 anterior):
 # v2 = V2-V4 fusionadas en V1 + catálogos + capture/core; v3 = tabla app_user_special_permission (roles CRUD);
 # v4 = tiendas reales, homologación DIAN, capture_state y auditoría en texto (541c538);
 # v5 = catálogos cargados (catalog_registry + catálogos DIAN), ns_id, usuario de integración NetSuite y netsuite-service
 # (fae5944); v6 = esquema en inglés (employee, location, job_title...), conciliaciones, catálogos de NetSuite y
 # reconciliation-service (ef1b0de); v7 = rama conciliations: conciliación ligada a sus reportes, 6 bancos/canales,
-# estatus diferencia y sin_coincidencia (131475b). Los contenedores de una pila anterior con los mismos nombres (proyecto coctel_dev, docker run
+# estatus diferencia y sin_coincidencia (131475b); v8 = reglas DED del cruce: match_group de Rappi y solicitudes de
+# asiento a NetSuite (1633d8c). Los contenedores de una pila anterior con los mismos nombres (proyecto coctel_dev, docker run
 # manual, ...) se ELIMINAN — solo los contenedores: sus volúmenes y datos quedan intactos para volver atrás.
 #
 # -BackendDir apunta a otra copia del back (p. ej. una exportación limpia de origin/DEV) sin tocar ..\coctel_midd.
@@ -27,7 +28,7 @@ param(
   [switch]$Reseed
 )
 $ErrorActionPreference = 'Stop'
-$project = 'coctel_dev_v7'
+$project = 'coctel_dev_v8'
 $backend = (Resolve-Path $BackendDir).Path
 $envFile = Join-Path $PSScriptRoot '.env'
 if (-not (Test-Path $envFile)) { Copy-Item (Join-Path $PSScriptRoot '.env.example') $envFile; Write-Host "Creado $envFile desde .env.example" }

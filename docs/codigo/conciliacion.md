@@ -12,17 +12,27 @@ liquidaciones están en [`ventas.md`](ventas.md#liquidaciones-mock). Convención
 
 - Una corrida (`ReconciliationRun`) compara las ventas del POS contra los movimientos del banco de
   una empresa, un restaurante y un periodo. Su `id` es el del backend en texto (va en la URL). Su
-  estado (`conciliado` / `pendiente` / `desconciliado`) es de la corrida completa: no es
-  `ReconciliationStatus`, que es por día + medio de pago. "Pendiente" es `por_conciliar` en el
-  catálogo del backend (`RUN_STATUS_BY_CODE`); un código desconocido se muestra como pendiente.
+  estado es de la corrida completa: no es `ReconciliationStatus`, que es por día + medio de pago.
+  El back conoce tres (`BackendRunStatus`: `conciliado`, `pendiente`, `desconciliado`); "Pendiente" es
+  `por_conciliar` en su catálogo (`RUN_STATUS_BY_CODE`) y un código desconocido se muestra como
+  pendiente. `desconciliacion_pendiente` y `error_reversion` son del flujo
+  [Desconciliar](#desconciliar) y hoy solo los pone el front.
 - `ReconciliationRunsStore` es `root` y guarda las corridas que la sesión ya recibió del backend
   (la lista y el alta hacen `upsert`), para que la comparativa y el proceso, que buscan la corrida
-  por el `:runId` de la URL, la encuentren. Vive en memoria: tras recargar una de esas pantallas por
-  URL la corrida no aparece hasta volver a la tabla (el backend no tiene `GET /reconciliations/{id}`).
-- "Desconciliar" no tiene endpoint: el store lo guarda por id y lo superpone a lo que llega del
-  backend (`withLocalStatus`), así que sobrevive a recargar la lista pero no a recargar la página.
-- Reglas de fila: "Desconciliar" solo sobre `conciliado`; "Descargar" solo sobre una corrida
-  terminada (no `pendiente`). `markDesconciliado` no revalida la regla: la aplica la tabla.
+  por el `:runId` de la URL, la encuentren. Las corridas viven en memoria (el backend no tiene
+  `GET /reconciliations/{id}`; el detalle y el proceso las arman con `GET .../results`).
+- Lo que el back aún no guarda vive en el mismo store y se persiste en `localStorage`
+  (`conciliation.runs.local.v1`, por navegador): la desconciliación y su motivo, el historial y las
+  acciones por línea (`resolutionsOf` / `saveResolution`), que comparten el paso 2 y el detalle. Sin
+  almacenamiento disponible se queda en memoria.
+- `withLocalStatus` superpone el estado de la desconciliación solo si el back dice `conciliado`: si
+  el back ya la marca `desconciliado` (o `pendiente`), manda el back.
+- Reglas de fila (`reconciliation-run.util.ts`): "Desconciliar" solo sobre `conciliado`; "Reintentar
+  reversión" solo sobre `error_reversion`; "Descargar" sobre una corrida terminada (no `pendiente` ni
+  `desconciliacion_pendiente`); las líneas se gestionan (`canEditLines`) en `pendiente` y
+  `desconciliado`.
+- El filtro de estatus de la tabla va al servidor, así que solo ofrece los tres estados del back:
+  una corrida desconciliada en el front sigue saliendo con el filtro "Conciliado".
 - El CSV de "Descargar" lleva los datos generales de la corrida y su número de ventas. La fecha de
   creación llega como instante ISO; `createdDay` la pasa al día local.
 - `MOCK_RECONCILIATION_RUNS` ya solo lo usan las pruebas (para sembrar el store).
@@ -64,8 +74,8 @@ Código: `src/app/features/reconciliation-dashboard/data/reconciliation-api.serv
   tiene; si no, se queda en la tabla. "Descargar" exige además `export_reports`. La tabla y la
   comparativa exigen `view_reconciliation`.
 - Si falla la carga, `nzNoResult` lo dice y aparece "Reintentar".
-- "Desconciliar" es irreversible en la sesión y se confirma con un modal (ver
-  [#corridas](#corridas)).
+- "Desconciliar" abre el modal con motivo ([#desconciliar](#desconciliar)); una fila en "Error de
+  reversión" ofrece "Reintentar reversión".
 - El modal toma empresa y restaurante de los catálogos de la sesión (`CatalogService`, lo que trajo
   el login). La tienda se filtra por la empresa elegida con la subsidiaria de cada ubicación de
   `GET /catalogs/ubicaciones` (`OrganizationCatalogService`); si esa relación no está cargada,
@@ -170,8 +180,8 @@ Código: `data/bank-catalog.service.ts`.
   `sin_coincidencia`; `pos` o `bank` en `null` es el lado sin pareja; el subtítulo (`channel`) es la
   `description` (franquicia o, si solo hay POS, el medio: "Tarjeta"); el comentario traduce la regla
   (`rule`). Sin medio de pago del portal (`tenderMedia: null`) ni `candidates`.
-- Las acciones por línea (ajustar, reconciliar, marcar pendiente) siguen solo en el front: el
-  backend aún no las guarda.
+- Las acciones por línea (ajustar, reconciliar, marcar pendiente) siguen solo en el front (store en
+  `localStorage`): el backend aún no las guarda.
 
 Código: `data/bank-report-api.service.ts`, `reconciliation-process/reconciliation-process.ts`,
 `components/load-result/load-result.ts`.
@@ -237,8 +247,13 @@ Código: `data/reconciliation-result.model.ts`,
   botón se reemplazan por `ProcessingIndicator` (espera simulada de 5 s) y, al terminar, se registra la
   acción; no llama a `save()`.
 - `LineDetail` aloja su propio `DifferenceManagementService` y lo liga a la línea con `bindOrder`.
+- Con `readonly` (conciliación que ya no admite cambios) no hay acciones: se ve el POS, el banco, la
+  diferencia y la nota.
+- `LineResolution` y `LINE_ACTION_LABEL` viven en `data/line-resolution.model.ts` para que el store
+  los guarde sin depender del componente.
 - Registrar la acción habilita la marca de la línea y la marca; con la acción ya registrada el detalle
-  queda de solo lectura. Las acciones viven en memoria del proceso (`resolutions`).
+  queda de solo lectura. Las acciones se guardan por conciliación en `ReconciliationRunsStore`
+  ([#corridas](#corridas)) y no se borran al volver a cruzar.
 - Al reabrir una línea ajustada, el detalle muestra los movimientos guardados, la diferencia
   recalculada y la nota; la tabla del paso refleja el nuevo total, "N movimientos · ajustado" y la nota.
 
@@ -336,19 +351,51 @@ Código: `src/app/shared/data/reconciliation-overrides.store.ts`,
   también tras recargar la página: si la sesión no tiene la corrida, la arma del encabezado
   (`runFromHeader`).
 - Muestra los datos generales (código, fecha de creación, estatus, empresa, restaurante, periodo) y
-  los reportes ligados. Debajo van los 3 KPI del cruce y **la misma tabla del paso 2, de solo
-  lectura**: sin checkbox ni acciones por línea, que aún no se guardan en el back.
+  los reportes ligados. Debajo van los 3 KPI del cruce y **la misma tabla del paso 2**, sin checkbox.
+- Cada fila (clic o Enter) abre el **detalle de la línea del paso 2** en un drawer
+  ([#detalle-de-linea](#detalle-de-linea)). Se puede gestionar (`canEditLines`) si la conciliación
+  está pendiente o desconciliada; en otro estado el detalle va con `readonly` (sin acciones). Las
+  acciones se guardan por conciliación en el store y la tabla refleja el total ajustado, la acción
+  bajo el estado y la nota; el proceso las ve al continuar y arranca con esas líneas marcadas.
 - Clic en un KPI pone sus líneas primero, como en el paso 2.
 - Sin filas: si no hay reportes, "aún no tiene reportes del banco"; si los hay, "aún no se cruzan".
 - "Continuar conciliación" lleva al proceso (`/conciliacion/:id/proceso`) cuando hay
   `import_settlements` y la conciliación no está confirmada. Aparece en el estado vacío y al pie de
   la tabla.
-- El estatus que manda es el del back (`mergeRunWithHeader`), salvo "Desconciliar", que hoy solo vive en
-  la sesión. "Continuar conciliación" solo aparece en las pendientes. El proceso usa la misma regla.
+- El estatus que manda es el del back (`mergeRunWithHeader`), salvo los tres de la desconciliación,
+  que hoy solo viven en el front; tras recargar se reaplican con `withLocalStatus`. "Continuar
+  conciliación" solo aparece en las pendientes. El proceso usa la misma regla.
+- Conciliada: "Desconciliar" al pie. Alertas por estado: "Desconciliación pendiente" (info, con el
+  motivo), "Error de reversión" (con "Reintentar reversión") y "Conciliación desconciliada".
+- Tabla "Historial" cuando hay eventos ([#desconciliar](#desconciliar)).
 - Con error de red o del servidor, "Reintentar"; solo un 404 dice que la conciliación no existe. El
   subtítulo del encabezado repite código, restaurante y periodo.
 
 Código: `src/app/features/reconciliation-dashboard/reconciliation-compare/**`.
+
+<a id="desconciliar"></a>
+## Desconciliar con motivo (CU10, 4.7 del seguimiento)
+
+- Sin endpoint en el back: todo el flujo vive en el front (`UnreconcileService` + el store) y queda
+  listo para cambiar `reverse()` por la llamada real.
+- Estados: `conciliado` → "Desconciliar" con motivo → `desconciliacion_pendiente` (se revierte el
+  asiento) → `desconciliado`, o `error_reversion` si la reversión falla; desde ahí "Reintentar
+  reversión" vuelve a `desconciliacion_pendiente`.
+- `reverse()` hoy es una espera simulada (`REVERSAL_DELAY_MS`, 4 s) que siempre termina bien; un
+  error en el observable lleva a `error_reversion` con el mensaje en el historial. `UnreconcileService`
+  es `root`: la reversión sigue aunque se cambie de pantalla, y una que quedó en curso al recargar se
+  retoma (`pendingReversals`).
+- Motivo obligatorio (`UnreconcileModal`), con las reglas de `validateNote`. El error se muestra solo
+  tras intentar confirmar o salir del campo con texto; entonces `aria-invalid="true"`,
+  `aria-describedby` apunta al mensaje, se anuncia por una región `aria-live` y el foco vuelve al campo.
+- Historial (`RunHistoryEvent`, el más reciente primero): solicitud (con motivo y usuario de la
+  sesión), error, reintento, fin de la reversión (usuario "Sistema") y cada línea gestionada después
+  de desconciliar (detalle: referencia · acción).
+- Desconciliada, las líneas se pueden volver a gestionar desde el detalle; una ya resuelta muestra
+  "Volver a ajustar", que quita su acción (`clearResolution`) para registrar otra.
+
+Código: `data/unreconcile.service.ts`, `data/reconciliation-runs.store.ts`,
+`components/unreconcile-modal/**`, `reconciliation-compare/**`.
 
 <a id="datos-mock"></a>
 ## Mocks propios de conciliación (cuentas bancarias, series de KPI)

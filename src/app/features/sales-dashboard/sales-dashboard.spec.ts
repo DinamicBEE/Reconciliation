@@ -1,6 +1,7 @@
 import { formatNumber } from '@angular/common';
 import { WritableSignal, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { NgModel } from '@angular/forms';
 import { By } from '@angular/platform-browser';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { es_ES, provideNzI18n } from 'ng-zorro-antd/i18n';
@@ -153,6 +154,9 @@ function createServiceStub() {
     dateRange: signal<DateRangeFilter>(null),
     subsidiariaFilter: signal<number | 'all'>('all'),
     storeFilter: signal<number | 'all'>('all'),
+    // Tiendas de la empresa elegida y la tienda que viaja a `GET /sales`.
+    companyStores: signal<readonly { id: number; nombre: string }[]>(STORES),
+    effectiveStore: signal<number | 'all'>('all'),
     statusFilter: signal<number | 'all'>('all'),
     tenderMediaFilter: signal<number | 'all'>('all'),
     search: signal(''),
@@ -719,12 +723,29 @@ describe('SalesDashboard', () => {
       ]);
     });
 
-    it('el filtro de empresa lista las subsidiarias y está deshabilitado', () => {
+    it('el filtro de empresa lista las subsidiarias y está habilitado', () => {
       expect(optionsOf(0)).toEqual([
         { value: 'all', label: 'Todas las empresas' },
         { value: 1, label: 'Coctel del Mar SA' },
       ]);
-      expect((selects()[0].componentInstance as NzSelectComponent).nzDisabled).toBe(true);
+      expect((selects()[0].componentInstance as NzSelectComponent).nzDisabled).toBe(false);
+      expect(selects()[0].nativeElement.getAttribute('aria-label')).toBe('Empresa');
+    });
+
+    it('con una empresa elegida la tienda ofrece solo sus tiendas, sin "Todas"', async () => {
+      service.subsidiariaFilter.set(1);
+      service.companyStores.set([STORES[1]]);
+      await render();
+
+      expect(optionsOf(1)).toEqual([{ value: 8, label: 'Polanco' }]);
+    });
+
+    it('el select de tienda muestra la tienda que viaja al backend (effectiveStore)', async () => {
+      service.storeFilter.set(7);
+      service.effectiveStore.set(8);
+      await render();
+
+      expect(selects()[1].injector.get(NgModel).model).toBe(8);
     });
 
     it('cada select actualiza su filtro en el estado de la pantalla', () => {
@@ -787,7 +808,7 @@ describe('SalesDashboard', () => {
       await setup(['capture_sales']);
       const range: [Date, Date] = [new Date(2026, 9, 19), new Date(2026, 9, 20)];
       service.dateRange.set(range);
-      service.storeFilter.set(8);
+      service.effectiveStore.set(8);
       await render();
       expect(reprocessModal()!.open()).toBe(false);
 

@@ -14,23 +14,21 @@
         nzFormat="dd/MM/yyyy"
       />
 
-      <!-- Filtro "Empresa": deshabilitado, GET /sales no filtra por subsidiaria -->
-      <span nz-tooltip nzTooltipTitle="El filtro por empresa estará disponible cuando el listado de ventas lo soporte">
-        <nz-select
-          class="toolbar__filter"
-          [ngModel]="service.subsidiariaFilter()"
-          (ngModelChange)="onSubsidiariaFilterChange($event)"
-          [nzDisabled]="true"
-        >
-          @for (opt of subsidiariaOptions(); track opt.value) {
-            <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
-          }
-        </nz-select>
-      </span>
+      <!-- Filtro "Empresa": acota las tiendas; GET /sales solo recibe la tienda -->
+      <nz-select
+        class="toolbar__filter"
+        aria-label="Empresa"
+        [ngModel]="service.subsidiariaFilter()"
+        (ngModelChange)="onSubsidiariaFilterChange($event)"
+      >
+        @for (opt of subsidiariaOptions(); track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
 
       <nz-select
         class="toolbar__filter"
-        [ngModel]="service.storeFilter()"
+        [ngModel]="service.effectiveStore()"
         (ngModelChange)="onStoreFilterChange($event)"
       >
         @for (opt of storeOptions(); track opt.value) {

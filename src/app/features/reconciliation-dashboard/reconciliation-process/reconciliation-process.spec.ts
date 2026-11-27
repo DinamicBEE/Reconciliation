@@ -31,6 +31,21 @@ import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
 import { LINE_ACTION_LABEL, LineResolution } from './line-detail/line-detail';
 import { ReconciliationProcess } from './reconciliation-process';
 
+// `localStorage` en memoria: aísla el store (en Node 26 el global puede no funcionar).
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (key: string) => data.get(key) ?? null,
+    key: (index: number) => [...data.keys()][index] ?? null,
+    removeItem: (key: string) => void data.delete(key),
+    setItem: (key: string, value: string) => void data.set(key, String(value)),
+  };
+}
+
 const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
 
 function xlsx(name = 'bancolombia_Reporte_Conciliar_20260702_20260706.xlsx', content = 'contenido'): File {
@@ -219,6 +234,8 @@ describe('ReconciliationProcess', () => {
   let upload$: Subject<BankReportImport>;
 
   beforeEach(async () => {
+    // Las resoluciones viven en el store, que persiste en localStorage: uno en memoria.
+    vi.stubGlobal('localStorage', memoryStorage());
     // Fake timers: el paso 2 usa `interval` (1 s) y el avance es determinista.
     vi.useFakeTimers();
     message = { error: vi.fn(), success: vi.fn(), info: vi.fn() };
@@ -271,6 +288,7 @@ describe('ReconciliationProcess', () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 
   // Los steps de zorro se actualizan en una microtarea: segundo ciclo tras estabilizar.
@@ -2701,6 +2719,39 @@ describe('ReconciliationProcess', () => {
         expect([...internals().selectedIds()]).toEqual([ROWS[2].id]);
         expect(rowCheckbox(1).disabled).toBe(true);
         expect(rowCheckbox(3).disabled).toBe(true);
+      });
+
+      it('guarda la acción en el store de la conciliación, sin anotarla en el historial', async () => {
+        const resolution: LineResolution = { rowId: ROWS[2].id, type: 'pendiente', comment: '' };
+
+        internals().onLineResolved(resolution);
+        await settle();
+
+        const store = TestBed.inject(ReconciliationRunsStore);
+        expect(store.resolutionsOf('CON-0007').get(ROWS[2].id)).toEqual(resolution);
+        expect(store.historyOf('CON-0007')).toEqual([]);
+      });
+    });
+
+    describe('acciones ya registradas en el store', () => {
+      it('al llegar el resultado, las líneas ya resueltas arrancan marcadas y habilitadas', async () => {
+        TestBed.inject(ReconciliationRunsStore).saveResolution('CON-0007', { rowId: ROWS[1].id, type: 'pendiente', comment: '' });
+
+        await showResult();
+
+        expect([...internals().selectedIds()]).toEqual([ROWS[1].id]);
+        expect(rowCheckbox(1).checked).toBe(true);
+        expect(rowCheckbox(1).disabled).toBe(false);
+        expect(rowCheckbox(2).disabled).toBe(true);
+      });
+
+      it('las acciones de otra conciliación no se aplican', async () => {
+        TestBed.inject(ReconciliationRunsStore).saveResolution('CON-0008', { rowId: ROWS[1].id, type: 'pendiente', comment: '' });
+
+        await showResult();
+
+        expect(internals().selectedIds().size).toBe(0);
+        expect(internals().resolutions().size).toBe(0);
       });
     });
 

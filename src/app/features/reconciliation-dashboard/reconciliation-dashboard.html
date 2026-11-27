@@ -121,6 +121,21 @@
                       </svg>
                     </button>
                   }
+                  @if (canRetryReversal(run)) {
+                    <button
+                      nz-button
+                      nzType="text"
+                      type="button"
+                      (click)="onRetryReversal(run)"
+                      nz-tooltip
+                      nzTooltipTitle="Reintentar reversión"
+                      aria-label="Reintentar reversión"
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+                      </svg>
+                    </button>
+                  }
                   @if (canDownload(run) && access.hasPermission('export_reports')) {
                     <button
                       nz-button
@@ -145,6 +160,13 @@
       </nz-table>
     </div>
   </nz-card>
+
+  <!-- Modal "Desconciliar": motivo obligatorio -->
+  <app-unreconcile-modal
+    [run]="unreconciling()"
+    (confirmed)="onUnreconcileConfirmed($event)"
+    (cancelled)="unreconciling.set(null)"
+  />
 
   <!-- Modal "Nueva conciliación" -->
   <nz-modal

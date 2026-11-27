@@ -3,6 +3,7 @@ import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs
 import { Observable, catchError, debounceTime, of, switchMap, tap } from 'rxjs';
 import { toIsoDate } from '../../../shared/utils/iso-date.util';
 import { CatalogService } from '../../../core/services/catalog.service';
+import { OrganizationCatalogService } from '../../../core/services/organization-catalog.service';
 import { SaleListItem, SalesApiService, SalesListParams } from './sales-api.service';
 
 /** Id de `SalesCatalogService.tenderMedia` que recibe `GET /sales` como `tenderMedia`. */
@@ -16,7 +17,7 @@ export type DateRangeFilter = [Date, Date] | null;
 /**
  * Filtro "Empresa" (id de subsidiaria del login).
  *
- * @remarks `GET /sales` aún no filtra por subsidiaria: el select queda deshabilitado.
+ * @remarks Se resuelve en el front: acota las tiendas y `GET /sales` solo recibe la tienda.
  * @see docs/codigo/ventas.md#resumen-de-venta
  */
 export type SubsidiariaFilter = number | 'all';
@@ -35,6 +36,7 @@ const SEARCH_DEBOUNCE_MS = 300;
 export class SalesDashboardService {
   private readonly api = inject(SalesApiService);
   private readonly catalog = inject(CatalogService);
+  private readonly organization = inject(OrganizationCatalogService);
 
   readonly selectedSale = signal<SaleListItem | null>(null);
 
@@ -56,10 +58,33 @@ export class SalesDashboardService {
   }
 
   readonly dateRange = signal<DateRangeFilter>(null);
-  // Ámbito del usuario (7.16 del DED): con una sola ubicación en la sesión arranca filtrada. La empresa
-  // no, porque `GET /sales` aún no filtra por subsidiaria y el select mostraría un filtro que no aplica.
-  readonly subsidiariaFilter = signal<SubsidiariaFilter>('all');
+  // Ámbito del usuario (7.16 del DED): con una sola ubicación en la sesión arranca en ella y en su empresa.
   readonly storeFilter = signal<StoreFilter>(onlyId(this.catalog.ubicaciones()));
+  readonly subsidiariaFilter = signal<SubsidiariaFilter>(
+    this.storeFilter() === 'all' ? 'all' : onlyId(this.catalog.subsidiarias()),
+  );
+
+  /** Tiendas de la sesión en la empresa elegida; todas con "Todas las empresas" o sin la relación cargada. */
+  readonly companyStores = computed(() => {
+    const company = this.subsidiariaFilter();
+    const stores = this.catalog.ubicaciones();
+    const companyOf = new Map(this.organization.ubicaciones().map((u) => [u.id, u.subsidiariaId]));
+    if (company === 'all' || companyOf.size === 0) return stores;
+    return stores.filter((u) => companyOf.get(u.id) === company);
+  });
+
+  /**
+   * Tienda que viaja a `GET /sales`: con una empresa elegida siempre es una de sus tiendas (la primera si no hay otra).
+   *
+   * @see docs/codigo/ventas.md#resumen-de-venta
+   */
+  readonly effectiveStore = computed<StoreFilter>(() => {
+    const store = this.storeFilter();
+    if (this.subsidiariaFilter() === 'all') return store;
+    const stores = this.companyStores();
+    if (store !== 'all' && stores.some((u) => u.id === store)) return store;
+    return stores[0]?.id ?? 'all';
+  });
   readonly statusFilter = signal<StatusFilter>('all');
   readonly tenderMediaFilter = signal<TenderMediaFilter>('all');
   readonly search = signal('');
@@ -74,7 +99,7 @@ export class SalesDashboardService {
   /** Filtros sin paginación en el formato de `GET /sales`; también los usa la exportación. */
   readonly filters = computed<Omit<SalesListParams, 'page' | 'pageSize'>>(() => {
     const range = this.dateRange();
-    const store = this.storeFilter();
+    const store = this.effectiveStore();
     const status = this.statusFilter();
     const tenderMedia = this.tenderMediaFilter();
     return {
@@ -97,6 +122,8 @@ export class SalesDashboardService {
   }));
 
   constructor() {
+    // Relación tienda → empresa (`GET /catalogs/ubicaciones`) para el filtro "Empresa".
+    this.organization.ensureLoaded();
     toObservable(this.query)
       .pipe(
         // Agrupa cambios seguidos (p. ej. filtro + regreso a la página 1) y deja

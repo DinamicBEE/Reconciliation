@@ -38,6 +38,42 @@
       }
     </nz-card>
 
+    <!-- Desconciliación (CU10): estado de la reversión -->
+    @switch (run.status) {
+      @case ('desconciliacion_pendiente') {
+        <nz-alert
+          nzType="info"
+          nzShowIcon
+          nzMessage="Desconciliación pendiente"
+          [nzDescription]="'Se está revirtiendo la conciliación. Motivo: ' + (unreconcileReason() || '—')"
+        />
+      }
+      @case ('error_reversion') {
+        <nz-alert nzType="error" nzShowIcon nzMessage="Error de reversión" [nzDescription]="reversalError" [nzAction]="retryTpl" />
+        <ng-template #reversalError>
+          {{ lastError() || 'No se pudo revertir la conciliación.' }} Motivo: {{ unreconcileReason() || '—' }}
+        </ng-template>
+        <ng-template #retryTpl>
+          <button nz-button nzSize="small" type="button" (click)="retryReversal()">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+            </svg>
+            Reintentar reversión
+          </button>
+        </ng-template>
+      }
+      @case ('desconciliado') {
+        @if (unreconcileReason()) {
+          <nz-alert
+            nzType="warning"
+            nzShowIcon
+            nzMessage="Conciliación desconciliada"
+            [nzDescription]="'Abre cada línea para revisarla y ajustarla. Motivo: ' + unreconcileReason()"
+          />
+        }
+      }
+    }
+
     @if (result(); as res) {
       <!-- KPI del cruce: el activo pone sus líneas primero -->
       <section class="result-kpis">
@@ -112,7 +148,13 @@
           </thead>
           <tbody>
             @for (row of tbl.data; track row.id) {
-              <tr>
+              <tr
+                class="clickable-row"
+                tabindex="0"
+                [attr.aria-label]="'Ver detalle de la línea ' + row.reference"
+                (click)="openDetail(row)"
+                (keydown.enter)="openDetail(row)"
+              >
                 <td class="font-mono">{{ row.date | date: 'dd/MM/yyyy' }}</td>
                 <td>
                   <div class="cell-title font-mono">{{ row.reference }}</div>
@@ -126,16 +168,26 @@
                   }
                 </td>
                 <td class="text-right font-mono">
-                  @if (row.bank.length > 0) {
-                    {{ bankAmountOf(row) | money }}
+                  @if (movementsOf(row).length > 0) {
+                    <div>{{ bankAmountOf(row) | money }}</div>
+                    @if (movementsOf(row).length > 1 || isAdjusted(row)) {
+                      <div class="cell-subtitle">
+                        {{ movementsOf(row).length }} {{ movementsOf(row).length === 1 ? 'movimiento' : 'movimientos' }}{{ isAdjusted(row) ? ' · ajustado' : '' }}
+                      </div>
+                    }
                   } @else {
                     <span class="text-muted">—</span>
                   }
                 </td>
-                <td class="cell-indicator"><app-result-status-tag [status]="row.status" /></td>
-                <td class="col-truncate" style="--col-max-width: 220px" [attr.title]="row.comment || null">
-                  @if (row.comment) {
-                    {{ row.comment }}
+                <td class="cell-indicator">
+                  <app-result-status-tag [status]="row.status" />
+                  @if (resolutions().get(row.id); as done) {
+                    <div class="cell-subtitle">{{ actionLabel[done.type] }}</div>
+                  }
+                </td>
+                <td class="col-truncate" style="--col-max-width: 220px" [attr.title]="noteOf(row) || null">
+                  @if (noteOf(row)) {
+                    {{ noteOf(row) }}
                   } @else {
                     <span class="text-muted">—</span>
                   }
@@ -146,15 +198,26 @@
         </nz-table>
       </nz-card>
 
-      <!-- Pendiente: puede seguir en el proceso (cargar más reportes o confirmar) -->
-      @if (canContinue()) {
+      <!-- Pendiente: puede seguir en el proceso; conciliada: se puede desconciliar -->
+      @if (canContinue() || canDesconciliar()) {
         <footer class="compare-footer">
-          <button nz-button nzType="primary" type="button" (click)="continueProcess()">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6" />
-            </svg>
-            Continuar conciliación
-          </button>
+          @if (canDesconciliar()) {
+            <button nz-button nzDanger type="button" (click)="unreconciling.set(true)">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path stroke-linecap="round" d="M5.5 5.5l13 13" />
+              </svg>
+              Desconciliar
+            </button>
+          }
+          @if (canContinue()) {
+            <button nz-button nzType="primary" type="button" (click)="continueProcess()">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14M13 6l6 6-6 6" />
+              </svg>
+              Continuar conciliación
+            </button>
+          }
         </footer>
       }
     } @else {
@@ -184,6 +247,73 @@
         </div>
       </nz-card>
     }
+
+    <!-- Historial de la desconciliación y de los ajustes posteriores -->
+    @if (history().length > 0) {
+      <nz-card class="table-card" nzTitle="Historial" [nzBodyStyle]="{ padding: '24px' }">
+        <nz-table #hist [nzData]="history()" [nzShowPagination]="history().length > 10" [nzPageSize]="10" nzSize="middle">
+          <thead>
+            <tr>
+              <th style="width: 170px">Fecha</th>
+              <th style="width: 220px">Evento</th>
+              <th style="width: 200px">Usuario</th>
+              <th>Motivo / detalle</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (event of hist.data; track event.id) {
+              <tr>
+                <td class="font-mono">{{ event.at | date: 'dd/MM/yyyy HH:mm' }}</td>
+                <td>{{ historyLabel[event.type] }}</td>
+                <td>{{ event.user }}</td>
+                <td>
+                  <div class="cell-title">{{ event.reason || (event.detail ? '' : '—') }}</div>
+                  @if (event.detail) {
+                    <div class="cell-subtitle font-mono">{{ event.detail }}</div>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </nz-table>
+      </nz-card>
+    }
+
+    <!-- Detalle de una línea: el mismo del paso 2 -->
+    <nz-drawer
+      [nzVisible]="managing() !== null"
+      [nzTitle]="managing() ? 'Detalle de la línea — ' + managing()!.reference : ''"
+      nzWidth="80%"
+      (nzOnClose)="closeDetail()"
+    >
+      <ng-container *nzDrawerContent>
+        @if (managing(); as row) {
+          @if (run.status === 'desconciliado' && resolutions().get(row.id)) {
+            <div class="line-reopen">
+              <span class="text-muted">La línea ya tiene una acción registrada. Tras desconciliar se puede volver a ajustar.</span>
+              <button nz-button type="button" (click)="reopenLine(row)">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4 12.5-12.5Z" />
+                </svg>
+                Volver a ajustar
+              </button>
+            </div>
+          }
+          <app-line-detail
+            [row]="row"
+            [resolution]="resolutions().get(row.id) ?? null"
+            [readonly]="!linesEditable()"
+            (resolved)="onLineResolved($event)"
+          />
+        }
+      </ng-container>
+    </nz-drawer>
+
+    <app-unreconcile-modal
+      [run]="unreconciling() ? run : null"
+      (confirmed)="onUnreconcileConfirmed($event)"
+      (cancelled)="unreconciling.set(false)"
+    />
   </div>
 } @else if (loading()) {
   <p class="text-muted">Cargando la conciliación…</p>

@@ -10,11 +10,11 @@ import {
   ReconciliationListParams,
   toReconciliationRun,
 } from './reconciliation-api.service';
-import { NewReconciliationRunInput, ReconciliationRun, ReconciliationRunStatus } from './reconciliation-run.model';
+import { BackendRunStatus, NewReconciliationRunInput, ReconciliationRun } from './reconciliation-run.model';
 import { ReconciliationRunsStore } from './reconciliation-runs.store';
 
 /** Filtro de estatus de la tabla; `'all'` no filtra. */
-export type StatusFilter = ReconciliationRunStatus | 'all';
+export type StatusFilter = BackendRunStatus | 'all';
 /** Rango de fecha de creación (inclusive, por día); `null` no filtra. */
 export type DateRangeFilter = [Date, Date] | null;
 
@@ -72,7 +72,7 @@ export class ReconciliationService {
   // Un resource en error lanza al leer `value()`: se usa `hasValue()`.
   private readonly pageValue = computed(() => (this.listResource.hasValue() ? this.listResource.value() : null));
 
-  /** Filas de la página, con el "Desconciliar" de la sesión aplicado. */
+  /** Filas de la página, con el estado de su desconciliación local aplicado. */
   readonly runs = computed(() => (this.pageValue()?.runs ?? []).map((run) => this.store.withLocalStatus(run)));
   readonly total = computed(() => this.pageValue()?.total ?? 0);
   readonly loading = this.listResource.isLoading;
@@ -116,10 +116,6 @@ export class ReconciliationService {
     );
   }
 
-  markDesconciliado(run: ReconciliationRun): void {
-    this.store.markDesconciliado(run.id);
-  }
-
   private fetch(params: ReconciliationListParams): Observable<{ runs: ReconciliationRun[]; total: number }> {
     return this.api.list(params).pipe(
       map((page) => ({ runs: page.data.map(toReconciliationRun), total: page.total })),
@@ -127,7 +123,7 @@ export class ReconciliationService {
     );
   }
 
-  private statusId(status: ReconciliationRunStatus): number {
+  private statusId(status: BackendRunStatus): number {
     const code = CODE_BY_RUN_STATUS[status];
     return this.statusCatalog.reconciliationStatuses().find((option) => option.code === code)?.id ?? FALLBACK_STATUS_IDS[code];
   }

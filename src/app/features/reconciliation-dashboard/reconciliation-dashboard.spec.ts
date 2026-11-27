@@ -5,7 +5,6 @@ import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { es_ES, provideNzI18n } from 'ng-zorro-antd/i18n';
 import { NzMessageService } from 'ng-zorro-antd/message';
-import { ModalOptions, NzModalService } from 'ng-zorro-antd/modal';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { AccessControlService } from '../../core/auth/access-control.service';
@@ -21,7 +20,23 @@ import {
 } from './data/reconciliation-api.service';
 import { ReconciliationRun } from './data/reconciliation-run.model';
 import { ReconciliationRunsStore } from './data/reconciliation-runs.store';
+import { UnreconcileService } from './data/unreconcile.service';
 import { ReconciliationDashboard } from './reconciliation-dashboard';
+
+// `localStorage` en memoria: aísla el store (en Node 26 el global puede no funcionar).
+function memoryStorage(): Storage {
+  const data = new Map<string, string>();
+  return {
+    get length() {
+      return data.size;
+    },
+    clear: () => data.clear(),
+    getItem: (key: string) => data.get(key) ?? null,
+    key: (index: number) => [...data.keys()][index] ?? null,
+    removeItem: (key: string) => void data.delete(key),
+    setItem: (key: string, value: string) => void data.set(key, String(value)),
+  };
+}
 
 function dto(id: number, overrides: Partial<ReconciliationDto> = {}): ReconciliationDto {
   return {
@@ -83,7 +98,12 @@ interface Internals {
   onNewPeriodChange(value: [Date, Date] | null): void;
   startReconciliation(): void;
   onDesconciliarClick(run: ReconciliationRun): void;
+  unreconciling(): ReconciliationRun | null;
+  onUnreconcileConfirmed(reason: string): void;
+  onRetryReversal(run: ReconciliationRun): void;
 }
+
+const norm = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
 
 describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
   let fixture: ComponentFixture<ReconciliationDashboard>;
@@ -93,7 +113,8 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
   let permissions: string[];
   let api: { list: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
   let listResponse: () => Observable<ReconciliationListPage>;
-  let message: { success: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  let message: { success: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  let unreconcile: { request: ReturnType<typeof vi.fn>; retry: ReturnType<typeof vi.fn> };
 
   // TestBed y componente con los dobles actuales (permisos, respuesta de la lista).
   async function mount(): Promise<void> {
@@ -118,6 +139,7 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
         { provide: ReconciliationApiService, useValue: api },
         { provide: SalesCatalogService, useValue: { reconciliationStatuses: signal([]), ensureLoaded: vi.fn() } },
         { provide: NzMessageService, useValue: message },
+        { provide: UnreconcileService, useValue: unreconcile },
       ],
     }).compileComponents();
 
@@ -142,7 +164,8 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
     permissions = ['create_reconciliation', 'import_settlements'];
     listResponse = () => of(PAGE);
     api = { list: vi.fn(() => listResponse()), create: vi.fn() };
-    message = { success: vi.fn(), create: vi.fn() };
+    message = { success: vi.fn(), info: vi.fn(), create: vi.fn() };
+    unreconcile = { request: vi.fn(), retry: vi.fn() };
 
     await mount();
   });
@@ -563,36 +586,49 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       salesCount: 0,
       ...overrides,
     });
-    let confirm: ReturnType<typeof vi.spyOn>;
+    const modalIntro = () => norm(document.body.querySelector('.unreconcile__intro')?.textContent);
 
-    beforeEach(() => {
-      confirm = vi.spyOn(fixture.debugElement.injector.get(NzModalService), 'confirm').mockReturnValue(undefined as never);
+    it('abre el modal de motivo nombrando la conciliación por su código, tienda y periodo', async () => {
+      cmp.onDesconciliarClick(run());
+      await settle();
+
+      expect(cmp.unreconciling()).toEqual(run());
+      expect(modalIntro()).toContain('Se pedirá revertir la conciliación CON-0003 de Centro (01/09/2026 – 15/09/2026).');
     });
 
-    const lastOptions = () => confirm.mock.calls.at(-1)![0] as ModalOptions;
-
-    it('pide confirmación nombrando la conciliación por su código, tienda y periodo', () => {
+    it('al confirmar pide la reversión con el motivo, cierra el modal y avisa con su código', () => {
       cmp.onDesconciliarClick(run());
 
-      expect(confirm).toHaveBeenCalledTimes(1);
-      expect(lastOptions().nzContent).toBe(
-        '¿Desconciliar la conciliación <b>CON-0003</b> de <b>Centro</b> (01/09/2026 – 15/09/2026)? Pasará a "Desconciliado".',
+      cmp.onUnreconcileConfirmed('Depósito duplicado en el banco');
+
+      expect(unreconcile.request).toHaveBeenCalledExactlyOnceWith('3', 'Depósito duplicado en el banco');
+      expect(cmp.unreconciling()).toBeNull();
+      expect(message.info).toHaveBeenCalledWith(
+        'Se solicitó desconciliar CON-0003. Queda en "Desconciliación pendiente" mientras se revierte.',
       );
     });
 
-    it('al aceptar la marca desconciliada y avisa con su código', () => {
-      cmp.onDesconciliarClick(run());
+    it('confirmar sin modal abierto no pide nada', () => {
+      cmp.onUnreconcileConfirmed('Motivo suficiente aquí');
 
-      (lastOptions().nzOnOk as () => void)();
-
-      expect(message.success).toHaveBeenCalledWith('La conciliación CON-0003 se marcó como desconciliada.');
-      expect(TestBed.inject(ReconciliationRunsStore).withLocalStatus(run()).status).toBe('desconciliado');
+      expect(unreconcile.request).not.toHaveBeenCalled();
     });
 
-    it('una conciliación que no está conciliada no abre la confirmación', () => {
+    it('una conciliación que no está conciliada no abre el modal', () => {
       cmp.onDesconciliarClick(run({ status: 'pendiente' }));
+      cmp.onDesconciliarClick(run({ status: 'error_reversion' }));
 
-      expect(confirm).not.toHaveBeenCalled();
+      expect(cmp.unreconciling()).toBeNull();
+    });
+
+    it('"Reintentar reversión" solo reintenta tras un error de reversión', () => {
+      cmp.onRetryReversal(run({ status: 'conciliado' }));
+      expect(unreconcile.retry).not.toHaveBeenCalled();
+
+      cmp.onRetryReversal(run({ status: 'error_reversion' }));
+
+      expect(unreconcile.retry).toHaveBeenCalledExactlyOnceWith('3');
+      expect(message.info).toHaveBeenCalledWith('Se reintenta la reversión de CON-0003.');
     });
   });
 });
@@ -624,7 +660,8 @@ describe('ReconciliationDashboard · tabla', () => {
         { provide: AccessControlService, useValue: { hasPermission: () => true } },
         { provide: ReconciliationApiService, useValue: api },
         { provide: SalesCatalogService, useValue: { reconciliationStatuses: signal([]), ensureLoaded: vi.fn() } },
-        { provide: NzMessageService, useValue: { success: vi.fn(), create: vi.fn() } },
+        { provide: NzMessageService, useValue: { success: vi.fn(), info: vi.fn(), create: vi.fn() } },
+        { provide: UnreconcileService, useValue: { request: vi.fn(), retry: vi.fn() } },
       ],
     }).compileComponents();
   });
@@ -684,6 +721,33 @@ describe('ReconciliationDashboard · tabla', () => {
     expect(api.list).toHaveBeenCalledTimes(2);
     expect(reintentar(el)).toBeUndefined();
     expect(rows(el)).toHaveLength(2);
+  });
+
+  describe('acciones según el estado de la desconciliación', () => {
+    // El store persiste en localStorage: uno en memoria por prueba.
+    beforeEach(() => vi.stubGlobal('localStorage', memoryStorage()));
+    afterEach(() => vi.unstubAllGlobals());
+
+    const actions = (tr: HTMLElement) =>
+      Array.from(tr.querySelectorAll('button[aria-label]')).map((b) => b.getAttribute('aria-label'));
+
+    it('una conciliada ofrece "Desconciliar" y no "Reintentar reversión"', async () => {
+      const el = await render();
+
+      expect(actions(rows(el)[1])).toContain('Desconciliar');
+      expect(actions(rows(el)[1])).not.toContain('Reintentar reversión');
+    });
+
+    it('con error de reversión la fila ofrece "Reintentar reversión" y no "Desconciliar"', async () => {
+      const store = TestBed.inject(ReconciliationRunsStore);
+      store.requestUnreconcile('3', 'Motivo', 'Ana');
+      store.failUnreconcile('3', 'Timeout');
+      const el = await render();
+
+      expect(rows(el)[1].textContent).toContain('Error de reversión');
+      expect(actions(rows(el)[1])).toContain('Reintentar reversión');
+      expect(actions(rows(el)[1])).not.toContain('Desconciliar');
+    });
   });
 });
 

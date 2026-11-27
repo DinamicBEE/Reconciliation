@@ -245,16 +245,19 @@ export function runFromHeader(header: ReconciliationHeader): ReconciliationRun {
   };
 }
 
+// Estados de la desconciliación que el back aún no conoce: mandan sobre el del encabezado.
+const LOCAL_STATUSES = new Set<string>(['desconciliacion_pendiente', 'error_reversion', 'desconciliado']);
+
 /**
  * Corrida de la sesión con el estatus del back; sin una de las dos, la que exista.
  *
- * @remarks "Desconciliar" solo vive en la sesión (sin endpoint), por eso se conserva.
+ * @remarks La desconciliación aún vive solo en el front (sin endpoint), por eso se conserva.
  */
 export function mergeRunWithHeader(stored: ReconciliationRun | null, header: ReconciliationHeader | null): ReconciliationRun | null {
   if (!header) return stored;
   const remote = runFromHeader(header);
   if (!stored) return remote;
-  return stored.status === 'desconciliado' ? stored : { ...stored, status: remote.status };
+  return LOCAL_STATUSES.has(stored.status) ? stored : { ...stored, status: remote.status };
 }
 
 /** `true` si el error es un 404 (la conciliación no existe), no una falla de red o del servidor. */

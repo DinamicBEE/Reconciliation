@@ -7,6 +7,8 @@ import { RECONCILIATION_RUN_STATUS_LABEL } from '../data/reconciliation-run.util
 const COLOR: Record<ReconciliationRunStatus, string> = {
   conciliado: 'success',
   pendiente: 'warning',
+  desconciliacion_pendiente: 'processing',
+  error_reversion: 'volcano',
   desconciliado: 'error',
 };
 

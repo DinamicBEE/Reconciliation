@@ -3,7 +3,7 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { SKIP_HTTP_ERROR_ALERT } from '../../../core/interceptors/http-error-alert.interceptor';
-import { ReconciliationRun, ReconciliationRunStatus } from './reconciliation-run.model';
+import { BackendRunStatus, ReconciliationRun } from './reconciliation-run.model';
 
 /**
  * Conciliación de `GET /reconciliations` y `POST /reconciliations` (Core Service).
@@ -55,14 +55,14 @@ export interface ReconciliationCreateRequest {
 }
 
 /** Código del catálogo de estados de conciliación → estado de la corrida en el front. */
-export const RUN_STATUS_BY_CODE: Record<string, ReconciliationRunStatus> = {
+export const RUN_STATUS_BY_CODE: Record<string, BackendRunStatus> = {
   por_conciliar: 'pendiente',
   conciliado: 'conciliado',
   desconciliado: 'desconciliado',
 };
 
 /** Estado de la corrida → código del catálogo de estados de conciliación. */
-export const CODE_BY_RUN_STATUS: Record<ReconciliationRunStatus, string> = {
+export const CODE_BY_RUN_STATUS: Record<BackendRunStatus, string> = {
   pendiente: 'por_conciliar',
   conciliado: 'conciliado',
   desconciliado: 'desconciliado',
