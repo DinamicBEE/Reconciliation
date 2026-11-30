@@ -6,15 +6,22 @@ import { SKIP_HTTP_ERROR_ALERT } from '../../../core/interceptors/http-error-ale
 import {
   BANK_RESULTS_MAX_PAGE_SIZE,
   BankMatchAllResults,
+  BankMatchCandidates,
   BankMatchItem,
   BankMatchResults,
   BankMatchSummary,
   BankReportApiService,
   BankReportImport,
   BankReportRead,
+  MANUAL_GROUP_PREFIX,
+  ManualRelation,
   ReconciliationConfirm,
+  ReconciliationFileRemoval,
   ReconciliationHeader,
+  NetsuiteRequestLine,
+  blockingGroups,
   describeBankReportError,
+  residualConfirmation,
   runFromHeader,
   statementErrorResult,
   toReconciliationResult,
@@ -221,6 +228,28 @@ describe('BankReportApiService', () => {
       expect(BANK_RESULTS_MAX_PAGE_SIZE).toBe(100);
       req.flush(page(1, [], 0));
     });
+
+    it('manda el filtro de estado y la búsqueda recortada', () => {
+      service.results('11', 1, 50, { status: 'TO_MANAGE', search: '  AUT-9 ' }).subscribe();
+
+      const req = httpMock.expectOne((r) => r.url === `${RECONCILIATIONS}/11/results`);
+      expect(req.request.params.get('status')).toBe('TO_MANAGE');
+      expect(req.request.params.get('search')).toBe('AUT-9');
+      req.flush(page(1, [], 0, 50));
+    });
+
+    it('sin filtro, o con búsqueda en blanco, no manda status ni search', () => {
+      service.results('11').subscribe();
+      service.results('11', 1, 100, { search: '   ' }).subscribe();
+
+      const reqs = httpMock.match((r) => r.url === `${RECONCILIATIONS}/11/results`);
+      expect(reqs).toHaveLength(2);
+      for (const req of reqs) {
+        expect(req.request.params.has('status')).toBe(false);
+        expect(req.request.params.has('search')).toBe(false);
+        req.flush(page(1, [], 0));
+      }
+    });
   });
 
   describe('allResults', () => {
@@ -282,6 +311,130 @@ describe('BankReportApiService', () => {
 
       expect((error as HttpErrorResponse).status).toBe(500);
     });
+
+    it('aplica el mismo filtro a todas las páginas', () => {
+      let received: BankMatchAllResults | undefined;
+      service.allResults('11', { status: 'UNMATCHED', search: ' AUT ' }).subscribe((r) => (received = r));
+
+      const first = resultsReq(1);
+      first.flush(page(1, [item({ id: 1 })], 150));
+      const second = resultsReq(2);
+      for (const req of [first, second]) {
+        expect(req.request.params.get('status')).toBe('UNMATCHED');
+        expect(req.request.params.get('search')).toBe('AUT');
+        expect(req.request.params.get('pageSize')).toBe(String(BANK_RESULTS_MAX_PAGE_SIZE));
+      }
+      second.flush(page(2, [item({ id: 2 })], 150));
+
+      expect(received?.items.map((i) => i.id)).toEqual([1, 2]);
+    });
+  });
+
+  describe('candidates', () => {
+    const url = `${RECONCILIATIONS}/11/results/5/candidates`;
+
+    it('hace GET .../results/{itemId}/candidates con página, tamaño y búsqueda recortada, sin alerta global', () => {
+      const response: BankMatchCandidates = { item: item({ id: 5 }), candidates: [item({ id: 9 })], total: 1, page: 2, pageSize: 10 };
+      let received: BankMatchCandidates | undefined;
+      service.candidates('11', '5', '  AUT-9 ', 2, 10).subscribe((r) => (received = r));
+
+      const req = httpMock.expectOne((r) => r.url === url);
+      expect(req.request.method).toBe('GET');
+      expect(req.request.params.get('page')).toBe('2');
+      expect(req.request.params.get('pageSize')).toBe('10');
+      expect(req.request.params.get('search')).toBe('AUT-9');
+      expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+      req.flush(response);
+
+      expect(received).toEqual(response);
+    });
+
+    it('sin búsqueda (o solo espacios) no manda search y usa página 1 de 20', () => {
+      service.candidates('11', '5').subscribe();
+      service.candidates('11', '5', '   ').subscribe();
+
+      const reqs = httpMock.match((r) => r.url === url);
+      expect(reqs).toHaveLength(2);
+      for (const req of reqs) {
+        expect(req.request.params.has('search')).toBe(false);
+        expect(req.request.params.get('page')).toBe('1');
+        expect(req.request.params.get('pageSize')).toBe('20');
+        req.flush({ item: item(), candidates: [], total: 0, page: 1, pageSize: 20 });
+      }
+    });
+  });
+
+  describe('relate', () => {
+    const relation: ManualRelation = { group: 'MANUAL-3', difference: 0, items: [item({ id: 5 }), item({ id: 9 })], summary: SUMMARY };
+
+    it('hace POST .../relations con los ids como números y la nota, sin alerta global', () => {
+      let received: ManualRelation | undefined;
+      service.relate('11', ['5', '9', '12'], 'Pago agrupado').subscribe((r) => (received = r));
+
+      const req = httpMock.expectOne(`${RECONCILIATIONS}/11/relations`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({ itemIds: [5, 9, 12], note: 'Pago agrupado' });
+      expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+      req.flush(relation);
+
+      expect(received).toEqual(relation);
+    });
+
+    it('propaga el error del back', () => {
+      let error: unknown;
+      service.relate('11', ['5', '9'], 'x').subscribe({ error: (e) => (error = e) });
+
+      httpMock
+        .expectOne(`${RECONCILIATIONS}/11/relations`)
+        .flush({ detail: 'Ya tiene pareja' }, { status: 400, statusText: 'Bad Request' });
+
+      expect((error as HttpErrorResponse).status).toBe(400);
+    });
+  });
+
+  describe('undoRelation', () => {
+    it('hace DELETE .../relations/{group} sin alerta global', () => {
+      const undone: ManualRelation = { group: null, difference: null, items: [item({ id: 5, status: 'UNMATCHED' })], summary: SUMMARY };
+      let received: ManualRelation | undefined;
+      service.undoRelation('11', 'MANUAL-3').subscribe((r) => (received = r));
+
+      const req = httpMock.expectOne(`${RECONCILIATIONS}/11/relations/MANUAL-3`);
+      expect(req.request.method).toBe('DELETE');
+      expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+      req.flush(undone);
+
+      expect(received).toEqual(undone);
+    });
+
+    it('codifica el grupo en la URL', () => {
+      service.undoRelation('11', 'A B/1').subscribe();
+
+      httpMock.expectOne(`${RECONCILIATIONS}/11/relations/A%20B%2F1`).flush({});
+    });
+  });
+
+  describe('removeFile', () => {
+    it('hace DELETE .../files/{fileId} sin alerta global y devuelve si el cruce cambió', () => {
+      const removal: ReconciliationFileRemoval = { reconciliation: HEADER, summary: SUMMARY, rematched: true };
+      let received: ReconciliationFileRemoval | undefined;
+      service.removeFile('11', 7).subscribe((r) => (received = r));
+
+      const req = httpMock.expectOne(`${RECONCILIATIONS}/11/files/7`);
+      expect(req.request.method).toBe('DELETE');
+      expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+      req.flush(removal);
+
+      expect(received).toEqual(removal);
+    });
+
+    it('propaga el 409 con los grupos que bloquean', () => {
+      let error: unknown;
+      service.removeFile('11', 7).subscribe({ error: (e) => (error = e) });
+
+      httpMock.expectOne(`${RECONCILIATIONS}/11/files/7`).flush({ groups: ['MANUAL-3'] }, { status: 409, statusText: 'Conflict' });
+
+      expect(blockingGroups(error)).toEqual(['MANUAL-3']);
+    });
   });
 
   describe('confirm', () => {
@@ -314,6 +467,74 @@ describe('BankReportApiService', () => {
 
       expect((error as HttpErrorResponse).status).toBe(409);
     });
+
+    it('por defecto no manda confirmResidual', () => {
+      service.confirm('11').subscribe();
+
+      const req = httpMock.expectOne((r) => r.url === `${RECONCILIATIONS}/11/confirm`);
+      expect(req.request.params.has('confirmResidual')).toBe(false);
+      req.flush(confirmation);
+    });
+
+    it('con confirmResidual manda ?confirmResidual=true y devuelve la solicitud a NetSuite', () => {
+      const withNetsuite: ReconciliationConfirm = {
+        ...confirmation,
+        netsuite: { status: 'PENDING', requestedAt: '2026-10-16T10:00:00Z', residualThreshold: 5000, lines: [] },
+      };
+      let received: ReconciliationConfirm | undefined;
+      service.confirm('11', true).subscribe((r) => (received = r));
+
+      const req = httpMock.expectOne(`${RECONCILIATIONS}/11/confirm?confirmResidual=true`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.params.get('confirmResidual')).toBe('true');
+      req.flush(withNetsuite);
+
+      expect(received?.netsuite).toEqual(withNetsuite.netsuite);
+    });
+  });
+});
+
+describe('residualConfirmation', () => {
+  const line: NetsuiteRequestLine = {
+    tenderCode: 'VISA',
+    tender: 'Visa',
+    bank: 'BANCOLOMBIA',
+    payments: 10,
+    transactions: 9,
+    gross: 1000,
+    net: 900,
+    commission: 30,
+    withholdingTax: 10,
+    withholdingVat: 5,
+    withholdingIca: 2,
+    other: 0,
+    residual: 53,
+    residualAboveThreshold: true,
+  };
+  const conflict = (error: unknown) => new HttpErrorResponse({ status: 409, error });
+
+  it('un 409 con umbral numérico y líneas devuelve el detalle, el umbral y las líneas', () => {
+    expect(residualConfirmation(conflict({ detail: 'Residuo alto', threshold: 50, lines: [line] }))).toEqual({
+      detail: 'Residuo alto',
+      threshold: 50,
+      lines: [line],
+    });
+  });
+
+  it('sin detalle de texto el detalle queda vacío', () => {
+    expect(residualConfirmation(conflict({ detail: 7, threshold: 0, lines: [] }))?.detail).toBe('');
+  });
+
+  it('un 409 sin umbral numérico o sin lista de líneas es otro error', () => {
+    expect(residualConfirmation(conflict({ detail: 'Ya confirmada' }))).toBeNull();
+    expect(residualConfirmation(conflict({ threshold: '50', lines: [line] }))).toBeNull();
+    expect(residualConfirmation(conflict({ threshold: 50, lines: 'x' }))).toBeNull();
+    expect(residualConfirmation(conflict(null))).toBeNull();
+  });
+
+  it('otro status o un error que no es HTTP devuelve null', () => {
+    expect(residualConfirmation(new HttpErrorResponse({ status: 400, error: { threshold: 50, lines: [] } }))).toBeNull();
+    expect(residualConfirmation(new Error('boom'))).toBeNull();
   });
 });
 
@@ -442,6 +663,10 @@ describe('toResultRow', () => {
       difference: 0,
       comment: 'Coincide por autorización, fecha e importe.',
       status: 'coincide',
+      group: null,
+      reconciled: false,
+      manual: false,
+      manualNote: '',
     });
   });
 
@@ -503,6 +728,65 @@ describe('toResultRow', () => {
 
   it('sin regla y emparejada no lleva comentario', () => {
     expect(toResultRow(item({ rule: null, status: 'DIFFERENCE' }), 'B').comment).toBe('');
+  });
+
+  it('una fila relacionada a mano queda manual, con su grupo y la nota como comentario', () => {
+    const row = toResultRow(item({ group: 'MANUAL-3', action: 'RECONCILE', note: 'Pago agrupado', rule: 'MANUAL' }), 'B');
+
+    expect(row).toMatchObject({ group: 'MANUAL-3', manual: true, manualNote: 'Pago agrupado', comment: 'Pago agrupado' });
+  });
+
+  it('una relación manual sin nota comenta "Relacionada a mano."', () => {
+    const row = toResultRow(item({ group: 'MANUAL-3', action: 'RECONCILE', note: null, rule: null }), 'B');
+
+    expect(row.manual).toBe(true);
+    expect(row.manualNote).toBe('');
+    expect(row.comment).toBe('Relacionada a mano.');
+  });
+
+  it('la regla MANUAL sin acción RECONCILE se traduce, pero la fila no es manual', () => {
+    const row = toResultRow(item({ rule: 'MANUAL', action: null }), 'B');
+
+    expect(row.comment).toBe('Relacionada a mano.');
+    expect(row.manual).toBe(false);
+  });
+
+  it('un grupo que no es manual (Rappi) se conserva sin marcar la fila como manual', () => {
+    const row = toResultRow(item({ group: 'RAPPI-2026-10-02' }), 'B');
+
+    expect(row.group).toBe('RAPPI-2026-10-02');
+    expect(row.manual).toBe(false);
+  });
+
+  it('reconciled refleja la marca del back (false si no viene)', () => {
+    expect(toResultRow(item({ reconciled: true }), 'B').reconciled).toBe(true);
+    expect(toResultRow(item({ reconciled: false }), 'B').reconciled).toBe(false);
+    expect(toResultRow(item(), 'B').reconciled).toBe(false);
+  });
+
+  it('el prefijo de los grupos manuales es "MANUAL-"', () => {
+    expect(MANUAL_GROUP_PREFIX).toBe('MANUAL-');
+  });
+});
+
+describe('blockingGroups', () => {
+  it('devuelve los groups de un 409', () => {
+    expect(blockingGroups(httpError(409, { groups: ['MANUAL-1', 'MANUAL-2'] }))).toEqual(['MANUAL-1', 'MANUAL-2']);
+  });
+
+  it('descarta los valores que no son texto', () => {
+    expect(blockingGroups(httpError(409, { groups: ['MANUAL-1', 7, null] }))).toEqual(['MANUAL-1']);
+  });
+
+  it('un 409 sin groups (o que no son lista) devuelve vacío', () => {
+    expect(blockingGroups(httpError(409, { detail: 'x' }))).toEqual([]);
+    expect(blockingGroups(httpError(409, { groups: 'MANUAL-1' }))).toEqual([]);
+    expect(blockingGroups(httpError(409))).toEqual([]);
+  });
+
+  it('otro status o un error que no es HTTP devuelve vacío', () => {
+    expect(blockingGroups(httpError(400, { groups: ['MANUAL-1'] }))).toEqual([]);
+    expect(blockingGroups(new Error('boom'))).toEqual([]);
   });
 });
 

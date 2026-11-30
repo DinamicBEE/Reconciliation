@@ -13,7 +13,13 @@ import { AccessControlService } from '../../../core/auth/access-control.service'
 import { MoneyPipe } from '../../../core/country/money.pipe';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
 import { BankCatalogService } from '../data/bank-catalog.service';
-import { BankReportApiService, isNotFound, mergeRunWithHeader, toReconciliationResult } from '../data/bank-report-api.service';
+import {
+  BankReportApiService,
+  ManualRelation,
+  isNotFound,
+  mergeRunWithHeader,
+  toReconciliationResult,
+} from '../data/bank-report-api.service';
 import { LINE_ACTION_LABEL, LineResolution } from '../data/line-resolution.model';
 import { ReconciliationBankMovement, ReconciliationResultRow, ReconciliationResultStatus } from '../data/reconciliation-result.model';
 import { bankTotal } from '../data/reconciliation-result.util';
@@ -30,6 +36,9 @@ import { UnreconcileModal } from '../components/unreconcile-modal/unreconcile-mo
 import { LineDetail } from '../reconciliation-process/line-detail/line-detail';
 import { ResultStatusTag } from '../reconciliation-process/result-status-tag/result-status-tag';
 import { RunStatusTag } from '../run-status-tag/run-status-tag';
+import { NetsuiteRequestCard } from '../components/netsuite-request/netsuite-request';
+import { createResultSearch } from '../data/result-search';
+import { NzInputModule } from 'ng-zorro-antd/input';
 
 // Los 3 KPI del cruce, en orden de semáforo; `status` es el que ponen primero en la tabla.
 const RESULT_KPIS = [
@@ -59,6 +68,8 @@ const RESULT_KPIS = [
     ResultStatusTag,
     LineDetail,
     UnreconcileModal,
+    NetsuiteRequestCard,
+    NzInputModule,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './reconciliation-compare.html',
@@ -116,9 +127,16 @@ export class ReconciliationCompare {
   protected readonly focus = signal<ReconciliationResultStatus | null>(null);
   protected readonly pageIndex = signal(1);
 
+  /** Búsqueda por referencia en el servidor; solo filtra lo que se ve. */
+  protected readonly search = createResultSearch(this.runId);
+  /** Solicitud de asiento a NetSuite guardada al confirmar desde esta sesión. */
+  protected readonly netsuite = computed(() => this.runs.netsuiteOf(this.runId()));
+
   // Indicador activo: sus líneas van primero (conserva el orden dentro de cada grupo).
   protected readonly tableRows = computed(() => {
-    const rows = this.result()?.rows ?? [];
+    const ids = this.search.ids();
+    const all = this.result()?.rows ?? [];
+    const rows = ids ? all.filter((row) => ids.has(row.id)) : all;
     const focus = this.focus();
     if (!focus) return rows;
     return [...rows.filter((r) => r.status === focus), ...rows.filter((r) => r.status !== focus)];
@@ -131,6 +149,11 @@ export class ReconciliationCompare {
   protected readonly linesEditable = computed(() => {
     const run = this.selectedRun();
     return !!run && canEditLines(run);
+  });
+  // Solo una conciliación pendiente admite relaciones manuales en el back (confirmada responde 409).
+  protected readonly backRelationsId = computed(() => {
+    const run = this.selectedRun();
+    return run?.status === 'pendiente' ? run.id : null;
   });
 
   // Desconciliación (CU10): motivo, estado de la reversión e historial.
@@ -212,6 +235,13 @@ export class ReconciliationCompare {
     this.runs.saveResolution(run.id, resolution, log);
     this.closeDetail();
     this.message.success(`${LINE_ACTION_LABEL[resolution.type]}.`);
+  }
+
+  /** Relación manual hecha o deshecha en el back: vuelve a pedir el resultado. */
+  protected onRelated(relation: ManualRelation): void {
+    this.closeDetail();
+    this.message.success(relation.group ? 'Relación guardada.' : 'Relación deshecha.');
+    this.resource.reload();
   }
 
   // Desconciliada: una línea ya resuelta se puede reabrir para volver a ajustarla.

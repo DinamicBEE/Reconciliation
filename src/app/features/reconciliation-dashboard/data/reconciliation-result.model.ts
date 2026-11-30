@@ -37,6 +37,10 @@ export interface ReconciliationResultRow {
   difference: number; // POS menos la suma de `bank`
   comment: string; // lectura del backend sobre la línea
   status: ReconciliationResultStatus;
+  group?: string | null; // bloque del back (Rappi o `MANUAL-<id>`); null en un par 1:1
+  reconciled?: boolean; // coincidencia de una conciliación ya confirmada: se muestra "Conciliado"
+  manual?: boolean; // el usuario la relacionó a mano (`action: RECONCILE`)
+  manualNote?: string; // motivo de la relación manual
 }
 
 /** Conteo de líneas de un estado y su porcentaje sobre el total. */

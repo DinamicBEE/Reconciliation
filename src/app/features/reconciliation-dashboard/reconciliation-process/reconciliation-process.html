@@ -102,12 +102,33 @@
             }
 
             @if (linkedFiles().length > 0) {
-              <p class="process-notice process-notice--linked">
-                Ya ligados a esta conciliación (se cruzan junto con los nuevos):
-                @for (file of linkedFiles(); track file.fileId; let last = $last) {
-                  {{ bankName(file.bank) }} · {{ file.fileName }}{{ last ? '.' : ';' }}
+              <p class="process-notice process-notice--linked">Ya ligados a esta conciliación (se cruzan junto con los nuevos):</p>
+              <ul class="process-reports" role="list" aria-label="Reportes ya ligados">
+                @for (file of linkedFiles(); track file.fileId) {
+                  <li class="process-report">
+                    <div class="process-report__text">
+                      <strong class="process-report__bank">{{ bankName(file.bank) }}</strong>
+                      <span class="process-report__detail">{{ file.fileName }}</span>
+                    </div>
+                    @if (!confirmed()) {
+                      <button
+                        nz-button
+                        nzType="text"
+                        type="button"
+                        [nzLoading]="removingFileId() === file.fileId"
+                        [disabled]="removingFileId() !== null"
+                        [attr.aria-label]="'Quitar el reporte ligado de ' + bankName(file.bank)"
+                        (click)="removeLinkedFile(file)"
+                      >
+                        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3" />
+                        </svg>
+                        Quitar
+                      </button>
+                    }
+                  </li>
                 }
-              </p>
+              </ul>
             }
           </nz-card>
 
@@ -218,6 +239,29 @@
           </section>
 
           <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+            <div class="result-search">
+              <input
+                nz-input
+                type="search"
+                class="result-search__input"
+                placeholder="Buscar por referencia (folio o autorización)"
+                aria-label="Buscar líneas por referencia"
+                [value]="search.term()"
+                (keydown.enter)="search.set($any($event.target).value)"
+                (search)="search.set($any($event.target).value)"
+              />
+              @if (search.term()) {
+                <span class="result-search__status" role="status">
+                  @if (search.loading()) {
+                    Buscando…
+                  } @else if (search.failed()) {
+                    No se pudo buscar.
+                  } @else {
+                    {{ tableRows().length | number }} {{ tableRows().length === 1 ? 'línea' : 'líneas' }} con "{{ search.term() }}"
+                  }
+                </span>
+              }
+            </div>
             <nz-table
               #tbl
               [nzData]="tableRows()"
@@ -278,7 +322,12 @@
                         <span class="text-muted">—</span>
                       }
                     </td>
-                    <td class="cell-indicator"><app-result-status-tag [status]="row.status" /></td>
+                    <td class="cell-indicator">
+                      <app-result-status-tag [status]="row.status" [reconciled]="!!row.reconciled" />
+                      @if (row.manual) {
+                        <div class="cell-subtitle">Relación manual</div>
+                      }
+                    </td>
                     <td class="col-truncate" style="--col-max-width: 220px" [attr.title]="noteOf(row) || null">
                       @if (noteOf(row)) {
                         {{ noteOf(row) }}
@@ -369,6 +418,10 @@
               </div>
             </dl>
           </nz-card>
+          <!-- Solicitud de asiento a NetSuite (4.6) -->
+          @if (confirmation()?.netsuite; as netsuite) {
+            <app-netsuite-request [request]="netsuite" />
+          }
         }
       }
     }
@@ -416,7 +469,13 @@
     >
       <ng-container *nzDrawerContent>
         @if (managing(); as row) {
-          <app-line-detail [row]="row" [resolution]="resolutions().get(row.id) ?? null" (resolved)="onLineResolved($event)" />
+          <app-line-detail
+            [row]="row"
+            [resolution]="resolutions().get(row.id) ?? null"
+            [reconciliationId]="runId() ?? null"
+            (resolved)="onLineResolved($event)"
+            (related)="onRelated($event)"
+          />
         }
       </ng-container>
     </nz-drawer>
@@ -439,3 +498,63 @@
     <a routerLink="/conciliacion">Volver a conciliación</a>
   </p>
 }
+
+<!-- Residuo sobre el umbral (409 de confirm): confirmación expresa -->
+<nz-modal
+  [nzVisible]="residual() !== null"
+  nzTitle="Residuo sobre el umbral"
+  nzWidth="760px"
+  [nzFooter]="residualFooter"
+  (nzOnCancel)="residual.set(null)"
+>
+  <ng-container *nzModalContent>
+    @if (residual(); as res) {
+      <p>
+        El residuo (bruto menos neto, comisión, retenciones y otros) de algún medio de pago pasa del umbral de
+        <b class="font-mono">{{ res.threshold | money }}</b>. Revísalo antes de confirmar: la diferencia irá así a NetSuite.
+      </p>
+      <nz-table #residualTbl [nzData]="res.lines" [nzShowPagination]="false" nzSize="middle">
+        <thead>
+          <tr>
+            <th>Medio de pago</th>
+            <th class="text-right">Bruto</th>
+            <th class="text-right">Neto</th>
+            <th class="text-right">Residuo</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (line of residualTbl.data; track $index) {
+            <tr>
+              <td>
+                <div class="cell-title">{{ line.tender || line.tenderCode || '—' }}</div>
+                <div class="cell-subtitle">{{ line.bank || '—' }}</div>
+              </td>
+              <td class="text-right font-mono">{{ line.gross | money }}</td>
+              <td class="text-right font-mono">{{ line.net | money }}</td>
+              <td class="text-right font-mono" [class.residual-over]="line.residualAboveThreshold">
+                {{ line.residual | money }}
+                @if (line.residualAboveThreshold) {
+                  <div class="cell-subtitle">Sobre el umbral</div>
+                }
+              </td>
+            </tr>
+          }
+        </tbody>
+      </nz-table>
+    }
+  </ng-container>
+  <ng-template #residualFooter>
+    <button nz-button type="button" (click)="residual.set(null)">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" d="M6 6l12 12M18 6 6 18" />
+      </svg>
+      Revisar líneas
+    </button>
+    <button nz-button nzType="primary" nzDanger type="button" [nzLoading]="confirming()" (click)="confirmWithResidual()">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="m5 12 5 5 9-10" />
+      </svg>
+      Confirmar de todos modos
+    </button>
+  </ng-template>
+</nz-modal>

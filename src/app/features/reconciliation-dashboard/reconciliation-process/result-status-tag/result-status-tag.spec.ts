@@ -5,9 +5,10 @@ import { ResultStatusTag } from './result-status-tag';
 describe('ResultStatusTag', () => {
   let fixture: ComponentFixture<ResultStatusTag>;
 
-  async function render(status: ReconciliationResultStatus): Promise<HTMLElement> {
+  async function render(status: ReconciliationResultStatus, reconciled?: boolean): Promise<HTMLElement> {
     fixture = TestBed.createComponent(ResultStatusTag);
     fixture.componentRef.setInput('status', status);
+    if (reconciled !== undefined) fixture.componentRef.setInput('reconciled', reconciled);
     await fixture.whenStable();
     fixture.detectChanges();
     return (fixture.nativeElement as HTMLElement).querySelector<HTMLElement>('nz-tag')!;
@@ -42,5 +43,25 @@ describe('ResultStatusTag', () => {
     expect(tag.textContent!.trim()).toBe('Sin coincidencia');
     expect(tag.classList.contains('ant-tag-error')).toBe(true);
     expect(tag.classList.contains('ant-tag-success')).toBe(false);
+  });
+
+  describe('conciliación confirmada (reconciled)', () => {
+    it('una coincidencia dice "Conciliado" y conserva el color success', async () => {
+      const tag = await render('coincide', true);
+
+      expect(tag.textContent!.trim()).toBe('Conciliado');
+      expect(tag.classList.contains('ant-tag-success')).toBe(true);
+    });
+
+    it.each([
+      ['diferencia', 'Diferencia'],
+      ['sin_coincidencia', 'Sin coincidencia'],
+    ] as const)('no cambia la etiqueta de %s', async (status, label) => {
+      expect((await render(status, true)).textContent!.trim()).toBe(label);
+    });
+
+    it('con reconciled en false sigue diciendo "Coincide"', async () => {
+      expect((await render('coincide', false)).textContent!.trim()).toBe('Coincide');
+    });
   });
 });

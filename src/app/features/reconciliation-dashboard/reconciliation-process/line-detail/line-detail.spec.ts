@@ -1,11 +1,22 @@
+import { HttpErrorResponse } from '@angular/common/http';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { NzMessageService } from 'ng-zorro-antd/message';
+import { Observable, Subject, of, throwError } from 'rxjs';
+import type { Mock } from 'vitest';
 import { AccessControlService } from '../../../../core/auth/access-control.service';
 import { ACTIVE_COUNTRY, provideCountry } from '../../../../core/country/active-country';
 import { MoneyPipe } from '../../../../core/country/money.pipe';
 import { PermissionKey } from '../../../../shared/models/access.model';
 import { SettlementTransaction } from '../../../../shared/models/reconciliation-item.model';
 import { DifferenceManagementService } from '../../../difference-management/data/difference-management.service';
+import {
+  BankMatchCandidates,
+  BankMatchItem,
+  BankMatchSummary,
+  BankReportApiService,
+  ManualRelation,
+  toResultRow,
+} from '../../data/bank-report-api.service';
 import { BankStatementReader } from '../../data/bank-statement-reader.service';
 import { BankStatementResult } from '../../data/bank-statement.util';
 import { MOCK_RECONCILIATION_RESULT } from '../../data/reconciliation-result.mock-data';
@@ -1687,6 +1698,463 @@ describe('LineDetail', () => {
       await settle();
 
       expect(el.querySelector('app-bank-file-dropzone')).toBeNull();
+    });
+  });
+});
+
+describe('LineDetail · conciliación del back (relación manual)', () => {
+  // Filas del cruce del back: sin medio de pago, como las arma `toResultRow`.
+  const backItem = (overrides: Partial<BankMatchItem>): BankMatchItem => ({
+    id: 5,
+    date: '2026-09-08',
+    reference: 'RAP-0001',
+    description: null,
+    pos: 350,
+    bank: null,
+    difference: null,
+    status: 'UNMATCHED',
+    rule: null,
+    ...overrides,
+  });
+  const POS_ONLY = toResultRow(backItem({}), 'Bancolombia');
+  const WITH_DIFFERENCE = toResultRow(backItem({ id: 6, bank: 300, status: 'DIFFERENCE' }), 'Bancolombia');
+  const IN_GROUP = toResultRow(backItem({ id: 7, group: 'RAPPI-2026-09-08' }), 'Bancolombia');
+  const MANUAL = toResultRow(
+    backItem({ id: 8, bank: 350, status: 'MATCH', group: 'MANUAL-1', action: 'RECONCILE', note: 'Pago agrupado del día' }),
+    'Bancolombia',
+  );
+  const CANDIDATES = [
+    backItem({ id: 9, reference: 'MOV-9', description: 'VISA', pos: null, bank: 200 }),
+    backItem({ id: 10, reference: 'MOV-10', description: 'VISA', pos: null, bank: 150 }),
+  ];
+  const SUMMARY: BankMatchSummary = {
+    total: 3,
+    matches: { count: 2, percent: 66.7 },
+    differences: { count: 0, percent: 0 },
+    unmatched: { count: 1, percent: 33.3 },
+    toManage: { count: 1, percent: 33.3 },
+  };
+  const RELATION: ManualRelation = { group: 'MANUAL-2', difference: 0, items: [backItem({ status: 'MATCH' })], summary: SUMMARY };
+  const UNDONE: ManualRelation = { group: null, difference: null, items: [backItem({ id: 8 })], summary: SUMMARY };
+  const NOTE = 'Pago agrupado verificado';
+
+  let fixture: ComponentFixture<LineDetail>;
+  let el: HTMLElement;
+  let permissions: PermissionKey[];
+  let related: ManualRelation[];
+  let resolved: LineResolution[];
+  let api: {
+    candidates: Mock<
+      (id: string, itemId: string, search?: string, page?: number, pageSize?: number) => Observable<BankMatchCandidates>
+    >;
+    relate: Mock<(id: string, itemIds: readonly string[], note: string) => Observable<ManualRelation>>;
+    undoRelation: Mock<(id: string, group: string) => Observable<ManualRelation>>;
+  };
+
+  beforeEach(() => {
+    permissions = ['manage_differences', 'import_settlements'];
+    related = [];
+    resolved = [];
+    api = {
+      candidates: vi.fn(() => of({ item: backItem({}), candidates: CANDIDATES, total: 2, page: 1, pageSize: 10 })),
+      relate: vi.fn(() => of(RELATION)),
+      undoRelation: vi.fn(() => of(UNDONE)),
+    };
+  });
+
+  async function render(
+    row: ReconciliationResultRow,
+    options: { readonly?: boolean; reconciliationId?: string | null; showPending?: boolean; resolution?: LineResolution | null } = {},
+  ): Promise<void> {
+    await TestBed.configureTestingModule({
+      imports: [LineDetail],
+      providers: [
+        provideCountry(ACTIVE_COUNTRY),
+        { provide: NzMessageService, useValue: { success: vi.fn(), warning: vi.fn(), error: vi.fn() } },
+        { provide: BankStatementReader, useValue: { read: vi.fn().mockResolvedValue(VALID) } },
+        { provide: BankReportApiService, useValue: api },
+        { provide: AccessControlService, useValue: { hasPermission: (key: PermissionKey) => permissions.includes(key) } },
+      ],
+    }).compileComponents();
+
+    fixture = TestBed.createComponent(LineDetail);
+    el = fixture.nativeElement as HTMLElement;
+    fixture.componentRef.setInput('row', row);
+    fixture.componentRef.setInput('readonly', options.readonly ?? false);
+    fixture.componentRef.setInput('reconciliationId', options.reconciliationId === undefined ? 'CON-0007' : options.reconciliationId);
+    if (options.showPending !== undefined) fixture.componentRef.setInput('showPending', options.showPending);
+    if (options.resolution !== undefined) fixture.componentRef.setInput('resolution', options.resolution);
+    fixture.componentInstance.related.subscribe((r) => related.push(r));
+    fixture.componentInstance.resolved.subscribe((r) => resolved.push(r));
+    await settle();
+  }
+
+  async function settle(): Promise<void> {
+    fixture.detectChanges();
+    await fixture.whenStable();
+    fixture.detectChanges();
+  }
+
+  const money = (value: number) => norm(TestBed.runInInjectionContext(() => new MoneyPipe().transform(value)));
+  const button = (label: string) =>
+    Array.from(el.querySelectorAll<HTMLButtonElement>('button')).find((b) => norm(b.textContent) === label);
+  const noteInput = () => el.querySelector<HTMLInputElement>('input#line-notes');
+  const noteText = () => norm(el.querySelector('span#line-notes')?.textContent);
+  const candidatesBox = () => el.querySelector<HTMLElement>('app-relation-candidates');
+  const candidateCheckbox = (index: number) =>
+    el.querySelectorAll<HTMLInputElement>('app-relation-candidates tbody input[type="checkbox"]')[index];
+  const confirmRelation = () => button('Confirmar ajuste');
+  const alert = () => el.querySelector<HTMLElement>('.line-relation__error[role="alert"]');
+  const bankCount = () => norm(el.querySelector('.bank-card__count')?.textContent);
+  const diffValue = () => norm(el.querySelector('.line-difference__value')?.textContent);
+
+  async function click(target: HTMLElement | null | undefined): Promise<void> {
+    target!.click();
+    await settle();
+  }
+
+  async function write(text: string): Promise<void> {
+    noteInput()!.value = text;
+    noteInput()!.dispatchEvent(new Event('input', { bubbles: true }));
+    await settle();
+  }
+
+  // Abre "Ajustar monto", elige las candidatas indicadas y escribe la nota.
+  async function prepare(indexes: number[] = [0, 1], note = NOTE): Promise<void> {
+    await click(button('Ajustar monto'));
+    for (const index of indexes) await click(candidateCheckbox(index));
+    if (note) await write(note);
+  }
+
+  describe('acciones', () => {
+    it('ofrece "Marcar pendiente", "Ajustar monto" y "Reconciliar" habilitados', async () => {
+      await render(POS_ONLY);
+
+      expect(button('Marcar pendiente')!.disabled).toBe(false);
+      expect(button('Ajustar monto')!.disabled).toBe(false);
+      expect(button('Reconciliar')!.disabled).toBe(false);
+      expect(noteText()).toBe('Elige Ajustar monto o Reconciliar para escribir el motivo.');
+    });
+
+    it('sin conciliación del back "Ajustar monto" usa la lista simulada', async () => {
+      await render(POS_ONLY, { reconciliationId: null });
+      await click(button('Ajustar monto'));
+
+      expect(candidatesBox()).toBeNull();
+      expect(el.querySelector('app-candidate-list')).not.toBeNull();
+      expect(api.candidates).not.toHaveBeenCalled();
+    });
+
+    it('sin el permiso import_settlements "Ajustar monto" queda deshabilitado y "Reconciliar" no', async () => {
+      permissions = ['manage_differences'];
+      await render(POS_ONLY);
+
+      expect(button('Ajustar monto')!.disabled).toBe(true);
+      expect(button('Reconciliar')!.disabled).toBe(false);
+    });
+
+    it('sin el permiso manage_differences "Reconciliar" y "Marcar pendiente" quedan deshabilitados y "Ajustar monto" no', async () => {
+      permissions = ['import_settlements'];
+      await render(POS_ONLY);
+
+      expect(button('Reconciliar')!.disabled).toBe(true);
+      expect(button('Marcar pendiente')!.disabled).toBe(true);
+      expect(button('Ajustar monto')!.disabled).toBe(false);
+    });
+
+    it('una línea con diferencia (ya tiene pareja) no se puede relacionar, pero sí reconciliar', async () => {
+      await render(WITH_DIFFERENCE);
+
+      expect(button('Ajustar monto')!.disabled).toBe(true);
+      expect(button('Reconciliar')!.disabled).toBe(false);
+    });
+
+    it('una línea dentro de un bloque (p. ej. Rappi) no se puede relacionar, pero sí reconciliar', async () => {
+      await render(IN_GROUP);
+
+      expect(button('Ajustar monto')!.disabled).toBe(true);
+      expect(button('Reconciliar')!.disabled).toBe(false);
+    });
+
+    it('de solo lectura no muestra acciones', async () => {
+      await render(POS_ONLY, { readonly: true });
+
+      expect(button('Ajustar monto')).toBeUndefined();
+      expect(button('Reconciliar')).toBeUndefined();
+      expect(norm(el.textContent)).toContain('Sin acción registrada.');
+    });
+  });
+
+  describe('showPending', () => {
+    it('por defecto pinta "Marcar pendiente" y emite la acción', async () => {
+      await render(POS_ONLY);
+
+      await click(button('Marcar pendiente'));
+
+      expect(resolved).toEqual([{ rowId: '5', type: 'pendiente', comment: '' }]);
+    });
+
+    it('en false no pinta "Marcar pendiente" y conserva las otras dos acciones', async () => {
+      await render(POS_ONLY, { showPending: false });
+
+      expect(button('Marcar pendiente')).toBeUndefined();
+      expect(button('Ajustar monto')).toBeDefined();
+      expect(button('Reconciliar')).toBeDefined();
+    });
+
+    it('en false tampoco se pinta sin conciliación del back', async () => {
+      await render(POS_ONLY, { showPending: false, reconciliationId: null });
+
+      expect(button('Marcar pendiente')).toBeUndefined();
+      expect(button('Ajustar monto')).toBeDefined();
+    });
+  });
+
+  describe('Ajustar monto: candidatas del back', () => {
+    beforeEach(() => render(POS_ONLY));
+
+    it('muestra las candidatas de la línea y "Confirmar ajuste", sin el selector de archivo', async () => {
+      await click(button('Ajustar monto'));
+
+      expect(candidatesBox()).not.toBeNull();
+      expect(api.candidates).toHaveBeenCalledWith('CON-0007', '5', '', 1, 10);
+      expect(el.querySelector('app-bank-file-dropzone')).toBeNull();
+      expect(el.querySelector('app-candidate-list')).toBeNull();
+      expect(confirmRelation()!.disabled).toBe(true);
+      expect(confirmRelation()!.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    });
+
+    it('los movimientos y la diferencia incluyen las candidatas elegidas', async () => {
+      await click(button('Ajustar monto'));
+      expect(bankCount()).toBe('0 movimientos');
+      expect(diffValue()).toBe(money(350));
+
+      await click(candidateCheckbox(0));
+      expect(bankCount()).toBe('1 movimiento');
+      expect(diffValue()).toBe(money(150));
+
+      await click(candidateCheckbox(1));
+      expect(bankCount()).toBe('2 movimientos');
+      expect(diffValue()).toBe(money(0));
+    });
+
+    it('sin candidatas elegidas no se puede confirmar aunque haya nota', async () => {
+      await prepare([]);
+
+      expect(confirmRelation()!.disabled).toBe(true);
+    });
+
+    it('con candidatas pero sin una nota válida no se puede confirmar', async () => {
+      await prepare([0], '');
+      expect(confirmRelation()!.disabled).toBe(true);
+
+      await write('corto');
+      expect(confirmRelation()!.disabled).toBe(true);
+    });
+
+    it('"Confirmar ajuste" manda la línea y las candidatas con la nota y emite la relación', async () => {
+      await prepare([0, 1], `  ${NOTE}  `);
+      expect(confirmRelation()!.disabled).toBe(false);
+
+      await click(confirmRelation());
+
+      expect(api.relate).toHaveBeenCalledExactlyOnceWith('CON-0007', ['5', '9', '10'], NOTE);
+      expect(related).toEqual([RELATION]);
+      expect(resolved).toEqual([]);
+      expect(alert()).toBeNull();
+    });
+
+    it('mientras se guarda, el botón queda cargando y no se puede volver a confirmar', async () => {
+      const pending = new Subject<ManualRelation>();
+      api.relate.mockReturnValue(pending);
+      await prepare([0]);
+
+      await click(confirmRelation());
+
+      expect(confirmRelation()!.disabled).toBe(true);
+      expect(confirmRelation()!.classList.contains('ant-btn-loading')).toBe(true);
+      expect(noteInput()).toBeNull();
+      expect(button('Reconciliar')!.disabled).toBe(true);
+      confirmRelation()!.click();
+      expect(api.relate).toHaveBeenCalledTimes(1);
+
+      pending.next(RELATION);
+      pending.complete();
+      await settle();
+
+      expect(related).toEqual([RELATION]);
+    });
+
+    it('si el back rechaza la relación muestra el error y deja reintentar', async () => {
+      api.relate.mockReturnValue(
+        throwError(() => new HttpErrorResponse({ status: 400, error: { detail: 'Una de las filas ya tiene pareja.' } })),
+      );
+      await prepare([0]);
+
+      await click(confirmRelation());
+
+      expect(norm(alert()?.textContent)).toBe('Una de las filas ya tiene pareja.');
+      expect(related).toEqual([]);
+      expect(confirmRelation()!.disabled).toBe(false);
+    });
+
+    it('cambiar a "Reconciliar" quita el error y las candidatas', async () => {
+      api.relate.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+      await prepare([0]);
+      await click(confirmRelation());
+      expect(alert()).not.toBeNull();
+
+      await click(button('Reconciliar'));
+
+      expect(alert()).toBeNull();
+      expect(candidatesBox()).toBeNull();
+      expect(confirmRelation()).toBeUndefined();
+    });
+  });
+
+  describe('Reconciliar: flujo de archivo también con conciliación del back', () => {
+    const fileInput = () => el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    const reconcileButton = () => button('Confirmar reconciliación');
+
+    afterEach(() => vi.useRealTimers());
+
+    async function pick(): Promise<void> {
+      const file = new File(['contenido'], 'extracto.xlsx', {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      });
+      Object.defineProperty(fileInput(), 'files', { value: [file], configurable: true });
+      fileInput().dispatchEvent(new Event('change', { bubbles: true }));
+      await settle();
+    }
+
+    it('muestra el selector de archivo, no las candidatas del back, y no pide candidatas', async () => {
+      await render(POS_ONLY);
+
+      await click(button('Reconciliar'));
+
+      expect(el.querySelector('app-bank-file-dropzone')).not.toBeNull();
+      expect(candidatesBox()).toBeNull();
+      expect(confirmRelation()).toBeUndefined();
+      expect(api.candidates).not.toHaveBeenCalled();
+    });
+
+    it('con archivo válido y nota emite {reconciliacion, nota} al terminar la espera, sin llamar al back', async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      await render(POS_ONLY);
+      await click(button('Reconciliar'));
+      await pick();
+      await write(NOTE);
+      expect(reconcileButton()!.disabled).toBe(false);
+
+      await click(reconcileButton());
+      vi.advanceTimersByTime(5000);
+      await settle();
+
+      expect(resolved).toEqual([{ rowId: '5', type: 'reconciliacion', comment: NOTE }]);
+      expect(api.relate).not.toHaveBeenCalled();
+      expect(related).toEqual([]);
+    });
+
+    it('en una línea con diferencia (no relacionable) también se puede reconciliar', async () => {
+      await render(WITH_DIFFERENCE);
+      await click(button('Reconciliar'));
+      await pick();
+      await write(NOTE);
+
+      expect(reconcileButton()!.disabled).toBe(false);
+    });
+
+    it('sin el permiso manage_differences no se puede elegir', async () => {
+      permissions = ['import_settlements'];
+      await render(POS_ONLY);
+
+      expect(button('Reconciliar')!.disabled).toBe(true);
+    });
+  });
+
+  describe('diferencia y variante de una fila en bloque', () => {
+    // Bloque con residuo: el back manda la diferencia del bloque entero (20), no POS − banco (50).
+    const GROUP_WITH_RESIDUAL = toResultRow(
+      backItem({ id: 11, pos: 350, bank: 300, difference: 20, status: 'MATCH', group: 'RAPPI-2026-09-08' }),
+      'Bancolombia',
+    );
+    const GROUP_SQUARED = toResultRow(
+      backItem({ id: 12, pos: 350, bank: 300, difference: 0, status: 'MATCH', group: 'RAPPI-2026-09-08' }),
+      'Bancolombia',
+    );
+    const diffCard = () => el.querySelector<HTMLElement>('.line-top__difference nz-card')!;
+
+    it('muestra la diferencia del bloque y una coincidencia con residuo va en amarillo', async () => {
+      await render(GROUP_WITH_RESIDUAL);
+
+      expect(diffValue()).toBe(money(20));
+      expect(diffCard().classList.contains('status-card-warning')).toBe(true);
+      expect(diffCard().classList.contains('status-card-success')).toBe(false);
+    });
+
+    it('un bloque cuadrado (diferencia 0) va en verde aunque POS y banco de la fila no cuadren', async () => {
+      await render(GROUP_SQUARED);
+
+      expect(diffValue()).toBe(money(0));
+      expect(diffCard().classList.contains('status-card-success')).toBe(true);
+    });
+
+    it('con una resolución guardada vuelve a calcular POS − banco', async () => {
+      await render(GROUP_WITH_RESIDUAL, { resolution: { rowId: '11', type: 'pendiente', comment: '' } });
+
+      expect(diffValue()).toBe(money(50));
+    });
+
+    it('una fila suelta sin bloque usa POS − banco', async () => {
+      await render(WITH_DIFFERENCE);
+
+      expect(diffValue()).toBe(money(50));
+      expect(diffCard().classList.contains('status-card-warning')).toBe(true);
+    });
+  });
+
+  describe('línea relacionada a mano', () => {
+    it('muestra el grupo, su nota y "Deshacer relación" en lugar de las acciones', async () => {
+      await render(MANUAL);
+
+      expect(norm(el.querySelector('.line-resolution')?.textContent)).toBe('Relacionada a mano (MANUAL-1).');
+      expect(noteText()).toBe('Pago agrupado del día');
+      expect(button('Reconciliar')).toBeUndefined();
+      expect(button('Marcar pendiente')).toBeUndefined();
+      expect(button('Deshacer relación')!.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+    });
+
+    it('"Deshacer relación" llama al back con el grupo y emite la relación deshecha', async () => {
+      await render(MANUAL);
+
+      await click(button('Deshacer relación'));
+
+      expect(api.undoRelation).toHaveBeenCalledExactlyOnceWith('CON-0007', 'MANUAL-1');
+      expect(related).toEqual([UNDONE]);
+    });
+
+    it('si falla deshacer muestra el error', async () => {
+      api.undoRelation.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 0 })));
+      await render(MANUAL);
+
+      await click(button('Deshacer relación'));
+
+      expect(norm(alert()?.textContent)).toBe('No se pudo conectar con el servidor. Intenta de nuevo.');
+      expect(related).toEqual([]);
+    });
+
+    it('sin el permiso import_settlements no ofrece "Deshacer relación"', async () => {
+      permissions = ['manage_differences'];
+      await render(MANUAL);
+
+      expect(button('Deshacer relación')).toBeUndefined();
+      expect(norm(el.querySelector('.line-resolution')?.textContent)).toBe('Relacionada a mano (MANUAL-1).');
+    });
+
+    it('de solo lectura no ofrece "Deshacer relación"', async () => {
+      await render(MANUAL, { readonly: true });
+
+      expect(button('Deshacer relación')).toBeUndefined();
     });
   });
 });

@@ -127,6 +127,29 @@
 
       <!-- Tabla del cruce (la misma del paso 2, de solo lectura) -->
       <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+        <div class="result-search">
+          <input
+            nz-input
+            type="search"
+            class="result-search__input"
+            placeholder="Buscar por referencia (folio o autorización)"
+            aria-label="Buscar líneas por referencia"
+            [value]="search.term()"
+            (keydown.enter)="search.set($any($event.target).value)"
+            (search)="search.set($any($event.target).value)"
+          />
+          @if (search.term()) {
+            <span class="result-search__status" role="status">
+              @if (search.loading()) {
+                Buscando…
+              } @else if (search.failed()) {
+                No se pudo buscar.
+              } @else {
+                {{ tableRows().length | number }} {{ tableRows().length === 1 ? 'línea' : 'líneas' }} con "{{ search.term() }}"
+              }
+            </span>
+          }
+        </div>
         <nz-table
           #tbl
           [nzData]="tableRows()"
@@ -180,8 +203,10 @@
                   }
                 </td>
                 <td class="cell-indicator">
-                  <app-result-status-tag [status]="row.status" />
-                  @if (resolutions().get(row.id); as done) {
+                  <app-result-status-tag [status]="row.status" [reconciled]="!!row.reconciled" />
+                  @if (row.manual) {
+                    <div class="cell-subtitle">Relación manual</div>
+                  } @else if (resolutions().get(row.id); as done) {
                     <div class="cell-subtitle">{{ actionLabel[done.type] }}</div>
                   }
                 </td>
@@ -248,6 +273,11 @@
       </nz-card>
     }
 
+    <!-- Solicitud de asiento a NetSuite (4.6), si se confirmó desde esta sesión -->
+    @if (netsuite(); as request) {
+      <app-netsuite-request [request]="request" />
+    }
+
     <!-- Historial de la desconciliación y de los ajustes posteriores -->
     @if (history().length > 0) {
       <nz-card class="table-card" nzTitle="Historial" [nzBodyStyle]="{ padding: '24px' }">
@@ -303,7 +333,10 @@
             [row]="row"
             [resolution]="resolutions().get(row.id) ?? null"
             [readonly]="!linesEditable()"
+            [reconciliationId]="backRelationsId()"
+            [showPending]="false"
             (resolved)="onLineResolved($event)"
+            (related)="onRelated($event)"
           />
         }
       </ng-container>

@@ -21,8 +21,14 @@ import {
   BankReportImport,
   BankReportRead,
   BankMatchResults,
+  ManualRelation,
+  NetsuiteRequest,
+  NetsuiteRequestLine,
   ReconciliationConfirm,
+  ReconciliationFileRemoval,
   ReconciliationHeader,
+  ResidualConfirmationRequired,
+  ResultsFilter,
   toResultRow,
 } from '../data/bank-report-api.service';
 import { ReconciliationBankMovement, ReconciliationResult, ReconciliationResultRow } from '../data/reconciliation-result.model';
@@ -226,9 +232,10 @@ describe('ReconciliationProcess', () => {
     read: Mock<(bank: string, file: File) => Observable<BankReportRead>>;
     uploadFile: Mock<(reconciliationId: string, bank: string, file: File) => Observable<BankReportImport>>;
     match: Mock<(reconciliationId: string) => Observable<BankMatchSummary>>;
-    allResults: Mock<(reconciliationId: string) => Observable<BankMatchAllResults>>;
+    allResults: Mock<(reconciliationId: string, filter?: ResultsFilter) => Observable<BankMatchAllResults>>;
     results: Mock<(reconciliationId: string, page?: number, pageSize?: number) => Observable<BankMatchResults>>;
-    confirm: Mock<(reconciliationId: string) => Observable<ReconciliationConfirm>>;
+    confirm: Mock<(reconciliationId: string, confirmResidual?: boolean) => Observable<ReconciliationConfirm>>;
+    removeFile: Mock<(reconciliationId: string, fileId: number) => Observable<ReconciliationFileRemoval>>;
   };
   // Carga del reporte en curso (paso 2): la responde `answer()` o la falla el test.
   let upload$: Subject<BankReportImport>;
@@ -251,6 +258,7 @@ describe('ReconciliationProcess', () => {
       // El encabezado se pide siempre; por defecto el back no la encuentra (y se usa la del store).
       results: vi.fn(() => throwError(() => NOT_FOUND)),
       confirm: vi.fn(() => of(CONFIRMATION)),
+      removeFile: vi.fn(() => of({ reconciliation: HEADER_7_LINKED, summary: SUMMARY, rematched: false })),
     };
 
     await TestBed.configureTestingModule({
@@ -428,7 +436,10 @@ describe('ReconciliationProcess', () => {
     onCheckAll(checked: boolean): void;
     onCheck(row: ReconciliationResultRow, checked: boolean): void;
     onLineResolved(resolution: LineResolution): void;
+    onRelated(relation: ManualRelation): void;
     openDetail(row: ReconciliationResultRow): void;
+    removingFileId(): number | null;
+    residual(): ResidualConfirmationRequired | null;
   }
   const internals = () => fixture.componentInstance as unknown as Internals;
   const bankSelect = () => el.querySelector<HTMLElement>('nz-select#process-bank')!;
@@ -440,6 +451,14 @@ describe('ReconciliationProcess', () => {
   const reportDetails = () => reportItems().map((item) => norm(item.querySelector('.process-report__detail')?.textContent));
   const removeButton = (bankName: string) =>
     el.querySelector<HTMLButtonElement>(`.process-report button[aria-label="Quitar el reporte de ${bankName}"]`);
+  // Reportes que el back ya tiene ligados (lista aparte de los agregados).
+  const addedList = () => el.querySelector<HTMLElement>('.process-reports[aria-label="Reportes agregados"]');
+  const linkedItems = () =>
+    Array.from(el.querySelectorAll<HTMLElement>('.process-reports[aria-label="Reportes ya ligados"] .process-report'));
+  const linkedBanks = () => linkedItems().map((item) => norm(item.querySelector('.process-report__bank')?.textContent));
+  const linkedDetails = () => linkedItems().map((item) => norm(item.querySelector('.process-report__detail')?.textContent));
+  const linkedRemoveButton = (bankName: string) =>
+    el.querySelector<HTMLButtonElement>(`.process-report button[aria-label="Quitar el reporte ligado de ${bankName}"]`);
   const selectValue = () => internals().bankCode();
   const pageHeader = () => TestBed.inject(PageHeaderService).header();
   const progress = () => internals().validationProgress();
@@ -1323,15 +1342,15 @@ describe('ReconciliationProcess', () => {
       bankReports.results.mockReturnValue(of(headerPage(HEADER_7_LINKED)));
     });
 
-    it('muestra el aviso con el banco y el archivo de cada reporte ligado', async () => {
+    it('muestra el aviso y la lista con el banco y el archivo de cada reporte ligado', async () => {
       await renderRun(null);
 
-      expect(norm(linkedNotice()?.textContent)).toBe(
-        'Ya ligados a esta conciliación (se cruzan junto con los nuevos): Bancolombia · ligado.xlsx.',
-      );
+      expect(norm(linkedNotice()?.textContent)).toBe('Ya ligados a esta conciliación (se cruzan junto con los nuevos):');
+      expect(linkedBanks()).toEqual(['Bancolombia']);
+      expect(linkedDetails()).toEqual(['ligado.xlsx']);
     });
 
-    it('separa con ";" los ligados, termina el último con "." y un banco fuera del catálogo sale con su código', async () => {
+    it('lista cada ligado en su fila y un banco fuera del catálogo sale con su código', async () => {
       bankReports.results.mockReturnValue(
         of(
           headerPage({
@@ -1345,15 +1364,15 @@ describe('ReconciliationProcess', () => {
       );
       await renderRun(null);
 
-      expect(norm(linkedNotice()?.textContent)).toBe(
-        'Ya ligados a esta conciliación (se cruzan junto con los nuevos): Bancolombia · a.xlsx; DESCONOCIDO · b.xlsx.',
-      );
+      expect(linkedBanks()).toEqual(['Bancolombia', 'DESCONOCIDO']);
+      expect(linkedDetails()).toEqual(['a.xlsx', 'b.xlsx']);
     });
 
     it('con reportes ligados "Siguiente" se habilita sin agregar ninguno', async () => {
       await renderRun(null);
 
-      expect(reportItems()).toHaveLength(0);
+      expect(addedList()).toBeNull();
+      expect(linkedItems()).toHaveLength(1);
       expect(nextButton().disabled).toBe(false);
     });
 
@@ -1410,6 +1429,135 @@ describe('ReconciliationProcess', () => {
 
       expect(linkedNotice()).toBeNull();
       expect(nextButton().disabled).toBe(true);
+    });
+
+    describe('quitar un reporte ligado', () => {
+      let confirm: ReturnType<typeof vi.spyOn>;
+      // Opciones del último `modal.confirm` (el test acepta con `nzOnOk`).
+      const confirmOptions = () => confirm.mock.lastCall![0] as { nzTitle: string; nzContent: string; nzOkDanger: boolean; nzOnOk: () => void };
+
+      beforeEach(() => {
+        confirm = vi.spyOn(fixture.debugElement.injector.get(NzModalService), 'confirm').mockReturnValue({} as never);
+      });
+
+      async function accept(): Promise<void> {
+        confirmOptions().nzOnOk();
+        await settle();
+      }
+
+      it('cada ligado tiene "Quitar" con icono antes del label', async () => {
+        await renderRun(null);
+
+        const remove = linkedRemoveButton('Bancolombia')!;
+        expect(norm(remove.textContent)).toBe('Quitar');
+        expect(remove.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+        expect(remove.disabled).toBe(false);
+      });
+
+      it('pide confirmación con el archivo y el banco, sin llamar al back antes de aceptar', async () => {
+        await renderRun(null);
+
+        linkedRemoveButton('Bancolombia')!.click();
+        await settle();
+
+        expect(confirm).toHaveBeenCalledTimes(1);
+        expect(confirmOptions().nzTitle).toBe('Quitar reporte');
+        expect(confirmOptions().nzContent).toContain('ligado.xlsx');
+        expect(confirmOptions().nzContent).toContain('Bancolombia');
+        expect(confirmOptions().nzOkDanger).toBe(true);
+        expect(bankReports.removeFile).not.toHaveBeenCalled();
+      });
+
+      it('al aceptar quita el reporte, vuelve a pedir el encabezado y avisa', async () => {
+        await renderRun(null);
+        expect(bankReports.results).toHaveBeenCalledTimes(1);
+
+        linkedRemoveButton('Bancolombia')!.click();
+        await accept();
+
+        expect(bankReports.removeFile).toHaveBeenCalledExactlyOnceWith('CON-0007', 70);
+        expect(bankReports.results).toHaveBeenCalledTimes(2);
+        expect(message.success).toHaveBeenCalledWith('Se quitó ligado.xlsx.');
+        expect(internals().removingFileId()).toBeNull();
+      });
+
+      it('si el cruce cambió (rematched) el aviso dice que se volvió a cruzar', async () => {
+        bankReports.removeFile.mockReturnValue(of({ reconciliation: HEADER_7_LINKED, summary: SUMMARY, rematched: true }));
+        await renderRun(null);
+
+        linkedRemoveButton('Bancolombia')!.click();
+        await accept();
+
+        expect(message.success).toHaveBeenCalledWith('Se quitó ligado.xlsx y se volvió a cruzar sin él.');
+      });
+
+      it('mientras se quita, los botones "Quitar" quedan deshabilitados', async () => {
+        const pending = new Subject<ReconciliationFileRemoval>();
+        bankReports.removeFile.mockReturnValue(pending);
+        bankReports.results.mockReturnValue(
+          of(
+            headerPage({
+              ...HEADER_7_LINKED,
+              files: [
+                { fileId: 70, bank: 'BANCOLOMBIA', fileName: 'a.xlsx' },
+                { fileId: 71, bank: 'DESCONOCIDO', fileName: 'b.xlsx' },
+              ],
+            }),
+          ),
+        );
+        await renderRun(null);
+
+        linkedRemoveButton('Bancolombia')!.click();
+        await accept();
+
+        expect(internals().removingFileId()).toBe(70);
+        expect(linkedRemoveButton('Bancolombia')!.disabled).toBe(true);
+        expect(linkedRemoveButton('DESCONOCIDO')!.disabled).toBe(true);
+
+        pending.next({ reconciliation: HEADER_7_LINKED, summary: SUMMARY, rematched: false });
+        pending.complete();
+        await settle();
+
+        expect(internals().removingFileId()).toBeNull();
+      });
+
+      it('un 409 con groups explica qué relaciones manuales hay que deshacer', async () => {
+        bankReports.removeFile.mockReturnValue(
+          throwError(() => new HttpErrorResponse({ status: 409, error: { groups: ['MANUAL-3', 'MANUAL-4'] } })),
+        );
+        await renderRun(null);
+
+        linkedRemoveButton('Bancolombia')!.click();
+        await accept();
+
+        expect(message.error).toHaveBeenCalledTimes(1);
+        const [text] = message.error.mock.calls[0] as [string];
+        expect(text).toContain('MANUAL-3, MANUAL-4');
+        expect(text).toContain('Deshazlas primero');
+        expect(message.success).not.toHaveBeenCalled();
+        expect(bankReports.results).toHaveBeenCalledTimes(1);
+        expect(internals().removingFileId()).toBeNull();
+      });
+
+      it('otro error muestra el detalle del back', async () => {
+        bankReports.removeFile.mockReturnValue(throwError(() => httpError(409, 'La conciliación ya está confirmada.')));
+        await renderRun(null);
+
+        linkedRemoveButton('Bancolombia')!.click();
+        await accept();
+
+        expect(message.error).toHaveBeenCalledWith('La conciliación ya está confirmada.', { nzDuration: 8000 });
+      });
+
+      it('una conciliación confirmada no ofrece "Quitar" en los ligados', async () => {
+        bankReports.results.mockReturnValue(
+          of(headerPage({ ...HEADER_7_LINKED, id: 11, status: { code: 'conciliado', description: '' } })),
+        );
+        await render('11');
+
+        expect(linkedItems()).toHaveLength(1);
+        expect(linkedRemoveButton('Bancolombia')).toBeNull();
+      });
     });
   });
 
@@ -2733,6 +2881,89 @@ describe('ReconciliationProcess', () => {
       });
     });
 
+    describe('onRelated (relación manual en el back)', () => {
+      beforeEach(() => showResult());
+
+      // Filas 3 (solo POS) y 4 (solo banco) relacionadas a mano en el bloque MANUAL-1.
+      const manual = (item: BankMatchItem): BankMatchItem => ({
+        ...item,
+        status: 'MATCH',
+        group: 'MANUAL-1',
+        action: 'RECONCILE',
+        note: 'Pago agrupado',
+      });
+      const RELATED_ITEMS = [ITEMS[0], ITEMS[1], manual(ITEMS[2]), manual(ITEMS[3])];
+      const RELATION: ManualRelation = { group: 'MANUAL-1', difference: 250.1, items: [manual(ITEMS[2]), manual(ITEMS[3])], summary: SUMMARY };
+      const UNDONE: ManualRelation = { group: null, difference: null, items: [ITEMS[2], ITEMS[3]], summary: SUMMARY };
+
+      it('con grupo cierra el detalle, avisa, marca sus filas y vuelve a pedir el resultado', async () => {
+        bankReports.allResults.mockReturnValue(of(allResultsOf(RELATED_ITEMS)));
+        internals().openDetail(ROWS[2]);
+        await settle();
+
+        internals().onRelated(RELATION);
+        await settle();
+
+        expect(managing()).toBeNull();
+        expect(message.success).toHaveBeenCalledWith('Relación guardada.');
+        expect(internals().selectedIds().has('3')).toBe(true);
+        expect(internals().selectedIds().has('4')).toBe(true);
+        expect(bankReports.allResults).toHaveBeenCalledTimes(2);
+        expect(bankReports.allResults).toHaveBeenLastCalledWith('CON-0007');
+        expect(internals().result()!.rows.filter((row) => row.manual).map((row) => row.id)).toEqual(['3', '4']);
+      });
+
+      it('las filas manuales muestran "Relación manual" en Estado y su nota en Notas', async () => {
+        bankReports.allResults.mockReturnValue(of(allResultsOf(RELATED_ITEMS)));
+
+        internals().onRelated(RELATION);
+        await settle();
+
+        const status = (index: number) => norm(cells(bodyRows()[index])[5].textContent);
+        const note = (index: number) => norm(cells(bodyRows()[index])[6].textContent);
+        expect(status(2)).toContain('Relación manual');
+        expect(status(3)).toContain('Relación manual');
+        expect(status(0)).not.toContain('Relación manual');
+        expect(note(2)).toBe('Pago agrupado');
+        expect(rowCheckbox(2).checked).toBe(true);
+        expect(rowCheckbox(3).checked).toBe(true);
+      });
+
+      it('sin grupo (deshecha) avisa y desmarca sus filas', async () => {
+        internals().onRelated(RELATION);
+        await settle();
+        message.success.mockClear();
+
+        internals().onRelated(UNDONE);
+        await settle();
+
+        expect(message.success).toHaveBeenCalledWith('Relación deshecha.');
+        expect(internals().selectedIds().has('3')).toBe(false);
+        expect(internals().selectedIds().has('4')).toBe(false);
+        expect(bankReports.allResults).toHaveBeenCalledTimes(3);
+      });
+
+      it('no toca la marca de las demás filas', async () => {
+        rowCheckbox(0).click();
+        await settle();
+
+        internals().onRelated(UNDONE);
+        await settle();
+
+        expect([...internals().selectedIds()]).toEqual([ROWS[0].id]);
+      });
+
+      it('si falla el nuevo resultado avisa con el error y conserva la tabla', async () => {
+        bankReports.allResults.mockReturnValue(throwError(() => SERVER_ERROR));
+
+        internals().onRelated(RELATION);
+        await settle();
+
+        expect(message.error).toHaveBeenCalledWith('No se pudo procesar el reporte del banco. Intenta de nuevo.', { nzDuration: 8000 });
+        expect(internals().result()!.rows).toHaveLength(4);
+      });
+    });
+
     describe('acciones ya registradas en el store', () => {
       it('al llegar el resultado, las líneas ya resueltas arrancan marcadas y habilitadas', async () => {
         TestBed.inject(ReconciliationRunsStore).saveResolution('CON-0007', { rowId: ROWS[1].id, type: 'pendiente', comment: '' });
@@ -2845,6 +3076,127 @@ describe('ReconciliationProcess', () => {
         expect(norm(detail.querySelector('.line-difference__value')?.textContent)).toBe(norm(money(0)));
         expect(norm(detail.querySelector('#line-notes')?.textContent)).toBe(ADJUSTMENT.comment);
         expect(norm(detail.querySelector('.line-resolution')?.textContent)).toBe('Monto ajustado.');
+      });
+    });
+
+    describe('búsqueda por referencia', () => {
+      const searchInput = () => el.querySelector<HTMLInputElement>('input.result-search__input')!;
+      const searchStatus = () => el.querySelector<HTMLElement>('.result-search__status[role="status"]');
+      const titles = () => bodyRows().map((row) => norm(row.querySelector('.cell-title')?.textContent));
+
+      // El back responde a la búsqueda con las filas que la cumplen.
+      function searchAnswers(items: BankMatchItem[] | Observable<BankMatchAllResults>): void {
+        bankReports.allResults.mockImplementation((_id, filter) =>
+          filter?.search ? (Array.isArray(items) ? of(allResultsOf(items)) : items) : of(allResultsOf(ITEMS)),
+        );
+      }
+
+      async function searchFor(term: string, how: 'enter' | 'search' = 'enter'): Promise<void> {
+        searchInput().value = term;
+        searchInput().dispatchEvent(how === 'enter' ? new KeyboardEvent('keydown', { key: 'Enter' }) : new Event('search'));
+        await settle();
+      }
+
+      beforeEach(() => showResult());
+
+      it('tiene un campo de búsqueda con etiqueta accesible y sin estado al inicio', () => {
+        expect(searchInput().getAttribute('aria-label')).toBe('Buscar líneas por referencia');
+        expect(searchInput().type).toBe('search');
+        expect(searchStatus()).toBeNull();
+        expect(bodyRows()).toHaveLength(4);
+      });
+
+      it('con Enter busca en el back (recortado) y la tabla solo muestra lo encontrado', async () => {
+        searchAnswers([ITEMS[2]]);
+
+        await searchFor('  RAP ');
+
+        expect(bankReports.allResults).toHaveBeenLastCalledWith('CON-0007', { search: 'RAP' });
+        expect(titles()).toEqual(['RAP-0001']);
+        expect(norm(searchStatus()?.textContent)).toBe('1 línea con "RAP"');
+      });
+
+      it('el evento search (la x del campo o Enter del navegador) también busca; plural con varias líneas', async () => {
+        searchAnswers([ITEMS[0], ITEMS[3]]);
+
+        await searchFor('0001', 'search');
+
+        expect(titles()).toEqual(['BBVA-0001', 'DIDI-0001']);
+        expect(norm(searchStatus()?.textContent)).toBe('2 líneas con "0001"');
+      });
+
+      it('sin coincidencias deja la tabla vacía y lo dice', async () => {
+        searchAnswers([]);
+
+        await searchFor('NADA');
+
+        expect(bodyRows()).toHaveLength(0);
+        expect(norm(searchStatus()?.textContent)).toBe('0 líneas con "NADA"');
+      });
+
+      it('mientras busca dice "Buscando…" y no filtra todavía', async () => {
+        const pending = new Subject<BankMatchAllResults>();
+        searchAnswers(pending);
+
+        // Sin settle(): whenStable esperaría a la búsqueda pendiente.
+        searchInput().value = 'RAP';
+        searchInput().dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
+        fixture.detectChanges();
+        await vi.advanceTimersByTimeAsync(0);
+        fixture.detectChanges();
+
+        expect(norm(searchStatus()?.textContent)).toBe('Buscando…');
+        expect(bodyRows()).toHaveLength(4);
+
+        pending.next(allResultsOf([ITEMS[2]]));
+        pending.complete();
+        await settle();
+
+        expect(titles()).toEqual(['RAP-0001']);
+      });
+
+      it('si la búsqueda falla lo avisa y conserva todas las filas', async () => {
+        searchAnswers(throwError(() => SERVER_ERROR));
+
+        await searchFor('RAP');
+
+        expect(norm(searchStatus()?.textContent)).toBe('No se pudo buscar.');
+        expect(bodyRows()).toHaveLength(4);
+      });
+
+      it('vaciar el campo quita el filtro y el estado', async () => {
+        searchAnswers([ITEMS[2]]);
+        await searchFor('RAP');
+
+        await searchFor('');
+
+        expect(searchStatus()).toBeNull();
+        expect(bodyRows()).toHaveLength(4);
+      });
+
+      it('solo filtra lo que se ve: los KPI y las marcas siguen sobre todas las filas', async () => {
+        searchAnswers([ITEMS[2]]);
+        const kpisBefore = kpiCards().map(kpiValue);
+
+        await searchFor('RAP');
+
+        expect(kpiCards().map(kpiValue)).toEqual(kpisBefore);
+        expect(internals().result()!.rows).toHaveLength(4);
+      });
+    });
+
+    describe('estado "Conciliado"', () => {
+      it('una coincidencia de una conciliación confirmada dice "Conciliado"; las demás no cambian', async () => {
+        await showResult([{ ...ITEMS[0], reconciled: true }, ITEMS[1]]);
+
+        const status = bodyRows().map((row) => norm(row.querySelector('app-result-status-tag')?.textContent));
+        expect(status).toEqual(['Conciliado', 'Diferencia']);
+      });
+
+      it('sin la marca del back sigue diciendo "Coincide"', async () => {
+        await showResult();
+
+        expect(norm(bodyRows()[0].querySelector('app-result-status-tag')?.textContent)).toBe('Coincide');
       });
     });
 
@@ -3148,7 +3500,8 @@ describe('ReconciliationProcess', () => {
       nextButton().click();
       await settle();
 
-      expect(bankReports.confirm).toHaveBeenCalledExactlyOnceWith('CON-0007');
+      // Sin confirmar el residuo: el back decide si hace falta (409).
+      expect(bankReports.confirm).toHaveBeenCalledExactlyOnceWith('CON-0007', false);
       expect(steps()[2].classList.contains('ant-steps-item-process')).toBeTruthy();
       expect(el.querySelector('.completion')).not.toBeNull();
     });
@@ -3240,6 +3593,154 @@ describe('ReconciliationProcess', () => {
       fixture.destroy();
 
       expect(pending.observed).toBe(false);
+    });
+
+    describe('residuo sobre el umbral (409)', () => {
+      const LINE: NetsuiteRequestLine = {
+        tenderCode: 'VISA',
+        tender: 'Visa',
+        bank: 'BANCOLOMBIA',
+        payments: 10,
+        transactions: 9,
+        gross: 100000,
+        net: 90000,
+        commission: 1000,
+        withholdingTax: 500,
+        withholdingVat: 200,
+        withholdingIca: 100,
+        other: 0,
+        residual: 8200,
+        residualAboveThreshold: true,
+      };
+      const OK_LINE: NetsuiteRequestLine = { ...LINE, tenderCode: 'AMEX', tender: null, bank: null, residual: 10, residualAboveThreshold: false };
+      const RESIDUAL_409 = new HttpErrorResponse({
+        status: 409,
+        error: { detail: 'El residuo supera el umbral.', threshold: 5000, lines: [LINE, OK_LINE] },
+      });
+      const money = (value: number) => norm(TestBed.runInInjectionContext(() => new MoneyPipe().transform(value)));
+      const modalTitle = () => norm(document.body.querySelector('.ant-modal-title')?.textContent);
+      const modalBody = () => document.body.querySelector<HTMLElement>('.ant-modal-body');
+      const modalButton = (label: string) =>
+        Array.from(document.body.querySelectorAll<HTMLButtonElement>('.ant-modal-footer button')).find((b) => norm(b.textContent) === label);
+      const residualRows = () => Array.from(modalBody()?.querySelectorAll<HTMLTableRowElement>('tbody tr') ?? []).filter((tr) => tr.querySelector('td.text-right'));
+
+      beforeEach(() => {
+        bankReports.confirm.mockImplementation((_id, confirmResidual) =>
+          confirmResidual ? of(CONFIRMATION) : throwError(() => RESIDUAL_409),
+        );
+      });
+
+      async function confirmAndHitResidual(): Promise<void> {
+        nextButton().click();
+        await settle();
+      }
+
+      it('abre "Residuo sobre el umbral" con el umbral y las líneas, sin mensaje de error ni avanzar', async () => {
+        await confirmAndHitResidual();
+
+        expect(internals().residual()).toEqual({ detail: 'El residuo supera el umbral.', threshold: 5000, lines: [LINE, OK_LINE] });
+        expect(modalTitle()).toBe('Residuo sobre el umbral');
+        expect(norm(modalBody()?.textContent)).toContain(money(5000));
+        expect(message.error).not.toHaveBeenCalled();
+        expect(steps()[1].classList.contains('ant-steps-item-process')).toBeTruthy();
+        expect(nextButton().classList.contains('ant-btn-loading')).toBe(false);
+      });
+
+      it('la tabla del aviso marca la línea sobre el umbral y usa "—" sin medio ni banco', async () => {
+        await confirmAndHitResidual();
+
+        const [over, ok] = residualRows();
+        expect(norm(over.querySelector('.cell-title')?.textContent)).toBe('Visa');
+        expect(norm(over.querySelectorAll('td')[3].textContent)).toBe(`${money(8200)} Sobre el umbral`);
+        expect(over.querySelectorAll('td')[3].classList.contains('residual-over')).toBe(true);
+        expect(norm(ok.querySelector('.cell-title')?.textContent)).toBe('AMEX');
+        expect(norm(ok.querySelector('.cell-subtitle')?.textContent)).toBe('—');
+        expect(ok.querySelectorAll('td')[3].classList.contains('residual-over')).toBe(false);
+      });
+
+      it('los botones del aviso llevan icono y label', async () => {
+        await confirmAndHitResidual();
+
+        for (const label of ['Revisar líneas', 'Confirmar de todos modos']) {
+          expect(modalButton(label)!.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+        }
+      });
+
+      it('"Revisar líneas" cierra el aviso y se queda en el paso 2 sin volver a confirmar', async () => {
+        await confirmAndHitResidual();
+
+        modalButton('Revisar líneas')!.click();
+        await settle();
+
+        expect(internals().residual()).toBeNull();
+        expect(bankReports.confirm).toHaveBeenCalledTimes(1);
+        expect(steps()[1].classList.contains('ant-steps-item-process')).toBeTruthy();
+      });
+
+      it('"Confirmar de todos modos" confirma con confirmResidual y pasa al paso 3', async () => {
+        await confirmAndHitResidual();
+
+        modalButton('Confirmar de todos modos')!.click();
+        await settle();
+
+        expect(bankReports.confirm.mock.calls).toEqual([
+          ['CON-0007', false],
+          ['CON-0007', true],
+        ]);
+        expect(internals().residual()).toBeNull();
+        expect(steps()[2].classList.contains('ant-steps-item-process')).toBeTruthy();
+        expect(TestBed.inject(ReconciliationRunsStore).find('CON-0007')?.status).toBe('conciliado');
+      });
+
+      it('si el reintento con confirmResidual vuelve con 409 no reabre el aviso: muestra el error', async () => {
+        bankReports.confirm.mockImplementation(() => throwError(() => RESIDUAL_409));
+        await confirmAndHitResidual();
+
+        modalButton('Confirmar de todos modos')!.click();
+        await settle();
+
+        expect(bankReports.confirm).toHaveBeenCalledTimes(2);
+        expect(message.error).toHaveBeenCalledExactlyOnceWith('El residuo supera el umbral.', { nzDuration: 8000 });
+        expect(steps()[1].classList.contains('ant-steps-item-process')).toBeTruthy();
+      });
+
+      it('un 409 sin datos de residuo es un error normal', async () => {
+        bankReports.confirm.mockReturnValue(throwError(() => httpError(409, 'La conciliación ya está confirmada.')));
+
+        await confirmAndHitResidual();
+
+        expect(internals().residual()).toBeNull();
+        expect(message.error).toHaveBeenCalledWith('La conciliación ya está confirmada.', { nzDuration: 8000 });
+      });
+    });
+
+    describe('solicitud de asiento a NetSuite', () => {
+      const NETSUITE: NetsuiteRequest = {
+        status: 'PENDING',
+        requestedAt: '2026-09-16T10:00:00',
+        residualThreshold: 5000,
+        lines: [],
+      };
+
+      it('con netsuite en la respuesta la guarda en el store y la muestra en el paso 3', async () => {
+        bankReports.confirm.mockReturnValue(of({ ...CONFIRMATION, netsuite: NETSUITE }));
+
+        nextButton().click();
+        await settle();
+
+        expect(TestBed.inject(ReconciliationRunsStore).netsuiteOf('CON-0007')).toEqual(NETSUITE);
+        const card = el.querySelector<HTMLElement>('app-netsuite-request');
+        expect(card).not.toBeNull();
+        expect(norm(card!.querySelector('nz-tag')?.textContent)).toBe('Confirmada con asiento pendiente');
+      });
+
+      it('sin netsuite no guarda nada ni pinta la tarjeta', async () => {
+        nextButton().click();
+        await settle();
+
+        expect(TestBed.inject(ReconciliationRunsStore).netsuiteOf('CON-0007')).toBeNull();
+        expect(el.querySelector('app-netsuite-request')).toBeNull();
+      });
     });
   });
 

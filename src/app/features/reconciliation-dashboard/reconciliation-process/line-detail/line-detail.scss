@@ -229,3 +229,8 @@
   font-size: 12px;
   color: var(--color-muted-foreground);
 }
+
+.line-relation__error {
+  margin: 0;
+  color: var(--color-destructive);
+}

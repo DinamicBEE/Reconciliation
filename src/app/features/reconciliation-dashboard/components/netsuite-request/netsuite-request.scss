@@ -1,0 +1,23 @@
+@use '../../../../shared/styles/data-table';
+
+.netsuite-request__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.netsuite-request__title {
+  display: block;
+}
+
+.netsuite-request__subtitle {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.netsuite-request__over {
+  color: var(--color-destructive);
+}

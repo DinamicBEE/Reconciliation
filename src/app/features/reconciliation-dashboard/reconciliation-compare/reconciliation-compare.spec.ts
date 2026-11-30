@@ -2,6 +2,7 @@ import { formatNumber } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
+import { By } from '@angular/platform-browser';
 import { Router, provideRouter } from '@angular/router';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import type { Mock } from 'vitest';
@@ -14,14 +15,19 @@ import { PageHeaderService } from '../../../core/layout/header/page-header.servi
 import { BankCatalogService, BankOption } from '../data/bank-catalog.service';
 import {
   BankMatchAllResults,
+  BankMatchCandidates,
   BankMatchItem,
   BankMatchSummary,
   BankReportApiService,
+  ManualRelation,
+  NetsuiteRequest,
   ReconciliationHeader,
+  ResultsFilter,
 } from '../data/bank-report-api.service';
 import { MOCK_RECONCILIATION_RUNS } from '../data/reconciliation-runs.mock-data';
 import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
 import { UnreconcileService } from '../data/unreconcile.service';
+import { LineDetail } from '../reconciliation-process/line-detail/line-detail';
 import { ReconciliationCompare } from './reconciliation-compare';
 
 // `localStorage` en memoria: aísla el store (en Node 26 el global puede no funcionar).
@@ -94,6 +100,18 @@ function results(items: BankMatchItem[] = ITEMS, header: ReconciliationHeader = 
   return { reconciliation: header, summary: SUMMARY, items };
 }
 
+// AUT-3 (solo POS) y AUT-4 (solo banco) relacionadas a mano en MANUAL-1.
+const manual = (item: BankMatchItem): BankMatchItem => ({
+  ...item,
+  status: 'MATCH',
+  group: 'MANUAL-1',
+  action: 'RECONCILE',
+  note: 'Pago agrupado del día',
+});
+const RELATED_ITEMS = [ITEMS[0], ITEMS[1], manual(ITEMS[2]), manual(ITEMS[3])];
+const RELATION: ManualRelation = { group: 'MANUAL-1', difference: 250.1, items: [manual(ITEMS[2]), manual(ITEMS[3])], summary: SUMMARY };
+const UNDONE: ManualRelation = { group: null, difference: null, items: [ITEMS[2], ITEMS[3]], summary: SUMMARY };
+
 function httpError(status: number): HttpErrorResponse {
   return new HttpErrorResponse({ status, error: null });
 }
@@ -106,7 +124,13 @@ describe('ReconciliationCompare', () => {
   let el: HTMLElement;
   let banks: WritableSignal<readonly BankOption[]>;
   let ensureBanks: Mock<() => void>;
-  let allResults: Mock<(id: string) => Observable<BankMatchAllResults>>;
+  let allResults: Mock<(id: string, filter?: ResultsFilter) => Observable<BankMatchAllResults>>;
+  // Relaciones manuales que pide el detalle de la línea (modo back).
+  let relationApi: {
+    candidates: Mock<(id: string, itemId: string, search?: string, page?: number, pageSize?: number) => Observable<BankMatchCandidates>>;
+    relate: Mock<(id: string, itemIds: readonly string[], note: string) => Observable<ManualRelation>>;
+    undoRelation: Mock<(id: string, group: string) => Observable<ManualRelation>>;
+  };
   let hasPermission: Mock<(key: string) => boolean>;
   let navigate: ReturnType<typeof vi.spyOn>;
   let unreconcile: { request: Mock<(id: string, reason: string) => void>; retry: Mock<(id: string) => void> };
@@ -121,6 +145,11 @@ describe('ReconciliationCompare', () => {
     banks = signal<readonly BankOption[]>([BANCOLOMBIA, OTHER_BANK]);
     ensureBanks = vi.fn();
     allResults = vi.fn(() => of(results()));
+    relationApi = {
+      candidates: vi.fn(() => of({ item: ITEMS[2], candidates: [ITEMS[3]], total: 1, page: 1, pageSize: 10 })),
+      relate: vi.fn(() => of(RELATION)),
+      undoRelation: vi.fn(() => of(UNDONE)),
+    };
     hasPermission = vi.fn(() => true);
 
     await TestBed.configureTestingModule({
@@ -128,7 +157,7 @@ describe('ReconciliationCompare', () => {
       providers: [
         provideRouter([{ path: 'detalle', children: [], data: { title: 'Comparativa POS vs. banco', parent: PARENT } }]),
         provideCountry(ACTIVE_COUNTRY),
-        { provide: BankReportApiService, useValue: { allResults } },
+        { provide: BankReportApiService, useValue: { allResults, ...relationApi } },
         {
           provide: BankCatalogService,
           useValue: {
@@ -526,6 +555,9 @@ describe('ReconciliationCompare', () => {
 
     const drawerTitle = () => norm(document.body.querySelector('.ant-drawer-title')?.textContent) || undefined;
     const lineDetail = () => document.body.querySelector<HTMLElement>('app-line-detail');
+    // Sin "Marcar pendiente" en el drawer, la acción se emite desde el propio detalle.
+    const detail = () => fixture.debugElement.query(By.directive(LineDetail)).componentInstance as LineDetail;
+    const RECONCILED = { rowId: '2', type: 'reconciliacion' as const, comment: 'Pago verificado en el banco' };
     const drawerButton = (label: string) =>
       Array.from(document.body.querySelectorAll<HTMLButtonElement>('.ant-drawer button')).find((b) => norm(b.textContent) === label);
     const alertOf = (title: string) =>
@@ -575,16 +607,25 @@ describe('ReconciliationCompare', () => {
       );
     });
 
-    it('pendiente: el detalle permite gestionar y guarda la acción sin anotarla en el historial', async () => {
+    it('pendiente: el detalle ofrece "Ajustar monto" y "Reconciliar", sin "Marcar pendiente"', async () => {
       await render('CON-0007');
       await openRow(1);
 
-      drawerButton('Marcar pendiente')!.click();
+      expect(drawerButton('Marcar pendiente')).toBeUndefined();
+      expect(drawerButton('Ajustar monto')).toBeDefined();
+      expect(drawerButton('Reconciliar')!.disabled).toBe(false);
+    });
+
+    it('pendiente: la acción del detalle se guarda sin anotarla en el historial', async () => {
+      await render('CON-0007');
+      await openRow(1);
+
+      detail().resolved.emit(RECONCILED);
       await render();
 
-      expect(store.resolutionsOf('CON-0007').get('2')).toEqual({ rowId: '2', type: 'pendiente', comment: '' });
+      expect(store.resolutionsOf('CON-0007').get('2')).toEqual(RECONCILED);
       expect(store.historyOf('CON-0007')).toEqual([]);
-      expect(message.success).toHaveBeenCalledWith('Marcada como pendiente.');
+      expect(message.success).toHaveBeenCalledWith('Reconciliada con archivo.');
       expect(lineDetail()).toBeNull();
     });
 
@@ -603,37 +644,128 @@ describe('ReconciliationCompare', () => {
 
       it('el detalle es editable y la acción queda en el historial con la referencia', async () => {
         await openRow(1);
+        expect(drawerButton('Reconciliar')!.disabled).toBe(false);
 
-        drawerButton('Marcar pendiente')!.click();
+        detail().resolved.emit(RECONCILED);
         await render();
 
-        expect(store.resolutionsOf('CON-0001').get('2')?.type).toBe('pendiente');
+        expect(store.resolutionsOf('CON-0001').get('2')?.type).toBe('reconciliacion');
         expect(store.historyOf('CON-0001')[0]).toMatchObject({
           type: 'linea_resuelta',
           user: 'Ana López',
-          detail: 'AUT-2 · Marcada como pendiente',
+          detail: 'AUT-2 · Reconciliada con archivo',
         });
         expect(historyCells()[0].slice(0, 2)).toEqual(['Línea gestionada', 'Ana López']);
-        expect(bodyRows()[1].textContent).toContain('Marcada como pendiente');
+        expect(bodyRows()[1].textContent).toContain('Reconciliada con archivo');
       });
 
       it('"Volver a ajustar" quita la acción de una línea resuelta y vuelve a ofrecer las acciones', async () => {
         store.saveResolution('CON-0001', { rowId: '2', type: 'pendiente', comment: '' });
         await openRow(1);
-        expect(drawerButton('Marcar pendiente')).toBeUndefined();
+        expect(drawerButton('Reconciliar')).toBeUndefined();
 
         drawerButton('Volver a ajustar')!.click();
         await render();
 
         expect(store.resolutionsOf('CON-0001').has('2')).toBe(false);
         expect(drawerButton('Volver a ajustar')).toBeUndefined();
-        expect(drawerButton('Marcar pendiente')).toBeDefined();
+        expect(drawerButton('Reconciliar')).toBeDefined();
+        expect(drawerButton('Marcar pendiente')).toBeUndefined();
       });
 
       it('"Volver a ajustar" no aparece en líneas sin acción', async () => {
         await openRow(1);
 
         expect(drawerButton('Volver a ajustar')).toBeUndefined();
+      });
+    });
+
+    describe('relaciones manuales en el back', () => {
+      interface Internals {
+        backRelationsId(): string | null;
+        onRelated(relation: ManualRelation): void;
+      }
+      const internals = () => fixture.componentInstance as unknown as Internals;
+      const statusCell = (index: number) => norm(bodyRows()[index].querySelectorAll('td')[4]?.textContent);
+
+      it('pendiente: entrega el id al detalle, cuyo "Ajustar monto" relaciona con candidatas del back', async () => {
+        await render('CON-0007');
+
+        expect(internals().backRelationsId()).toBe('CON-0007');
+        await openRow(2);
+        expect(drawerButton('Ajustar monto')!.disabled).toBe(false);
+        expect(drawerButton('Reconciliar')!.disabled).toBe(false);
+
+        drawerButton('Ajustar monto')!.click();
+        await render();
+
+        expect(document.body.querySelector('.ant-drawer app-relation-candidates')).not.toBeNull();
+        expect(relationApi.candidates).toHaveBeenCalledWith('CON-0007', '3', '', 1, 10);
+      });
+
+      it('conciliada: no hay relaciones en el back', async () => {
+        allResults.mockReturnValue(of(CONCILIADO));
+        await render('CON-0001');
+
+        expect(internals().backRelationsId()).toBeNull();
+      });
+
+      it('desconciliada: tampoco, y el detalle conserva "Ajustar monto"', async () => {
+        store.requestUnreconcile('CON-0001', REASON, 'Ana López');
+        store.completeUnreconcile('CON-0001');
+        allResults.mockReturnValue(of(CONCILIADO));
+        await render('CON-0001');
+
+        expect(internals().backRelationsId()).toBeNull();
+        await openRow(2);
+        expect(drawerButton('Ajustar monto')).toBeDefined();
+      });
+
+      it('confirmar una relación en el detalle cierra el drawer, avisa y vuelve a pedir el resultado', async () => {
+        await render('CON-0007');
+        await openRow(2);
+        drawerButton('Ajustar monto')!.click();
+        await render();
+        document.body.querySelector<HTMLInputElement>('app-relation-candidates tbody input[type="checkbox"]')!.click();
+        await render();
+        const note = document.body.querySelector<HTMLInputElement>('.ant-drawer input#line-notes')!;
+        note.value = 'Pago agrupado del día';
+        note.dispatchEvent(new Event('input', { bubbles: true }));
+        await render();
+        allResults.mockReturnValue(of(results(RELATED_ITEMS)));
+
+        drawerButton('Confirmar ajuste')!.click();
+        await render();
+
+        expect(relationApi.relate).toHaveBeenCalledExactlyOnceWith('CON-0007', ['3', '4'], 'Pago agrupado del día');
+        expect(lineDetail()).toBeNull();
+        expect(message.success).toHaveBeenCalledWith('Relación guardada.');
+        expect(allResults).toHaveBeenCalledTimes(2);
+        expect(statusCell(2)).toContain('Relación manual');
+        expect(statusCell(3)).toContain('Relación manual');
+        expect(statusCell(1)).not.toContain('Relación manual');
+      });
+
+      it('al deshacer avisa "Relación deshecha." y recarga', async () => {
+        allResults.mockReturnValue(of(results(RELATED_ITEMS)));
+        await render('CON-0007');
+        allResults.mockReturnValue(of(results()));
+
+        internals().onRelated(UNDONE);
+        await render();
+
+        expect(message.success).toHaveBeenCalledWith('Relación deshecha.');
+        expect(allResults).toHaveBeenCalledTimes(2);
+        expect(statusCell(2)).not.toContain('Relación manual');
+      });
+
+      it('en una fila manual "Relación manual" va en lugar de la acción local', async () => {
+        store.saveResolution('CON-0007', { rowId: '3', type: 'pendiente', comment: '' });
+        allResults.mockReturnValue(of(results(RELATED_ITEMS)));
+        await render('CON-0007');
+
+        expect(statusCell(2)).toContain('Relación manual');
+        expect(statusCell(2)).not.toContain('Marcada como pendiente');
       });
     });
 
@@ -716,6 +848,137 @@ describe('ReconciliationCompare', () => {
 
         expect(historyRows()).toHaveLength(0);
       });
+    });
+  });
+
+  describe('búsqueda por referencia', () => {
+    const searchInput = () => el.querySelector<HTMLInputElement>('input.result-search__input')!;
+    const searchStatus = () => el.querySelector<HTMLElement>('.result-search__status[role="status"]');
+
+    // El back responde a la búsqueda con las filas que la cumplen.
+    function searchAnswers(found: BankMatchItem[] | Observable<BankMatchAllResults>): void {
+      allResults.mockImplementation((_id, filter) =>
+        filter?.search ? (Array.isArray(found) ? of(results(found)) : found) : of(results()),
+      );
+    }
+
+    function type(term: string, how: 'enter' | 'search' = 'enter'): void {
+      searchInput().value = term;
+      searchInput().dispatchEvent(how === 'enter' ? new KeyboardEvent('keydown', { key: 'Enter' }) : new Event('search'));
+    }
+
+    beforeEach(() => render('CON-0007'));
+
+    it('tiene un campo de búsqueda con etiqueta accesible y sin estado al inicio', () => {
+      expect(searchInput().getAttribute('aria-label')).toBe('Buscar líneas por referencia');
+      expect(searchStatus()).toBeNull();
+      expect(references()).toEqual(['AUT-1', 'AUT-2', 'AUT-3', 'AUT-4']);
+    });
+
+    it('con Enter busca en el back (recortado) y la tabla solo muestra lo encontrado', async () => {
+      searchAnswers([ITEMS[2]]);
+
+      type(' AUT-3  ');
+      await render();
+
+      expect(allResults).toHaveBeenLastCalledWith('CON-0007', { search: 'AUT-3' });
+      expect(references()).toEqual(['AUT-3']);
+      expect(norm(searchStatus()?.textContent)).toBe('1 línea con "AUT-3"');
+    });
+
+    it('el evento search también busca; plural con varias líneas', async () => {
+      searchAnswers([ITEMS[0], ITEMS[3]]);
+
+      type('AUT', 'search');
+      await render();
+
+      expect(references()).toEqual(['AUT-1', 'AUT-4']);
+      expect(norm(searchStatus()?.textContent)).toBe('2 líneas con "AUT"');
+    });
+
+    it('mientras busca dice "Buscando…" y no filtra todavía', async () => {
+      const pending = new Subject<BankMatchAllResults>();
+      searchAnswers(pending);
+
+      // Sin whenStable: esperaría a la búsqueda pendiente.
+      type('AUT-3');
+      fixture.detectChanges();
+      await Promise.resolve();
+      fixture.detectChanges();
+
+      expect(norm(searchStatus()?.textContent)).toBe('Buscando…');
+      expect(references()).toHaveLength(4);
+
+      pending.next(results([ITEMS[2]]));
+      pending.complete();
+      await render();
+
+      expect(references()).toEqual(['AUT-3']);
+    });
+
+    it('si la búsqueda falla lo avisa y conserva todas las filas', async () => {
+      searchAnswers(throwError(() => httpError(500)));
+
+      type('AUT-3');
+      await render();
+
+      expect(norm(searchStatus()?.textContent)).toBe('No se pudo buscar.');
+      expect(references()).toHaveLength(4);
+    });
+
+    it('vaciar el campo quita el filtro y el estado', async () => {
+      searchAnswers([ITEMS[2]]);
+      type('AUT-3');
+      await render();
+
+      type('');
+      await render();
+
+      expect(searchStatus()).toBeNull();
+      expect(references()).toHaveLength(4);
+    });
+  });
+
+  describe('estado "Conciliado"', () => {
+    const statusTags = () => bodyRows().map((row) => norm(row.querySelector('app-result-status-tag')?.textContent));
+
+    it('una coincidencia de una conciliación confirmada dice "Conciliado"', async () => {
+      allResults.mockReturnValue(of(results([{ ...ITEMS[0], reconciled: true }, ITEMS[1]])));
+      await render('CON-0007');
+
+      expect(statusTags()).toEqual(['Conciliado', 'Diferencia']);
+    });
+
+    it('sin la marca del back sigue diciendo "Coincide"', async () => {
+      await render('CON-0007');
+
+      expect(statusTags()[0]).toBe('Coincide');
+    });
+  });
+
+  describe('solicitud de asiento a NetSuite', () => {
+    const NETSUITE: NetsuiteRequest = { status: 'SENT', requestedAt: '2026-09-16T10:00:00', residualThreshold: 5000, lines: [] };
+    const card = () => el.querySelector<HTMLElement>('app-netsuite-request');
+
+    it('sin solicitud guardada no pinta la tarjeta', async () => {
+      await render('CON-0007');
+
+      expect(card()).toBeNull();
+    });
+
+    it('con la solicitud guardada al confirmar la muestra con su estado', async () => {
+      store.saveNetsuite('CON-0007', NETSUITE);
+      await render('CON-0007');
+
+      expect(card()).not.toBeNull();
+      expect(norm(card()!.querySelector('nz-tag')?.textContent)).toBe('Asiento registrado');
+    });
+
+    it('es por conciliación: la de otra no se muestra', async () => {
+      store.saveNetsuite('CON-0001', NETSUITE);
+      await render('CON-0007');
+
+      expect(card()).toBeNull();
     });
   });
 

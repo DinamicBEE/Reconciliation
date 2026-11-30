@@ -29,6 +29,10 @@ import { BankCatalogService, BankOption } from '../data/bank-catalog.service';
 import {
   BankReportApiService,
   BankReportImport,
+  ManualRelation,
+  ResidualConfirmationRequired,
+  blockingGroups,
+  residualConfirmation,
   ReconciliationConfirm,
   describeBankReportError,
   isNotFound,
@@ -49,6 +53,9 @@ import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
 import { ConfirmLeave } from './confirm-leave.guard';
 import { LINE_ACTION_LABEL, LineDetail, LineResolution } from './line-detail/line-detail';
 import { ResultStatusTag } from './result-status-tag/result-status-tag';
+import { NetsuiteRequestCard } from '../components/netsuite-request/netsuite-request';
+import { createResultSearch } from '../data/result-search';
+import { NzInputModule } from 'ng-zorro-antd/input';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
 
 const STEP_COUNT = 3;
@@ -97,6 +104,8 @@ export type KpiFocus = ReconciliationResultStatus | 'por_gestionar';
     StatementResult,
     LoadResult,
     ProcessingIndicator,
+    NetsuiteRequestCard,
+    NzInputModule,
     MoneyPipe,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -129,7 +138,7 @@ export class ReconciliationProcess implements ConfirmLeave {
     const err = this.header.error();
     return !!err && !isNotFound(err);
   });
-  /** Reportes que el back ya tiene ligados (no se pueden quitar: no hay endpoint). */
+  /** Reportes que el back ya tiene ligados; se quitan con `DELETE .../files/{fileId}`. */
   protected readonly linkedFiles = computed(() => this.headerValue()?.files ?? []);
   // Ya no está pendiente: el backend no acepta reportes ni cruces.
   protected readonly confirmed = computed(() => {
@@ -167,6 +176,9 @@ export class ReconciliationProcess implements ConfirmLeave {
   private validationSub: Subscription | null = null;
   private readSub: Subscription | null = null;
   private confirmSub: Subscription | null = null;
+  private refreshSub: Subscription | null = null;
+  // Bancos de la conciliación (subtítulo de las filas sin franquicia), para volver a armar el resultado.
+  private resultBanks = '';
 
   // Paso 2 → 3: confirmación de la conciliación en el backend.
   protected readonly confirming = signal(false);
@@ -179,8 +191,11 @@ export class ReconciliationProcess implements ConfirmLeave {
   // Indicador activo: sus líneas van primero en la tabla (conserva el orden dentro de cada grupo).
   protected readonly focus = signal<KpiFocus | null>(null);
   protected readonly pageIndex = signal(1);
+  /** Búsqueda por referencia en el servidor; solo filtra lo que se ve. */
+  protected readonly search = createResultSearch(this.runId);
   protected readonly tableRows = computed(() => {
-    const rows = this.rows();
+    const ids = this.search.ids();
+    const rows = ids ? this.rows().filter((row) => ids.has(row.id)) : this.rows();
     const focus = this.focus();
     if (!focus) return rows;
     const matches = (row: ReconciliationResultRow) =>
@@ -268,6 +283,7 @@ export class ReconciliationProcess implements ConfirmLeave {
       this.validationSub?.unsubscribe();
       this.readSub?.unsubscribe();
       this.confirmSub?.unsubscribe();
+      this.refreshSub?.unsubscribe();
     });
   }
 
@@ -322,23 +338,42 @@ export class ReconciliationProcess implements ConfirmLeave {
     if (this.currentStep() === 1) this.startValidation();
   }
 
-  private confirmReconciliation(): void {
+  /** Residuo sobre el umbral (409 de `confirm`): se pide confirmarlo de forma expresa. */
+  protected readonly residual = signal<ResidualConfirmationRequired | null>(null);
+
+  /**
+   * Confirma en el back; con residuo sobre el umbral abre el aviso y reintenta con `confirmResidual`.
+   *
+   * @see docs/codigo/conciliacion.md#asiento-netsuite
+   */
+  private confirmReconciliation(confirmResidual = false): void {
     const run = this.run();
     if (!run) return;
     this.confirming.set(true);
     this.confirmSub?.unsubscribe();
-    this.confirmSub = this.bankReports.confirm(run.id).subscribe({
+    this.confirmSub = this.bankReports.confirm(run.id, confirmResidual).subscribe({
       next: (confirmation) => {
         this.confirming.set(false);
+        this.residual.set(null);
         this.confirmation.set(confirmation);
+        if (confirmation.netsuite) this.runs.saveNetsuite(run.id, confirmation.netsuite);
         this.runs.upsert([{ ...run, status: 'conciliado' }]);
         this.currentStep.set(2);
       },
       error: (err: unknown) => {
         this.confirming.set(false);
+        const residual = confirmResidual ? null : residualConfirmation(err);
+        if (residual) {
+          this.residual.set(residual);
+          return;
+        }
         this.message.error(describeBankReportError(err), { nzDuration: 8000 });
       },
     });
+  }
+
+  protected confirmWithResidual(): void {
+    if (this.residual() && !this.confirming()) this.confirmReconciliation(true);
   }
 
   // Carga → cruce → resultado completo; la barra avanza sola hasta el 80% y el 100% llega con el resultado.
@@ -378,7 +413,8 @@ export class ReconciliationProcess implements ConfirmLeave {
             // Si responde antes del 80%, se corta el temporizador para que la barra no retroceda.
             ticker.unsubscribe();
             this.validationProgress.set(100);
-            const result = toReconciliationResult(summary, items, [...bankNames].join(' / '));
+            this.resultBanks = [...bankNames].join(' / ');
+            const result = toReconciliationResult(summary, items, this.resultBanks);
             this.result.set(result);
             // Las líneas ya resueltas (p. ej. desde el detalle de la conciliación) arrancan marcadas.
             this.selectedIds.set(new Set(result.rows.filter((row) => this.resolutions().has(row.id)).map((row) => row.id)));
@@ -422,7 +458,7 @@ export class ReconciliationProcess implements ConfirmLeave {
   }
 
   protected noteOf(row: ReconciliationResultRow): string {
-    return this.resolutions().get(row.id)?.comment ?? '';
+    return this.resolutions().get(row.id)?.comment || (row.manual ? (row.manualNote ?? '') : '');
   }
 
   protected isCheckable(row: ReconciliationResultRow): boolean {
@@ -458,6 +494,36 @@ export class ReconciliationProcess implements ConfirmLeave {
     this.selectedIds.update((current) => new Set(current).add(resolution.rowId));
     this.closeDetail();
     this.message.success(`${LINE_ACTION_LABEL[resolution.type]}.`);
+  }
+
+  /**
+   * Relación manual hecha o deshecha en el back: marca o desmarca sus filas y vuelve a pedir el resultado.
+   *
+   * @see docs/codigo/conciliacion.md#relaciones-manuales
+   */
+  protected onRelated(relation: ManualRelation): void {
+    const run = this.run();
+    if (!run) return;
+    this.closeDetail();
+    this.message.success(relation.group ? 'Relación guardada.' : 'Relación deshecha.');
+    const ids = relation.items.map((item) => String(item.id));
+    this.selectedIds.update((current) => {
+      const next = new Set(current);
+      for (const id of ids) {
+        if (relation.group) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+    this.refreshSub?.unsubscribe();
+    this.refreshSub = this.bankReports.allResults(run.id).subscribe({
+      next: ({ summary, items }) => {
+        this.result.set(toReconciliationResult(summary, items, this.resultBanks));
+        // Una relación que quedó con diferencia no se puede marcar: se quita de la selección.
+        this.selectedIds.update((current) => new Set(this.rows().filter((r) => current.has(r.id) && this.isCheckable(r)).map((r) => r.id)));
+      },
+      error: (err: unknown) => this.message.error(describeBankReportError(err), { nzDuration: 8000 }),
+    });
   }
 
   private csvAdjustments(): Map<string, ResultCsvAdjustment> {
@@ -513,6 +579,46 @@ export class ReconciliationProcess implements ConfirmLeave {
     this.header.reload();
   }
 
+  /** Id del reporte ligado que se está quitando. */
+  protected readonly removingFileId = signal<number | null>(null);
+
+  /**
+   * Quita un reporte ya ligado; si había relaciones manuales con sus movimientos, el back lo impide.
+   *
+   * @see docs/codigo/conciliacion.md#reportes-del-banco
+   */
+  protected removeLinkedFile(file: { fileId: number; bank: string; fileName: string }): void {
+    const run = this.run();
+    if (!run || this.confirmed() || this.removingFileId() !== null) return;
+    this.modal.confirm({
+      nzTitle: 'Quitar reporte',
+      nzContent: `¿Quitar <b>${escapeHtml(file.fileName)}</b> (${escapeHtml(this.bankName(file.bank))}) de la conciliación? Si es el único de su banco, el cruce se rehace sin él.`,
+      nzOkText: 'Quitar',
+      nzOkDanger: true,
+      nzCancelText: 'Cancelar',
+      nzOnOk: () => {
+        this.removingFileId.set(file.fileId);
+        this.bankReports.removeFile(run.id, file.fileId).subscribe({
+          next: (removal) => {
+            this.removingFileId.set(null);
+            this.header.reload();
+            this.message.success(
+              removal.rematched ? `Se quitó ${file.fileName} y se volvió a cruzar sin él.` : `Se quitó ${file.fileName}.`,
+            );
+          },
+          error: (err: unknown) => {
+            this.removingFileId.set(null);
+            const groups = blockingGroups(err);
+            const text = groups.length
+              ? `Hay relaciones manuales con movimientos de ese banco (${groups.join(', ')}). Deshazlas primero desde el detalle de cada línea.`
+              : describeBankReportError(err);
+            this.message.error(text, { nzDuration: 8000 });
+          },
+        });
+      },
+    });
+  }
+
   protected removeReport(code: string): void {
     this.reports.update((list) => list.filter((r) => r.bank.code !== code));
   }
@@ -557,4 +663,9 @@ interface ProcessReport {
   bank: BankOption;
   file: File;
   statement: BankStatementResult;
+}
+
+// El nombre del archivo viene del usuario: se escapa antes de ir al HTML del modal.
+function escapeHtml(text: string): string {
+  return text.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c] ?? c);
 }

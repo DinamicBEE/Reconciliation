@@ -1,4 +1,5 @@
 import { Injectable, computed, effect, signal } from '@angular/core';
+import { NetsuiteRequest } from './bank-report-api.service';
 import { LineResolution } from './line-resolution.model';
 import { ReconciliationRun, ReconciliationRunStatus, RunHistoryEvent, RunHistoryEventType } from './reconciliation-run.model';
 
@@ -14,10 +15,11 @@ interface PersistedState {
   unreconciles: Record<string, LocalUnreconcile>;
   history: Record<string, RunHistoryEvent[]>;
   resolutions: Record<string, LineResolution[]>;
+  netsuite: Record<string, NetsuiteRequest>;
 }
 
 const STORAGE_KEY = 'conciliation.runs.local.v1';
-const EMPTY_STATE: PersistedState = { unreconciles: {}, history: {}, resolutions: {} };
+const EMPTY_STATE: PersistedState = { unreconciles: {}, history: {}, resolutions: {}, netsuite: {} };
 
 /**
  * Conciliaciones (corridas) que la sesión ya recibió del backend, por id, y lo que el back aún no guarda.
@@ -115,6 +117,15 @@ export class ReconciliationRunsStore {
       const next = { ...state, resolutions: { ...state.resolutions, [runId]: [...list, resolution] } };
       return log ? withEvent(next, runId, 'linea_resuelta', log.user, resolution.comment, log.reference) : next;
     });
+  }
+
+  /** Solicitud de asiento a NetSuite que devolvió la confirmación (el back no la expone en el resultado). */
+  netsuiteOf(runId: string | null | undefined): NetsuiteRequest | null {
+    return runId ? (this.local().netsuite[runId] ?? null) : null;
+  }
+
+  saveNetsuite(runId: string, request: NetsuiteRequest): void {
+    this.local.update((state) => ({ ...state, netsuite: { ...state.netsuite, [runId]: request } }));
   }
 
   /** Quita la acción de una línea para volver a gestionarla (tras desconciliar). */

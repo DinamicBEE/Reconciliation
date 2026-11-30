@@ -1,0 +1,74 @@
+<nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+  <div class="relation-candidates__head">
+    <div>
+      <strong class="relation-candidates__title">Candidatas del {{ side() }}</strong>
+      <span class="relation-candidates__subtitle">
+        Filas sin pareja del lado contrario, las de importe más cercano primero.
+        {{ selectedCount() === 0 ? 'Elige una o varias.' : selectedCount() + (selectedCount() === 1 ? ' elegida.' : ' elegidas.') }}
+      </span>
+    </div>
+    <input
+      nz-input
+      type="search"
+      class="relation-candidates__search"
+      placeholder="Buscar por referencia"
+      aria-label="Buscar candidatas por referencia"
+      [value]="search()"
+      (keydown.enter)="onSearch($any($event.target).value)"
+      (search)="onSearch($any($event.target).value)"
+    />
+  </div>
+
+  @if (error(); as message) {
+    <p class="relation-candidates__error" role="alert">
+      {{ message }}
+      <button nz-button nzType="link" type="button" (click)="reload()">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+        </svg>
+        Reintentar
+      </button>
+    </p>
+  } @else {
+    <nz-table
+      #tbl
+      [nzData]="rows()"
+      [nzFrontPagination]="false"
+      [nzTotal]="total()"
+      [nzPageSize]="pageSize"
+      [nzPageIndex]="page()"
+      [nzLoading]="loading()"
+      (nzPageIndexChange)="page.set($event)"
+      nzSize="middle"
+      nzNoResult="No hay filas sin pareja del lado contrario."
+    >
+      <thead>
+        <tr>
+          <th style="width: 48px"><span class="visually-hidden">Elegir</span></th>
+          <th style="width: 120px">Fecha</th>
+          <th>Referencia</th>
+          <th class="text-right" style="width: 170px">Importe</th>
+        </tr>
+      </thead>
+      <tbody>
+        @for (item of tbl.data; track item.id) {
+          <tr>
+            <td
+              nzShowCheckbox
+              [nzChecked]="isSelected(item)"
+              [nzDisabled]="disabled()"
+              [nzLabel]="'Elegir ' + item.reference"
+              (nzCheckedChange)="toggle(item, $event)"
+            ></td>
+            <td class="font-mono">{{ item.date | date: 'dd/MM/yyyy' }}</td>
+            <td>
+              <div class="cell-title font-mono">{{ item.reference }}</div>
+              <div class="cell-subtitle">{{ item.description || (item.pos !== null ? 'POS' : 'Banco') }}</div>
+            </td>
+            <td class="text-right font-mono">{{ amountOf(item) | money }}</td>
+          </tr>
+        }
+      </tbody>
+    </nz-table>
+  }
+</nz-card>

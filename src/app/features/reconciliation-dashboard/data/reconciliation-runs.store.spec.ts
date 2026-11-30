@@ -1,4 +1,5 @@
 import { TestBed } from '@angular/core/testing';
+import { NetsuiteRequest } from './bank-report-api.service';
 import { LineResolution } from './line-resolution.model';
 import { MOCK_RECONCILIATION_RUNS } from './reconciliation-runs.mock-data';
 import { ReconciliationRunsStore } from './reconciliation-runs.store';
@@ -19,6 +20,7 @@ function memoryStorage(): Storage {
 }
 
 const STORAGE_KEY = 'conciliation.runs.local.v1';
+const NETSUITE: NetsuiteRequest = { status: 'PENDING', requestedAt: '2026-10-16T10:00:00Z', residualThreshold: 5000, lines: [] };
 
 describe('ReconciliationRunsStore', () => {
   let store: ReconciliationRunsStore;
@@ -305,6 +307,41 @@ describe('ReconciliationRunsStore', () => {
       store.clearResolution('CON-0001', 'r1');
 
       expect([...store.resolutionsOf('CON-0001').keys()]).toEqual(['r2']);
+    });
+  });
+
+  describe('solicitud de asiento a NetSuite', () => {
+    it('sin runId o sin solicitud guardada devuelve null', () => {
+      expect(store.netsuiteOf('CON-0001')).toBeNull();
+      expect(store.netsuiteOf(null)).toBeNull();
+      expect(store.netsuiteOf(undefined)).toBeNull();
+      expect(store.netsuiteOf('')).toBeNull();
+    });
+
+    it('saveNetsuite la guarda por corrida y una nueva reemplaza a la anterior', () => {
+      store.saveNetsuite('CON-0001', NETSUITE);
+      expect(store.netsuiteOf('CON-0001')).toEqual(NETSUITE);
+      expect(store.netsuiteOf('CON-0002')).toBeNull();
+
+      const sent = { ...NETSUITE, status: 'SENT' };
+      store.saveNetsuite('CON-0001', sent);
+      expect(store.netsuiteOf('CON-0001')).toEqual(sent);
+    });
+
+    it('se persiste y una instancia nueva la recupera', () => {
+      store.saveNetsuite('CON-0001', NETSUITE);
+      TestBed.tick();
+      expect(stored().netsuite).toEqual({ 'CON-0001': NETSUITE });
+
+      TestBed.resetTestingModule();
+      expect(TestBed.inject(ReconciliationRunsStore).netsuiteOf('CON-0001')).toEqual(NETSUITE);
+    });
+
+    it('un estado guardado sin netsuite (forma anterior) arranca sin solicitudes', () => {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify({ unreconciles: {}, history: {}, resolutions: {} }));
+      TestBed.resetTestingModule();
+
+      expect(TestBed.inject(ReconciliationRunsStore).netsuiteOf('CON-0001')).toBeNull();
     });
   });
 

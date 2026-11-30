@@ -246,3 +246,26 @@
 .process-notice--linked {
   margin: 12px 0 0;
 }
+
+// Búsqueda por referencia sobre la tabla del cruce.
+.result-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.result-search__input {
+  width: 340px;
+  max-width: 100%;
+}
+
+.result-search__status {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.residual-over {
+  color: var(--color-destructive);
+}

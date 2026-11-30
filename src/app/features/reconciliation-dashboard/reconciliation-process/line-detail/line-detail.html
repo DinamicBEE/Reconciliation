@@ -136,31 +136,47 @@
           {{ noteValue() || (resolution() || readonly() ? '—' : 'Elige Ajustar monto o Reconciliar para escribir el motivo.') }}
         </span>
       }
-      @if (resolution(); as done) {
+      @if (row().manual) {
+        <!-- Relación manual guardada en el back -->
+        <section class="line-actions">
+          <p class="line-resolution">Relacionada a mano ({{ row().group }}).</p>
+          @if (canUndo()) {
+            <button nz-button nzDanger type="button" [nzLoading]="relating()" (click)="undoRelation()">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M9 14 4 9l5-5M4 9h11a5 5 0 0 1 0 10h-3" />
+              </svg>
+              Deshacer relación
+            </button>
+          }
+        </section>
+      } @else if (resolution(); as done) {
         <p class="line-resolution">{{ actionLabel[done.type] }}.</p>
       } @else if (readonly() && !isMatched()) {
         <p class="line-resolution text-muted">Sin acción registrada. La conciliación no admite cambios en este estado.</p>
       } @else if (!isMatched()) {
         <!-- Acciones de la línea -->
         <section class="line-actions">
-          <button
-            nz-button
-            type="button"
-            [class.status-card-warning]="canManage() && !reconciling()"
-            [disabled]="!canManage() || reconciling()"
-            (click)="markPending()"
-          >
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-              <circle cx="12" cy="12" r="9" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />
-            </svg>
-            Marcar pendiente
-          </button>
+          @if (showPending()) {
+            <button
+              nz-button
+              type="button"
+              [class.status-card-warning]="canManage() && !reconciling()"
+              [disabled]="!canManage() || reconciling() || relating()"
+              (click)="markPending()"
+            >
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <circle cx="12" cy="12" r="9" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 7v5l3 2" />
+              </svg>
+              Marcar pendiente
+            </button>
+          }
+          <!-- Con conciliación del back, "Ajustar monto" relaciona con candidatas reales -->
           <button
             nz-button
             type="button"
             [nzType]="mode() === 'ajuste' ? 'primary' : 'default'"
-            [disabled]="!canManage() || reconciling()"
+            [disabled]="(backMode() ? !canRelate() : !canManage()) || reconciling() || relating()"
             (click)="choose('ajuste')"
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -172,7 +188,7 @@
             nz-button
             type="button"
             [nzType]="mode() === 'reconciliacion' ? 'primary' : 'default'"
-            [disabled]="!canManage() || reconciling()"
+            [disabled]="!canManage() || reconciling() || relating()"
             (click)="choose('reconciliacion')"
           >
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -189,6 +205,7 @@
               class="line-actions__confirm"
               [class.status-card-success]="canConfirm()"
               [disabled]="!canConfirm()"
+              [nzLoading]="relating()"
               (click)="confirm()"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -202,7 +219,19 @@
     </div>
   </section>
 
-  @if (!resolution() && mode() === 'ajuste') {
+  @if (relationError(); as message) {
+    <p class="line-relation__error" role="alert">{{ message }}</p>
+  }
+
+  @if (!resolution() && mode() === 'ajuste' && reconciliationId(); as reconciliationId) {
+    <!-- Ajuste con candidatas reales del back: se confirma como relación manual -->
+    <app-relation-candidates
+      [reconciliationId]="reconciliationId"
+      [itemId]="row().id"
+      [disabled]="relating()"
+      (selectionChange)="onCandidatesChange($event)"
+    />
+  } @else if (!resolution() && mode() === 'ajuste') {
     <app-candidate-list />
   } @else if (!resolution() && mode() === 'reconciliacion') {
     <section class="line-import">

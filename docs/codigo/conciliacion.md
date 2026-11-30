@@ -142,8 +142,11 @@ Código: `data/bank-statement-reader.service.ts`, `data/bank-statement.util.ts`.
   - El select marca con " · agregado" los bancos que ya están en la lista.
   - Cambiar de banco solo vuelve a leer un archivo que todavía no se agregó (p. ej. uno inválido).
   - Los reportes que el back ya tiene ligados (`files` del encabezado de `GET .../results`) se
-    listan aparte. No se pueden quitar, porque no hay endpoint para desligarlos, y se cruzan junto con
-    los nuevos.
+    listan aparte y se cruzan junto con los nuevos. Con la conciliación pendiente, "Quitar" llama
+    `DELETE .../files/{fileId}` tras confirmar: el back apaga solo el vínculo y, si era el único de su
+    banco y ya estaba cruzada, vuelve a cruzar sin él (`rematched`). Responde 409 con `groups` si hay
+    relaciones manuales con movimientos de ese banco; el aviso los lista (`blockingGroups`) para
+    deshacerlos primero desde el detalle de la línea.
 
 Código: `data/bank-catalog.service.ts`.
 
@@ -170,7 +173,8 @@ Código: `data/bank-catalog.service.ts`.
   resultado. El resultado se trae completo (`allResults`, de 100 en 100 en paralelo) porque la
   tabla filtra, ordena y marca líneas en el front; al ir por conciliación son decenas o cientos de
   filas, no el reporte entero. Con error: mensaje del back, "Volver a la carga" y "Reintentar".
-- Paso 2 → 3: el botón primario dice "Confirmar conciliación" y llama `POST .../confirm`. Solo pasa al
+- Paso 2 → 3: el botón primario dice "Confirmar conciliación" y llama `POST .../confirm`
+  ([#asiento-netsuite](#asiento-netsuite)). Solo pasa al
   paso 3 si el backend la confirmó; el paso 3 muestra cuántas ventas quedaron conciliadas, con
   diferencia y sin coincidencia. La conciliación pasa a `conciliado` también en el store.
 - `GET .../results` trae el encabezado de la conciliación: si la sesión no la tiene (p. ej. tras
@@ -180,11 +184,64 @@ Código: `data/bank-catalog.service.ts`.
   `sin_coincidencia`; `pos` o `bank` en `null` es el lado sin pareja; el subtítulo (`channel`) es la
   `description` (franquicia o, si solo hay POS, el medio: "Tarjeta"); el comentario traduce la regla
   (`rule`). Sin medio de pago del portal (`tenderMedia: null`) ni `candidates`.
-- Las acciones por línea (ajustar, reconciliar, marcar pendiente) siguen solo en el front (store en
-  `localStorage`): el backend aún no las guarda.
+- "Ajustar monto" de una línea se guarda en el back como relación manual
+  ([#relaciones-manuales](#relaciones-manuales)). "Marcar pendiente" y "Reconciliar" (con extracto)
+  siguen solo en el front (store en `localStorage`).
+- `GET .../results` acepta `status` (`MATCH`, `DIFFERENCE`, `UNMATCHED`, `TO_MANAGE`) y `search`
+  (`ResultsFilter`). Las tablas del paso 2 y del detalle buscan por referencia en el servidor
+  (`createResultSearch`): el resultado completo se queda en memoria (KPI, marcas, orden) y la búsqueda
+  solo decide qué filas se ven.
+- Las coincidencias de una conciliación confirmada llegan con `reconciled` y la etiqueta dice
+  "Conciliado" en vez de "Coincide".
 
 Código: `data/bank-report-api.service.ts`, `reconciliation-process/reconciliation-process.ts`,
 `components/load-result/load-result.ts`.
+
+<a id="relaciones-manuales"></a>
+## Relaciones manuales (`/relations`, DED 7.9 paso 4)
+
+- Reconciliation Service, permiso `import_settlements` (las candidatas, `view_reconciliation`). Solo
+  con la conciliación pendiente: confirmada responde 409. Por eso el detalle de línea recibe
+  `reconciliationId` solo entonces (en el paso 2 siempre; en `/conciliacion/:id`, si está pendiente).
+- Con `reconciliationId`, el **"Ajustar monto"** del detalle de línea usa `RelationCandidates` en vez
+  de los candidatos simulados: lista `GET .../results/{itemId}/candidates` (filas sueltas del lado
+  contrario, las más cercanas en importe primero, 10 por página, búsqueda por referencia) y la
+  selección se conserva entre páginas. "Reconciliar" sigue siendo cargar un extracto bancario para la
+  línea (dropzone, revisión y "Confirmar reconciliación"), igual que sin back.
+- Solo una fila `sin_coincidencia` y sin bloque (`group`) se puede relacionar (el back responde 400
+  si ya tiene pareja). Mientras se eligen, la tabla del banco y la diferencia suman las candidatas.
+- "Confirmar ajuste" manda `POST .../relations` con `itemIds` (la línea más las candidatas) y la
+  nota como motivo (`validateNote`). El back deja las filas como un bloque Coincide `MANUAL-<id>`
+  (`action: RECONCILE`, `note`); su diferencia cuenta como residuo al confirmar.
+- En una fila de un bloque (Rappi o `MANUAL-<id>`) el detalle muestra la diferencia del bloque que
+  manda el back, no la de su lado; con residuo va en amarillo aunque la fila diga "Coincide".
+- Una fila manual muestra "Relacionada a mano" y, con permiso, "Deshacer relación"
+  (`DELETE .../relations/{group}`): sus filas vuelven a quedar sin coincidencia.
+- Tras relacionar o deshacer, quien aloja el detalle cierra el drawer y vuelve a pedir el resultado.
+  El paso 2 además marca (o desmarca) las filas de la relación. Las tablas muestran "Relación manual"
+  bajo el estado y la nota en "Notas" (`toResultRow`: `manual`, `manualNote`).
+- Un cruce nuevo respeta las relaciones manuales (lo hace el back).
+
+Código: `data/bank-report-api.service.ts`, `reconciliation-process/line-detail/**`.
+
+<a id="asiento-netsuite"></a>
+## Umbral del residuo y asiento a NetSuite (`confirm`, 4.5 y 4.6)
+
+- Si el residuo de algún medio de pago (bruto menos neto, comisión, retenciones y otros) pasa del
+  umbral, `POST .../confirm` responde 409 con `threshold` y `lines` (`residualConfirmation`). El paso 2
+  abre "Residuo sobre el umbral" con la tabla por medio de pago; "Confirmar de todos modos" repite la
+  llamada con `confirmResidual=true`. Otro 409 (ya confirmada, movimientos tomados por otra
+  conciliación) sale como mensaje.
+- La confirmación trae `netsuite`: la solicitud de asiento (`PENDING` hasta que NetSuite libere el
+  servicio; luego `PROCESSING`, `SENT` o `ERROR`), el umbral y los importes por medio de pago y banco.
+  `NetsuiteRequestCard` la muestra en el paso 3 ("Confirmada con asiento pendiente", "Asiento
+  registrado", "Error de asiento").
+- El back no expone esa solicitud en `GET .../results`: el front la guarda en `ReconciliationRunsStore`
+  (`saveNetsuite`, `localStorage`) y el detalle de la conciliación la muestra solo si se confirmó en
+  este navegador. Hace falta que el back la agregue al encabezado para verla siempre.
+
+Código: `data/bank-report-api.service.ts`, `components/netsuite-request/**`,
+`reconciliation-process/reconciliation-process.ts`.
 
 <a id="envio-y-resultado"></a>
 ## Resultado: modelo y datos de ejemplo
@@ -353,7 +410,8 @@ Código: `src/app/shared/data/reconciliation-overrides.store.ts`,
 - Muestra los datos generales (código, fecha de creación, estatus, empresa, restaurante, periodo) y
   los reportes ligados. Debajo van los 3 KPI del cruce y **la misma tabla del paso 2**, sin checkbox.
 - Cada fila (clic o Enter) abre el **detalle de la línea del paso 2** en un drawer
-  ([#detalle-de-linea](#detalle-de-linea)). Se puede gestionar (`canEditLines`) si la conciliación
+  ([#detalle-de-linea](#detalle-de-linea)), sin "Marcar pendiente" (`showPending = false`): aquí no
+  hay marcas que habilitar; solo "Ajustar monto" y "Reconciliar". Se puede gestionar (`canEditLines`) si la conciliación
   está pendiente o desconciliada; en otro estado el detalle va con `readonly` (sin acciones). Las
   acciones se guardan por conciliación en el store y la tabla refleja el total ajustado, la acción
   bajo el estado y la nota; el proceso las ve al continuar y arranca con esas líneas marcadas.
