@@ -4,6 +4,7 @@ import {
   computed,
   DestroyRef,
   inject,
+  linkedSignal,
   input,
   signal,
 } from '@angular/core';
@@ -53,6 +54,8 @@ import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
 import { ConfirmLeave } from './confirm-leave.guard';
 import { LINE_ACTION_LABEL, LineDetail, LineResolution } from './line-detail/line-detail';
 import { ResultStatusTag } from './result-status-tag/result-status-tag';
+import { BankFormatReader } from '../data/bank-format-reader.service';
+import { BankFormatCheck } from '../data/bank-format.util';
 import { NetsuiteRequestCard } from '../components/netsuite-request/netsuite-request';
 import { createResultSearch } from '../data/result-search';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -116,6 +119,9 @@ export class ReconciliationProcess implements ConfirmLeave {
   private readonly pageHeader = inject(PageHeaderService);
   // Ligado a :runId de la ruta (withComponentInputBinding, ver app.config.ts).
   readonly runId = input<string>();
+  /** Banco o canal elegido en "Nueva conciliación" (`?bank=`); con él, el paso 1 no pide el banco. */
+  readonly bankParam = input<string | undefined>(undefined, { alias: 'bank' });
+  private readonly formatReader = inject(BankFormatReader);
 
   private readonly router = inject(Router);
   private readonly runs = inject(ReconciliationRunsStore);
@@ -149,7 +155,9 @@ export class ReconciliationProcess implements ConfirmLeave {
   // Paso 1: un reporte por banco o canal (`GET /reconciliations/banks`); el archivo válido se agrega a la lista.
   protected readonly banks = this.bankCatalog.banks;
   protected readonly banksLoading = this.bankCatalog.loading;
-  protected readonly bankCode = signal<string | null>(null);
+  protected readonly fixedBankCode = computed(() => this.bankParam() || null);
+  protected readonly fixedBank = computed(() => this.bankCatalog.find(this.fixedBankCode()));
+  protected readonly bankCode = linkedSignal<string | null>(() => this.fixedBankCode());
   protected readonly bank = computed(() => this.bankCatalog.find(this.bankCode()));
 
   protected readonly currentStep = signal(0);
@@ -627,10 +635,17 @@ export class ReconciliationProcess implements ConfirmLeave {
     return this.bankCatalog.find(code)?.name ?? code;
   }
 
-  // Vista previa (`POST /reconciliation/bank-reports/read`); una carga nueva cancela la anterior.
-  // Si es válido se agrega (o reemplaza el de ese banco) y la zona de carga queda libre para otro.
+  // Cada lectura invalida la anterior: el resultado de un archivo viejo no se pinta.
+  private readSeq = 0;
+
+  /**
+   * Revisa el formato en el front según el banco y, si sirve, pide la vista previa al back.
+   *
+   * @see docs/codigo/conciliacion.md#formato-de-reportes
+   */
   private readBankFile(file: File): void {
     const bank = this.bank();
+    const seq = ++this.readSeq;
     this.readSub?.unsubscribe();
     this.statement.set(null);
     this.previewBank.set(bank);
@@ -639,6 +654,20 @@ export class ReconciliationProcess implements ConfirmLeave {
       return;
     }
     this.reading.set(true);
+    void this.formatReader.check(bank.code, file).then((check) => {
+      if (seq !== this.readSeq) return;
+      if (!check.ok) {
+        this.statement.set(formatErrorResult(check));
+        this.reading.set(false);
+        return;
+      }
+      this.previewOnBack(bank, file);
+    });
+  }
+
+  // Vista previa (`POST .../bank-reports/read`); si es válido se agrega (o reemplaza el de ese banco)
+  // y la zona de carga queda libre para otro.
+  private previewOnBack(bank: BankOption, file: File): void {
     this.readSub = this.bankReports.read(bank.code, file).subscribe({
       next: (read) => {
         const statement = toStatementResult(read);
@@ -647,7 +676,7 @@ export class ReconciliationProcess implements ConfirmLeave {
         if (statement.state === 'valid') {
           this.reports.update((list) => [...list.filter((r) => r.bank.code !== bank.code), { bank, file, statement }]);
           this.bankFile.set(null);
-          this.bankCode.set(null);
+          this.bankCode.set(this.fixedBankCode());
         }
       },
       error: (err: unknown) => {
@@ -656,6 +685,11 @@ export class ReconciliationProcess implements ConfirmLeave {
       },
     });
   }
+}
+
+// El formato no corresponde al banco: el card derecho lo muestra como "Archivo inválido" con las columnas faltantes.
+function formatErrorResult(check: BankFormatCheck): BankStatementResult {
+  return { state: 'invalid', summary: null, reason: check.reason, missingColumns: check.missingColumns, invalidRows: [] };
 }
 
 /** Reporte del paso 1 ya leído y válido, listo para cargarse en la conciliación. */

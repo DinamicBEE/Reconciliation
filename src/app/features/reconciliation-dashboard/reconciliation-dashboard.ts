@@ -15,6 +15,7 @@ import { AccessControlService } from '../../core/auth/access-control.service';
 import { CatalogService } from '../../core/services/catalog.service';
 import { OrganizationCatalogService } from '../../core/services/organization-catalog.service';
 import { describeCreateReconciliationError } from './data/reconciliation-api.service';
+import { BankCatalogService } from './data/bank-catalog.service';
 import {
   DateRangeFilter,
   RECONCILIATION_PAGE_SIZES,
@@ -60,6 +61,10 @@ export class ReconciliationDashboard {
   private readonly message = inject(NzMessageService);
   private readonly catalog = inject(CatalogService);
   private readonly organization = inject(OrganizationCatalogService);
+  private readonly bankCatalog = inject(BankCatalogService);
+  // Bancos y canales de `GET /reconciliations/banks`; el elegido viaja al paso 1 como `?bank=`.
+  protected readonly bankOptions = this.bankCatalog.banks;
+  protected readonly banksLoading = this.bankCatalog.loading;
   protected readonly access = inject(AccessControlService);
 
   protected readonly canDesconciliar = canDesconciliar;
@@ -144,14 +149,21 @@ export class ReconciliationDashboard {
   protected readonly newCompanyId = signal<number | null>(null);
   protected readonly newStoreId = signal<number | null>(null);
   protected readonly newPeriod = signal<[Date, Date] | null>(null);
+  protected readonly newBankCode = signal<string | null>(null);
   protected readonly creating = signal(false);
 
   protected readonly canStart = computed(
-    () => this.newCompanyId() !== null && this.newStoreId() !== null && this.newPeriod() !== null && !this.creating(),
+    () =>
+      this.newCompanyId() !== null &&
+      this.newStoreId() !== null &&
+      this.newPeriod() !== null &&
+      this.newBankCode() !== null &&
+      !this.creating(),
   );
 
   protected openNewModal(): void {
     this.organization.ensureLoaded();
+    this.bankCatalog.ensureLoaded();
     this.newModalOpen.set(true);
   }
 
@@ -167,6 +179,7 @@ export class ReconciliationDashboard {
     this.newCompanyId.set(null);
     this.newStoreId.set(null);
     this.newPeriod.set(null);
+    this.newBankCode.set(null);
   }
 
   // La "x" del range-picker emite un array con huecos, no `null`.
@@ -178,7 +191,8 @@ export class ReconciliationDashboard {
   protected startReconciliation(): void {
     const storeId = this.newStoreId();
     const period = this.newPeriod();
-    if (!this.canStart() || storeId === null || !period) return;
+    const bank = this.newBankCode();
+    if (!this.canStart() || storeId === null || !period || !bank) return;
 
     this.creating.set(true);
     this.service
@@ -191,7 +205,9 @@ export class ReconciliationDashboard {
           const sales = run.salesCount === 1 ? '1 venta' : `${run.salesCount} ventas`;
           this.message.success(`Conciliación ${run.code} creada con ${sales}.`);
           // El proceso pide `import_settlements`; sin él se queda en la tabla.
-          if (this.access.hasPermission('import_settlements')) this.router.navigate(['/conciliacion', run.id, 'proceso']);
+          if (this.access.hasPermission('import_settlements')) {
+            this.router.navigate(['/conciliacion', run.id, 'proceso'], { queryParams: { bank } });
+          }
         },
         error: (err: unknown) => {
           this.creating.set(false);

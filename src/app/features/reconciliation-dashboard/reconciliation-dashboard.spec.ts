@@ -1,6 +1,6 @@
 import { formatNumber } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { LOCALE_ID, WritableSignal, signal } from '@angular/core';
+import { DebugElement, LOCALE_ID, WritableSignal, getDebugNode, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { es_ES, provideNzI18n } from 'ng-zorro-antd/i18n';
@@ -13,6 +13,7 @@ import { CatalogService } from '../../core/services/catalog.service';
 import { OrganizationCatalogService, UbicacionCatalogEntry } from '../../core/services/organization-catalog.service';
 import { CatalogEntry } from '../../shared/models/catalog-entry.model';
 import { SalesCatalogService } from '../sales-dashboard/data/sales-catalog.service';
+import { BankCatalogService, BankOption } from './data/bank-catalog.service';
 import {
   ReconciliationApiService,
   ReconciliationDto,
@@ -76,6 +77,12 @@ const SESSION_STORES: CatalogEntry[] = [
   { id: 13, nombre: 'Sin relación' },
 ];
 
+// Catálogo de `GET /reconciliations/banks` para el select "Banco o canal".
+const BANKS: BankOption[] = [
+  { id: 1, code: 'BANCOLOMBIA', name: 'Bancolombia' },
+  { id: 2, code: 'RAPPI', name: 'Rappi' },
+];
+
 const RELATION: UbicacionCatalogEntry[] = [
   { id: 10, nombre: 'Chapinero', subsidiariaId: 1 },
   { id: 11, nombre: 'Usaquén', subsidiariaId: 2 },
@@ -90,6 +97,7 @@ interface Internals {
   newCompanyId: WritableSignal<number | null>;
   newStoreId: WritableSignal<number | null>;
   newPeriod: WritableSignal<[Date, Date] | null>;
+  newBankCode: WritableSignal<string | null>;
   creating(): boolean;
   canStart(): boolean;
   openNewModal(): void;
@@ -115,6 +123,9 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
   let listResponse: () => Observable<ReconciliationListPage>;
   let message: { success: ReturnType<typeof vi.fn>; info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
   let unreconcile: { request: ReturnType<typeof vi.fn>; retry: ReturnType<typeof vi.fn> };
+  let banks: WritableSignal<readonly BankOption[]>;
+  let banksLoading: WritableSignal<boolean>;
+  let ensureBanks: ReturnType<typeof vi.fn>;
 
   // TestBed y componente con los dobles actuales (permisos, respuesta de la lista).
   async function mount(): Promise<void> {
@@ -140,6 +151,10 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
         { provide: SalesCatalogService, useValue: { reconciliationStatuses: signal([]), ensureLoaded: vi.fn() } },
         { provide: NzMessageService, useValue: message },
         { provide: UnreconcileService, useValue: unreconcile },
+        {
+          provide: BankCatalogService,
+          useValue: { banks: banks.asReadonly(), loading: banksLoading.asReadonly(), ensureLoaded: ensureBanks },
+        },
       ],
     }).compileComponents();
 
@@ -166,6 +181,9 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
     api = { list: vi.fn(() => listResponse()), create: vi.fn() };
     message = { success: vi.fn(), info: vi.fn(), create: vi.fn() };
     unreconcile = { request: vi.fn(), retry: vi.fn() };
+    banks = signal<readonly BankOption[]>(BANKS);
+    banksLoading = signal(false);
+    ensureBanks = vi.fn();
 
     await mount();
   });
@@ -282,7 +300,7 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
   });
 
   describe('canStart', () => {
-    it('requiere empresa, tienda y periodo (sin banco)', () => {
+    it('requiere empresa, tienda, periodo y banco', () => {
       expect(cmp.canStart()).toBe(false);
 
       cmp.onCompanyChange(1);
@@ -292,7 +310,21 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       expect(cmp.canStart()).toBe(false);
 
       cmp.onNewPeriodChange(period());
+      expect(cmp.canStart()).toBe(false);
+
+      cmp.newBankCode.set('BANCOLOMBIA');
       expect(cmp.canStart()).toBe(true);
+    });
+
+    it('quitar el banco vuelve a bloquear el inicio', () => {
+      cmp.onCompanyChange(1);
+      cmp.newStoreId.set(10);
+      cmp.onNewPeriodChange(period());
+      cmp.newBankCode.set('BANCOLOMBIA');
+
+      cmp.newBankCode.set(null);
+
+      expect(cmp.canStart()).toBe(false);
     });
 
     it('sin periodo no se puede iniciar aunque haya empresa y tienda', () => {
@@ -306,6 +338,7 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       cmp.onCompanyChange(1);
       cmp.newStoreId.set(10);
       cmp.onNewPeriodChange(period());
+      cmp.newBankCode.set('BANCOLOMBIA');
       expect(cmp.canStart()).toBe(true);
 
       cmp.onCompanyChange(2);
@@ -322,12 +355,14 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
   });
 
   describe('abrir y cerrar', () => {
-    it('al abrir pide la relación de tiendas con ensureLoaded y abre el modal', () => {
+    it('al abrir pide la relación de tiendas y el catálogo de bancos, y abre el modal', () => {
       expect(ensureLoaded).not.toHaveBeenCalled();
+      expect(ensureBanks).not.toHaveBeenCalled();
 
       cmp.openNewModal();
 
       expect(ensureLoaded).toHaveBeenCalledTimes(1);
+      expect(ensureBanks).toHaveBeenCalledTimes(1);
       expect(cmp.newModalOpen()).toBe(true);
     });
 
@@ -368,11 +403,12 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       expect(buttonLabels()).toContain('Nueva conciliación');
     });
 
-    it('cerrar descarta empresa, tienda y periodo', () => {
+    it('cerrar descarta empresa, tienda, periodo y banco', () => {
       cmp.openNewModal();
       cmp.onCompanyChange(1);
       cmp.newStoreId.set(10);
       cmp.onNewPeriodChange(period());
+      cmp.newBankCode.set('RAPPI');
 
       cmp.closeNewModal();
 
@@ -380,16 +416,18 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       expect(cmp.newCompanyId()).toBeNull();
       expect(cmp.newStoreId()).toBeNull();
       expect(cmp.newPeriod()).toBeNull();
+      expect(cmp.newBankCode()).toBeNull();
       expect(cmp.storeOptions()).toEqual([]);
     });
 
-    it('el modal pide Empresa, Tienda y Periodo: sin select de banco ni comentarios', () => {
+    it('el modal pide Empresa, Tienda, Banco o canal y Periodo, sin comentarios', () => {
       cmp.openNewModal();
       fixture.detectChanges();
 
       const fieldLabels = Array.from(document.body.querySelectorAll('.new-reco__label')).map((l) => l.textContent?.trim());
-      expect(fieldLabels).toEqual(['Empresa', 'Tienda', 'Periodo']);
-      expect(document.body.querySelector('#new-reco-bank')).toBeNull();
+      expect(fieldLabels).toEqual(['Empresa', 'Tienda', 'Banco o canal', 'Periodo']);
+      expect(document.body.querySelector('label[for="new-reco-bank"]')).not.toBeNull();
+      expect(document.body.querySelector('nz-select#new-reco-bank')).not.toBeNull();
       expect(document.body.querySelector('#new-reco-comments')).toBeNull();
 
       cmp.closeNewModal();
@@ -421,6 +459,57 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
     });
   });
 
+  describe('select de banco o canal', () => {
+    const bankSelect = () => document.body.querySelector<HTMLElement>('nz-select#new-reco-bank')!;
+
+    function open(): void {
+      cmp.openNewModal();
+      fixture.detectChanges();
+    }
+
+    it('muestra su placeholder sin banco elegido', () => {
+      open();
+
+      expect(bankSelect().textContent).toContain('Selecciona el banco o canal del reporte');
+      expect(cmp.newBankCode()).toBeNull();
+    });
+
+    it('las opciones salen del catálogo de bancos', async () => {
+      open();
+
+      bankSelect().querySelector<HTMLElement>('.ant-select-selector')!.click();
+      await settle();
+
+      const options = Array.from(document.body.querySelectorAll('.ant-select-item-option')).map((o) => norm(o.textContent));
+      expect(options).toEqual(['Bancolombia', 'Rappi']);
+    });
+
+    it('mientras carga el catálogo el select muestra que está cargando', () => {
+      banksLoading.set(true);
+      open();
+
+      expect(bankSelect().querySelector('.anticon-loading')).not.toBeNull();
+    });
+
+    it('elegir un banco lo guarda y, con lo demás, habilita el inicio', () => {
+      open();
+      cmp.onCompanyChange(1);
+      cmp.newStoreId.set(10);
+      cmp.onNewPeriodChange(period());
+
+      // El modal vive en el overlay, fuera del árbol del fixture.
+      (getDebugNode(bankSelect()) as DebugElement).triggerEventHandler('ngModelChange', 'RAPPI');
+
+      expect(cmp.newBankCode()).toBe('RAPPI');
+      expect(cmp.canStart()).toBe(true);
+    });
+
+    afterEach(() => {
+      cmp.closeNewModal();
+      fixture.detectChanges();
+    });
+  });
+
   describe('startReconciliation', () => {
     let navigate: ReturnType<typeof vi.spyOn>;
 
@@ -443,7 +532,18 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       cmp.onCompanyChange(1);
       cmp.newStoreId.set(12);
       cmp.onNewPeriodChange(period());
+      cmp.newBankCode.set('RAPPI');
     }
+
+    it('no llama al backend si falta el banco', () => {
+      fillForm();
+      cmp.newBankCode.set(null);
+
+      cmp.startReconciliation();
+
+      expect(api.create).not.toHaveBeenCalled();
+      expect(navigate).not.toHaveBeenCalled();
+    });
 
     it('no llama al backend si falta el periodo', () => {
       cmp.onCompanyChange(1);
@@ -454,7 +554,7 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       expect(api.create).not.toHaveBeenCalled();
     });
 
-    it('manda POST solo con la tienda y el periodo en yyyy-MM-dd (sin comments)', () => {
+    it('manda POST solo con la tienda y el periodo en yyyy-MM-dd (sin comments ni banco)', () => {
       api.create.mockReturnValue(of(dto(50)));
       fillForm();
 
@@ -486,7 +586,8 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       expect(cmp.creating()).toBe(false);
       expect(api.list.mock.calls.length).toBe(listCalls + 1);
       expect(message.success).toHaveBeenCalledWith('Conciliación CON-0050 creada con 3 ventas.');
-      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/conciliacion', '50', 'proceso']);
+      expect(cmp.newBankCode()).toBeNull();
+      expect(navigate).toHaveBeenCalledExactlyOnceWith(['/conciliacion', '50', 'proceso'], { queryParams: { bank: 'RAPPI' } });
     });
 
     it('con una sola venta usa el singular', () => {
@@ -662,6 +763,7 @@ describe('ReconciliationDashboard · tabla', () => {
         { provide: SalesCatalogService, useValue: { reconciliationStatuses: signal([]), ensureLoaded: vi.fn() } },
         { provide: NzMessageService, useValue: { success: vi.fn(), info: vi.fn(), create: vi.fn() } },
         { provide: UnreconcileService, useValue: { request: vi.fn(), retry: vi.fn() } },
+        { provide: BankCatalogService, useValue: { banks: signal(BANKS), loading: signal(false), ensureLoaded: vi.fn() } },
       ],
     }).compileComponents();
   });

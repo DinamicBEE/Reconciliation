@@ -52,6 +52,10 @@
 
             <div class="process-bank">
               <label class="process-bank__label" for="process-bank">Banco o canal</label>
+              @if (fixedBankCode(); as code) {
+                <!-- Elegido en "Nueva conciliación" -->
+                <span id="process-bank" class="process-bank__fixed">{{ fixedBank()?.name ?? code }}</span>
+              } @else {
               <nz-select
                 id="process-bank"
                 class="process-bank__control"
@@ -68,6 +72,7 @@
                   />
                 }
               </nz-select>
+              }
             </div>
 
             <app-bank-file-dropzone [file]="bankFile()" (selected)="onBankFileSelected($event)" />

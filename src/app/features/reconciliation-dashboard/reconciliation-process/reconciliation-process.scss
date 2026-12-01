@@ -269,3 +269,10 @@
 .residual-over {
   color: var(--color-destructive);
 }
+
+// Banco elegido en "Nueva conciliación": texto fijo en lugar del select.
+.process-bank__fixed {
+  display: block;
+  padding: 4px 0;
+  font-weight: 600;
+}

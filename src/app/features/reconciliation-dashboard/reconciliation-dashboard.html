@@ -211,6 +211,22 @@
           </div>
 
           <div class="new-reco__field">
+            <label class="new-reco__label" for="new-reco-bank">Banco o canal</label>
+            <nz-select
+              id="new-reco-bank"
+              class="new-reco__control"
+              nzPlaceHolder="Selecciona el banco o canal del reporte"
+              [nzLoading]="banksLoading()"
+              [ngModel]="newBankCode()"
+              (ngModelChange)="newBankCode.set($event)"
+            >
+              @for (option of bankOptions(); track option.code) {
+                <nz-option [nzValue]="option.code" [nzLabel]="option.name" />
+              }
+            </nz-select>
+          </div>
+
+          <div class="new-reco__field">
             <label class="new-reco__label" for="new-reco-period">Periodo</label>
             <nz-range-picker
               id="new-reco-period"

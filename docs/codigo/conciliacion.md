@@ -80,7 +80,8 @@ Código: `src/app/features/reconciliation-dashboard/data/reconciliation-api.serv
   el login). La tienda se filtra por la empresa elegida con la subsidiaria de cada ubicación de
   `GET /catalogs/ubicaciones` (`OrganizationCatalogService`); si esa relación no está cargada,
   muestra las de la sesión. Cambiar de empresa descarta la tienda. Empresa, tienda y periodo son
-  obligatorios. El banco no se pide aquí: se elige en el paso 1 del proceso (ver [#bancos](#bancos)).
+  obligatorios, igual que "Banco o canal" (`GET /reconciliations/banks`): el elegido viaja al paso 1
+  como `?bank=<code>` y allí ya no se pide (ver [#bancos](#bancos)).
 - "Iniciar conciliación" queda en carga mientras responde el backend; con error el modal sigue
   abierto para corregir. En éxito se cierra, se recarga la tabla y se avisa con el número de ventas.
 - Los CSV se generan con BOM UTF-8 para que Excel respete los acentos.
@@ -134,8 +135,10 @@ Código: `data/bank-statement-reader.service.ts`, `data/bank-statement.util.ts`.
   habilitados (Bancolombia, Colpatria, Davivienda, Caja Social QR, Rappi y Rappi ID de pago). El
   `code` es el campo `bank` de la carga.
 - `BankCatalogService` lo pide de forma perezosa (`ensureLoaded`, una vez por sesión; reintenta si
-  falló) y lo usa el select "Banco o canal" del paso 1 del proceso. El modal "Nueva conciliación"
-  no pide banco: el backend liga los reportes a la conciliación en la carga.
+  falló). Lo usan el select "Banco o canal" del modal "Nueva conciliación" y el del paso 1.
+- Con `?bank=` (viene del modal) el paso 1 muestra el banco como texto fijo y no ofrece el select
+  (`fixedBankCode`; `bankCode` es un `linkedSignal` de él). Sin el parámetro (p. ej. "Continuar
+  conciliación" desde el detalle) el select sigue ahí.
 - **Varios reportes por conciliación** (CU8, 7.30 del DED), uno por banco o canal:
   - Un archivo válido en la vista previa se agrega a la lista del paso 1. Si ya había uno de ese
     banco, lo reemplaza. Después el select y la zona de carga quedan libres para el siguiente.
@@ -149,6 +152,35 @@ Código: `data/bank-statement-reader.service.ts`, `data/bank-statement.util.ts`.
     deshacerlos primero desde el detalle de la línea.
 
 Código: `data/bank-catalog.service.ts`.
+
+<a id="formato-de-reportes"></a>
+## Revisión del formato antes de enviar el reporte (front)
+
+- Antes de `POST /reconciliation/bank-reports/read`, el paso 1 lee la primera hoja en el navegador
+  (`BankFormatReader`, `read-excel-file` con import dinámico) y revisa **solo el formato** con
+  `checkBankFormat`: que exista el encabezado con las columnas obligatorias de ese banco y al menos una
+  fila debajo. Los valores los lee y valida el back.
+- Las reglas copian a los lectores del back (`*Columns.REQUIRED` y su forma de hallar el encabezado),
+  para no rechazar lo que el back acepta ni dejar pasar lo que rechaza:
+
+  | Banco | Encabezado | Columnas obligatorias |
+  |---|---|---|
+  | `BANCOLOMBIA` | fila (de las 20 primeras) con todas | CODIGO ESTABLECIMIENTO, FECHA DE TRANSACCION, VALOR TOTAL, VALOR NETO, CODIGO AUTORIZACION, NO TERMINAL |
+  | `COLPATRIA` | primera fila con datos; sin tildes | ID MOVIMIENTO, NATURALEZA, FECHA, DESCRIPCION, VALOR DEBITO, VALOR CREDITO |
+  | `DAVIVIENDA` | texto con ";"; fila con COMERCIO | COMERCIO, F VALE, VLR TOTAL, VLR ABONO, AUTORIZACION, TERMINAL |
+  | `CAJA_SOCIAL` | texto con ";"; fila con CODIGO_UNICO_REAL | FECHA_TRANSACCION, CODIGO_UNICO_REAL, VALOR_VENTA, NUMERO_APROBACION |
+  | `RAPPI` | fila (de las 20 primeras) con todas; es la 3.ª | STORE ID, ORDEN ID, ESTADO, FECHA DE CIERRE, VENTAS CON DESCUENTO, USO Y ALQUILER DE PLATAFORMA RAPPI, SUBTOTAL ANTES DE IMPUESTOS |
+  | `RAPPI_PAGO` | fila (de las 20 primeras) con todas; sin tildes | ID DE LA ORDEN, ID DE LA TIENDA, FECHA DE CREACION ORDEN, ESTADO DE LA ORDEN, TIPO DE TRANSACCION, VENTA BRUTA, USO Y ALQUILER DE PLATAFORMA RAPPI, SUBTOTAL ANTES DE IMPUESTOS, VALOR NETO |
+
+- Davivienda y Caja Social llegan como texto separado por ";" pegado en la primera columna; Excel lo
+  parte en cada coma, así que la fila se reconstruye uniendo las celdas con "," y se separa por ";".
+- Si no pasa, el card derecho muestra "Archivo inválido" con el motivo ("No parece un reporte de…") y
+  las columnas que faltan, y el archivo no se envía. Un banco nuevo sin regla pasa directo al back.
+- Los ejemplos de cada formato están en `public/`; cada uno pasa solo con su banco.
+- Si el back cambia las columnas obligatorias de un lector, hay que actualizar `BANK_FORMATS`.
+
+Código: `data/bank-format.util.ts`, `data/bank-format-reader.service.ts`,
+`reconciliation-process/reconciliation-process.ts` (`readBankFile`).
 
 <a id="reportes-del-banco"></a>
 ## Reportes del banco por conciliación (`/reconciliation/reconciliations/{id}`)

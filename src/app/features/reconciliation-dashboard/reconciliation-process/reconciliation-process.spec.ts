@@ -13,6 +13,8 @@ import { ACTIVE_COUNTRY, provideCountry } from '../../../core/country/active-cou
 import { MoneyPipe } from '../../../core/country/money.pipe';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
 import { BankCatalogService, BankOption } from '../data/bank-catalog.service';
+import { BankFormatReader } from '../data/bank-format-reader.service';
+import { BankFormatCheck } from '../data/bank-format.util';
 import {
   BankMatchAllResults,
   BankMatchItem,
@@ -57,6 +59,9 @@ const XLSX_TYPE = 'application/vnd.openxmlformats-officedocument.spreadsheetml.s
 function xlsx(name = 'bancolombia_Reporte_Conciliar_20260702_20260706.xlsx', content = 'contenido'): File {
   return new File([content], name, { type: XLSX_TYPE });
 }
+
+// Revisión de formato en el front: por defecto el archivo sirve y pasa al back.
+const FORMAT_OK: BankFormatCheck = { ok: true, reason: null, missingColumns: [], headerRow: 1, dataRows: 3 };
 
 const BANCOLOMBIA: BankOption = { id: 1, code: 'BANCOLOMBIA', name: 'Bancolombia' };
 const OTHER_BANK: BankOption = { id: 2, code: 'OTRO', name: 'Otro Banco' };
@@ -239,6 +244,7 @@ describe('ReconciliationProcess', () => {
   };
   // Carga del reporte en curso (paso 2): la responde `answer()` o la falla el test.
   let upload$: Subject<BankReportImport>;
+  let formatReader: { check: Mock<(bank: string, file: File) => Promise<BankFormatCheck>> };
 
   beforeEach(async () => {
     // Las resoluciones viven en el store, que persiste en localStorage: uno en memoria.
@@ -261,6 +267,8 @@ describe('ReconciliationProcess', () => {
       removeFile: vi.fn(() => of({ reconciliation: HEADER_7_LINKED, summary: SUMMARY, rematched: false })),
     };
 
+    formatReader = { check: vi.fn(async () => FORMAT_OK) };
+
     await TestBed.configureTestingModule({
       imports: [ReconciliationProcess],
       providers: [
@@ -269,6 +277,7 @@ describe('ReconciliationProcess', () => {
         provideCountry(ACTIVE_COUNTRY),
         { provide: NzMessageService, useValue: message },
         { provide: BankReportApiService, useValue: bankReports },
+        { provide: BankFormatReader, useValue: formatReader },
         {
           provide: BankCatalogService,
           useValue: {
@@ -708,6 +717,217 @@ describe('ReconciliationProcess', () => {
 
       await answer();
       expect(internals().result()!.rows[2].channel).toBe('Otro Banco');
+    });
+  });
+
+  describe('paso 1 · revisión de formato en el front', () => {
+    const FORMAT_WRONG: BankFormatCheck = {
+      ok: false,
+      reason: 'No parece un reporte de Bancolombia ("Reporte Conciliar"): no se encontró el encabezado con las columnas obligatorias.',
+      missingColumns: ['VALOR NETO', 'NO TERMINAL'],
+      headerRow: null,
+      dataRows: 0,
+    };
+    const missingList = () =>
+      Array.from(el.querySelectorAll('ul[aria-label="Columnas faltantes"] li')).map((li) => norm(li.textContent));
+
+    // Revisión que el test resuelve cuando quiere (para el spinner y las carreras).
+    function pendingCheck(): (check: BankFormatCheck) => Promise<void> {
+      let resolve!: (check: BankFormatCheck) => void;
+      formatReader.check.mockReturnValueOnce(new Promise<BankFormatCheck>((r) => (resolve = r)));
+      return async (check) => {
+        resolve(check);
+        await settle();
+      };
+    }
+
+    it('revisa el formato con el banco y el archivo antes de pedir la vista previa al back', async () => {
+      await renderRun();
+      const file = xlsx();
+
+      await drop(file);
+
+      expect(formatReader.check).toHaveBeenCalledExactlyOnceWith('BANCOLOMBIA', file);
+      expect(bankReports.read).toHaveBeenCalledExactlyOnceWith('BANCOLOMBIA', file);
+      expect(formatReader.check.mock.invocationCallOrder[0]).toBeLessThan(bankReports.read.mock.invocationCallOrder[0]);
+      expect(reportBanks()).toEqual(['Bancolombia']);
+    });
+
+    it('si el formato no sirve muestra "Archivo inválido" con el motivo y las columnas faltantes, sin ir al back', async () => {
+      formatReader.check.mockResolvedValueOnce(FORMAT_WRONG);
+      await renderRun();
+
+      await drop(xlsx('rappi.xlsx'));
+
+      expect(bankReports.read).not.toHaveBeenCalled();
+      expect(legend()!.textContent!.trim()).toBe('Archivo inválido');
+      expect(reason()!.textContent!.trim()).toBe(FORMAT_WRONG.reason);
+      expect(missingList()).toEqual(['VALOR NETO', 'NO TERMINAL']);
+      expect(statementRows()).toHaveLength(0);
+      expect(loading()).toBeNull();
+      expect(reportItems()).toHaveLength(0);
+      expect(loadedBox()!.querySelector('.file-loaded__name')?.textContent?.trim()).toBe('rappi.xlsx');
+      expect(selectValue()).toBe('BANCOLOMBIA');
+      expect(nextButton().disabled).toBe(true);
+    });
+
+    it('sin banco no revisa el formato', async () => {
+      await renderRun(null);
+
+      await drop(xlsx());
+
+      expect(formatReader.check).not.toHaveBeenCalled();
+    });
+
+    it('mientras revisa muestra el indicador de lectura y "Siguiente" sigue deshabilitado', async () => {
+      await renderRun();
+      const finish = pendingCheck();
+
+      await drop(xlsx());
+
+      expect(loading()).not.toBeNull();
+      expect(bankReports.read).not.toHaveBeenCalled();
+      expect(nextButton().disabled).toBe(true);
+
+      await finish(FORMAT_OK);
+
+      expect(loading()).toBeNull();
+      expect(bankReports.read).toHaveBeenCalledTimes(1);
+      expect(nextButton().disabled).toBe(false);
+    });
+
+    it('carrera: una revisión vieja que falla tarde no pisa al archivo nuevo', async () => {
+      await renderRun();
+      const finishFirst = pendingCheck();
+      await drop(xlsx('primero.xlsx'));
+      const second = xlsx('segundo.xlsx');
+      await drop(second);
+      expect(reportDetails()[0]).toContain('segundo.xlsx');
+
+      await finishFirst(FORMAT_WRONG);
+
+      expect(bankReports.read).toHaveBeenCalledExactlyOnceWith('BANCOLOMBIA', second);
+      expect(legend()!.textContent!.trim()).toBe('Archivo válido');
+      expect(reportDetails()).toHaveLength(1);
+    });
+
+    it('carrera: una revisión vieja que pasa tarde no manda su archivo al back', async () => {
+      await renderRun();
+      const finishFirst = pendingCheck();
+      const finishSecond = pendingCheck();
+      const first = xlsx('primero.xlsx');
+      await drop(first);
+      await drop(xlsx('segundo.xlsx'));
+
+      await finishFirst(FORMAT_OK);
+
+      expect(bankReports.read).not.toHaveBeenCalled();
+      expect(loading()).not.toBeNull();
+
+      await finishSecond(FORMAT_WRONG);
+
+      expect(bankReports.read).not.toHaveBeenCalled();
+      expect(legend()!.textContent!.trim()).toBe('Archivo inválido');
+    });
+
+    it('cambiar de banco vuelve a revisar el archivo con el nuevo banco', async () => {
+      banks.set([BANCOLOMBIA, OTHER_BANK]);
+      formatReader.check.mockResolvedValueOnce(FORMAT_WRONG);
+      await renderRun();
+      const file = xlsx();
+      await drop(file);
+      expect(legend()!.textContent!.trim()).toBe('Archivo inválido');
+
+      await selectBank(OTHER_BANK.code);
+
+      expect(formatReader.check).toHaveBeenCalledTimes(2);
+      expect(formatReader.check).toHaveBeenLastCalledWith('OTRO', file);
+      expect(bankReports.read).toHaveBeenCalledExactlyOnceWith('OTRO', file);
+      expect(reportBanks()).toEqual(['Otro Banco']);
+    });
+  });
+
+  describe('paso 1 · banco elegido en "Nueva conciliación" (?bank=)', () => {
+    const fixedBank = () => el.querySelector<HTMLElement>('#process-bank.process-bank__fixed');
+
+    async function renderWithBank(bank: string): Promise<void> {
+      fixture.componentRef.setInput('bank', bank);
+      await render('CON-0007');
+    }
+
+    it('muestra el banco como texto fijo con su nombre, en lugar del select', async () => {
+      await renderWithBank('BANCOLOMBIA');
+
+      expect(norm(fixedBank()?.textContent)).toBe('Bancolombia');
+      expect(el.querySelector('nz-select#process-bank')).toBeNull();
+      expect(el.querySelector('label[for="process-bank"]')?.textContent?.trim()).toBe('Banco o canal');
+      expect(selectValue()).toBe('BANCOLOMBIA');
+    });
+
+    it('mientras el catálogo no lo trae muestra el código, y luego el nombre', async () => {
+      banks.set([]);
+      await renderWithBank('BANCOLOMBIA');
+      expect(norm(fixedBank()?.textContent)).toBe('BANCOLOMBIA');
+
+      banks.set([BANCOLOMBIA]);
+      await settle();
+
+      expect(norm(fixedBank()?.textContent)).toBe('Bancolombia');
+    });
+
+    it('un bank vacío cuenta como sin banco fijo: vuelve el select', async () => {
+      await renderWithBank('');
+
+      expect(fixedBank()).toBeNull();
+      expect(el.querySelector('nz-select#process-bank')).not.toBeNull();
+      expect(selectValue()).toBeNull();
+    });
+
+    it('el archivo se revisa y se lee con el banco fijo sin elegir nada', async () => {
+      await renderWithBank('BANCOLOMBIA');
+      const file = xlsx();
+
+      await drop(file);
+
+      expect(formatReader.check).toHaveBeenCalledExactlyOnceWith('BANCOLOMBIA', file);
+      expect(bankReports.read).toHaveBeenCalledExactlyOnceWith('BANCOLOMBIA', file);
+      expect(reportBanks()).toEqual(['Bancolombia']);
+      expect(nextButton().disabled).toBe(false);
+    });
+
+    it('tras agregar el reporte el banco sigue fijo y otro archivo lo reemplaza con el mismo banco', async () => {
+      await renderWithBank('BANCOLOMBIA');
+      await drop(xlsx('primero.xlsx'));
+      expect(selectValue()).toBe('BANCOLOMBIA');
+
+      const second = xlsx('segundo.xlsx');
+      await drop(second);
+
+      expect(bankReports.read).toHaveBeenLastCalledWith('BANCOLOMBIA', second);
+      expect(reportDetails()).toHaveLength(1);
+      expect(reportDetails()[0]).toContain('segundo.xlsx');
+      expect(norm(fixedBank()?.textContent)).toBe('Bancolombia');
+    });
+
+    it('un formato que no sirve para el banco fijo no llega al back', async () => {
+      formatReader.check.mockResolvedValueOnce({ ok: false, reason: 'El archivo está vacío.', missingColumns: [], headerRow: null, dataRows: 0 });
+      await renderWithBank('BANCOLOMBIA');
+
+      await drop(xlsx());
+
+      expect(bankReports.read).not.toHaveBeenCalled();
+      expect(reason()!.textContent!.trim()).toBe('El archivo está vacío.');
+    });
+
+    it('la carga del paso 2 va con el banco fijo', async () => {
+      await renderWithBank('BANCOLOMBIA');
+      const file = xlsx();
+      await drop(file);
+
+      nextButton().click();
+      await settle();
+
+      expect(bankReports.uploadFile).toHaveBeenCalledExactlyOnceWith('CON-0007', 'BANCOLOMBIA', file);
     });
   });
 
