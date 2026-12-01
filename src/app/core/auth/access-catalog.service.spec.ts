@@ -227,7 +227,7 @@ describe('AccessCatalogService', () => {
       expect(service.loading()).toBe(false);
     });
 
-    it('al cerrar sesión con la carga en vuelo vuelve a vacío y descarta la respuesta tardía', async () => {
+    it('al cerrar sesión con la carga en vuelo vuelve a vacío y cancela las peticiones', async () => {
       const service = setup({ permissions: ['manage_users'] });
       const { roles, permissions } = expectCatalogRequests();
       expect(service.loading()).toBe(true);
@@ -237,10 +237,9 @@ describe('AccessCatalogService', () => {
       expect(service.loading()).toBe(false);
       expect(service.roles()).toEqual([]);
 
-      // Al pasar a reposo (`params` = undefined) Angular no aborta la carga en
-      // curso: la petición sigue en vuelo, pero su respuesta se descarta.
-      roles.flush(ROLES);
-      permissions.flush(PERMISSIONS);
+      // Desde Angular 22.3, al pasar a reposo (`params` = undefined) el recurso aborta la carga en curso.
+      expect(roles.cancelled).toBe(true);
+      expect(permissions.cancelled).toBe(true);
       await settle();
       expect(service.roles()).toEqual([]);
       expect(service.permissions()).toEqual([]);

@@ -210,7 +210,7 @@ describe('SalesCatalogService', () => {
       expect(service.loadFailed()).toBe(false);
     });
 
-    it('al cerrar sesión con la carga en vuelo descarta la respuesta tardía', async () => {
+    it('al cerrar sesión con la carga en vuelo cancela las peticiones y queda vacío', async () => {
       const service = setup();
       ensureLoaded(service);
       const tenderMedia = expectGet(TENDER_MEDIA_URL);
@@ -220,8 +220,9 @@ describe('SalesCatalogService', () => {
       TestBed.tick();
       expect(service.loading()).toBe(false);
 
-      tenderMedia.flush(TENDER_MEDIA);
-      statuses.flush(STATUSES);
+      // Desde Angular 22.3 el recurso aborta la carga en curso al quedar sin `params`.
+      expect(tenderMedia.cancelled).toBe(true);
+      expect(statuses.cancelled).toBe(true);
       await settle();
       expect(service.tenderMedia()).toEqual([]);
       expect(service.reconciliationStatuses()).toEqual([]);

@@ -35,7 +35,6 @@ import { UnreconcileService } from '../data/unreconcile.service';
 import { UnreconcileModal } from '../components/unreconcile-modal/unreconcile-modal';
 import { LineDetail } from '../reconciliation-process/line-detail/line-detail';
 import { ResultStatusTag } from '../reconciliation-process/result-status-tag/result-status-tag';
-import { RunStatusTag } from '../run-status-tag/run-status-tag';
 import { NetsuiteRequestCard } from '../components/netsuite-request/netsuite-request';
 import { createResultSearch } from '../data/result-search';
 import { NzInputModule } from 'ng-zorro-antd/input';
@@ -64,7 +63,6 @@ const RESULT_KPIS = [
     NzAlertModule,
     NzDrawerModule,
     MoneyPipe,
-    RunStatusTag,
     ResultStatusTag,
     LineDetail,
     UnreconcileModal,

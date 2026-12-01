@@ -343,7 +343,7 @@ describe('OrganizationCatalogService', () => {
       expect(service.loadFailed()).toBe(false);
     });
 
-    it('al cerrar sesión con la carga en vuelo descarta las respuestas tardías', async () => {
+    it('al cerrar sesión con la carga en vuelo cancela las peticiones y queda vacío', async () => {
       const service = setup();
       service.ensureLoaded();
       TestBed.tick();
@@ -353,7 +353,8 @@ describe('OrganizationCatalogService', () => {
       TestBed.tick();
       expect(service.loading()).toBe(false);
 
-      for (const [kind, req] of pending) req.flush(RESPONSES[kind]);
+      // Desde Angular 22.3 el recurso aborta la carga en curso al quedar sin `params`.
+      for (const [, req] of pending) expect(req.cancelled).toBe(true);
       await settle();
       for (const kind of ORGANIZATION_CATALOG_KINDS) expect(service.options(kind)).toEqual([]);
     });
