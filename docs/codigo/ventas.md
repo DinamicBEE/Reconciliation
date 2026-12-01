@@ -49,13 +49,14 @@ Código: `src/app/shared/models/sale.model.ts`, `src/app/features/sales-dashboar
   del backend. La "x" del range-picker emite `[undefined, undefined]`; se normaliza a `null`.
 - Filtro "Empresa" (2.7 del seguimiento): se resuelve **en el front**; `GET /sales` solo recibe la
   tienda (`store`, un id). La subsidiaria de cada ubicación sale de `GET /catalogs/ubicaciones`
-  (`OrganizationCatalogService`, que la pantalla carga al abrir); sin esa relación cargada, el select
-  de tienda muestra todas las de la sesión.
-  - `companyStores`: tiendas de la sesión en la empresa elegida.
+  (`OrganizationCatalogService`, que la pantalla carga al abrir). Regla común en
+  [catalogos.md](catalogos.md#empresa-y-tienda).
+  - Con "Todas las empresas" el select de tienda queda **bloqueado** en "Todas" y no se manda `store`.
+  - `companyStores`: tiendas de la sesión en la empresa elegida (`storesOfCompany`; vacío mientras
+    llega la relación).
   - Con una empresa elegida, el select de tienda pierde "Todas" (el back no acepta varias tiendas) y
     `effectiveStore` es la tienda elegida si pertenece a la empresa o, si no, la primera de ella. Es
-    lo que viaja en `filters()`, la exportación y el reproceso.
-  - "Todas las empresas" vuelve a ofrecer "Todas" las tiendas.
+    lo que viaja en `filters()`, la exportación y el reproceso. Cambiar de empresa reinicia la tienda.
 - Ámbito por defecto (7.16 del DED): si la sesión tiene **una sola ubicación**, el filtro de tienda
   arranca en ella y la empresa en la única subsidiaria de la sesión. Con varias, en "Todas". El back
   todavía no limita las ventas al ámbito del usuario.
@@ -135,7 +136,8 @@ Código: `src/app/features/sales-dashboard/data/sales-catalog.service.ts`.
 <a id="reprocesar"></a>
 ## "Reprocesar" por rango en segundo plano (`POST /sales/capture/jobs`)
 
-- CU14 del DED: el usuario elige **rango de fechas, empresa y ubicación**, y el reproceso se ve como
+- CU14 del DED: el usuario elige **rango de fechas, empresa y ubicación** (la ubicación, bloqueada
+  hasta elegir empresa y solo de esa empresa; "Todas" son las de esa empresa en la sesión), y el reproceso se ve como
   una tarea en curso. Capture Service, permiso `capture_sales` (`AccessControlService.canReprocessSales`,
   ver [`sesion-y-acceso.md#permisos-efectivos`](sesion-y-acceso.md#permisos-efectivos)). Sin el
   permiso el botón no se muestra; `openReprocess()` repite la comprobación.

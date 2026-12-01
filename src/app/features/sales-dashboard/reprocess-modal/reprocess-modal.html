@@ -38,6 +38,7 @@
           id="reprocess-store"
           class="reprocess__control"
           [nzDisabled]="companyId() === null"
+          [nzLoading]="companyId() !== null && storesLoading()"
           [ngModel]="storeId()"
           (ngModelChange)="storeId.set($event)"
         >

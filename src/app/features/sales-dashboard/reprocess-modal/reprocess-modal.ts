@@ -48,13 +48,13 @@ export class ReprocessModal {
     this.catalog.subsidiarias().map((s) => ({ value: s.id, label: s.nombre })),
   );
 
-  // Ubicaciones de la sesión en la empresa elegida; sin la relación cargada, todas las de la sesión.
-  private readonly companyStores = computed(() => {
-    const companyId = this.companyId();
-    if (companyId === null) return [];
-    const companyOf = new Map(this.organization.ubicaciones().map((u) => [u.id, u.subsidiariaId]));
-    return this.catalog.ubicaciones().filter((u) => companyOf.size === 0 || companyOf.get(u.id) === companyId);
-  });
+  // Ubicaciones de la sesión en la empresa elegida; ninguna mientras llega la relación (nunca las de otra empresa).
+  private readonly companyStores = computed(() =>
+    this.organization.storesOfCompany(this.companyId(), this.catalog.ubicaciones()),
+  );
+  protected readonly storesLoading = this.organization.ubicacionesLoading;
+  // Ubicación con que abrió y cuya empresa aún no se conocía: se completa al llegar la relación.
+  private readonly pendingStoreId = signal<number | null>(null);
 
   protected readonly storeOptions = computed(() => [
     { value: 'all' as const, label: this.country.vocabulary.allLocations },
@@ -86,18 +86,31 @@ export class ReprocessModal {
       if (!this.open()) return;
       untracked(() => this.prefill());
     });
+    effect(() => {
+      const storeId = this.pendingStoreId();
+      if (storeId === null || !this.organization.ubicacionesReady()) return;
+      untracked(() => {
+        this.pendingStoreId.set(null);
+        const companyId = this.organization.companyOf(storeId);
+        // Respeta otra empresa ya puesta; la única de la sesión (puesta en el prefill) sí recibe la tienda.
+        if (companyId === null || (this.companyId() !== null && this.companyId() !== companyId)) return;
+        this.companyId.set(companyId);
+        this.storeId.set(storeId);
+      });
+    });
   }
 
   private prefill(): void {
     this.organization.ensureLoaded();
     this.range.set(this.initialRange());
     const storeId = this.initialStoreId();
-    const companyOf = new Map(this.organization.ubicaciones().map((u) => [u.id, u.subsidiariaId]));
     const companies = this.companyOptions();
-    const companyId =
-      (storeId !== null ? companyOf.get(storeId) : undefined) ?? (companies.length === 1 ? companies[0].value : null);
+    const known = storeId !== null ? this.organization.companyOf(storeId) : null;
+    const companyId = known ?? (companies.length === 1 ? companies[0].value : null);
     this.companyId.set(companyId);
-    this.storeId.set(storeId !== null && companyId !== null ? storeId : 'all');
+    this.storeId.set(storeId !== null && known !== null ? storeId : 'all');
+    // Con la relación aún en camino, la empresa de la ubicación se resuelve cuando llegue.
+    this.pendingStoreId.set(storeId !== null && known === null ? storeId : null);
   }
 
   protected onRangeChange(value: [Date, Date] | null): void {
@@ -106,6 +119,7 @@ export class ReprocessModal {
   }
 
   protected onCompanyChange(companyId: number | null): void {
+    this.pendingStoreId.set(null);
     this.companyId.set(companyId);
     this.storeId.set('all');
   }

@@ -201,6 +201,7 @@
               class="new-reco__control"
               [nzPlaceHolder]="newCompanyId() === null ? 'Selecciona primero una empresa' : 'Selecciona una tienda'"
               [nzDisabled]="newCompanyId() === null"
+              [nzLoading]="newCompanyId() !== null && storesLoading()"
               [ngModel]="newStoreId()"
               (ngModelChange)="newStoreId.set($event)"
             >

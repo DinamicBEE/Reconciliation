@@ -49,7 +49,7 @@ export class UserCreateModal {
     phone: this.fb.control('', [Validators.required, Validators.pattern(PHONE_PATTERN)]),
     roleIds: this.fb.control<RoleId[]>([], [Validators.required]),
     subsidiariaIds: this.fb.control<number[]>([]),
-    ubicacionIds: this.fb.control<number[]>([]),
+    ubicacionIds: this.fb.control<number[]>({ value: [], disabled: true }),
     managerId: this.fb.control<string | null>(null),
     active: this.fb.control(true),
   });
@@ -71,9 +71,12 @@ export class UserCreateModal {
 
   constructor() {
     // Quitar una subsidiaria quita sus ubicaciones elegidas.
+    // Sin subsidiaria, Ubicaciones queda bloqueado (y vacío).
     this.form.controls.subsidiariaIds.valueChanges.pipe(takeUntilDestroyed()).subscribe((ids) => {
       const ubicaciones = this.form.controls.ubicacionIds;
-      ubicaciones.setValue(this.catalog.pruneUbicaciones(ubicaciones.value, ids));
+      ubicaciones.setValue(this.catalog.pruneUbicaciones(ubicaciones.value, ids ?? []));
+      if (ids?.length) ubicaciones.enable({ emitEvent: false });
+      else ubicaciones.disable({ emitEvent: false });
     });
 
     // Al abrir se piden los combos (una vez por sesión); al cerrar el formulario vuelve en blanco.

@@ -78,8 +78,9 @@ Código: `src/app/features/reconciliation-dashboard/data/reconciliation-api.serv
   reversión" ofrece "Reintentar reversión".
 - El modal toma empresa y restaurante de los catálogos de la sesión (`CatalogService`, lo que trajo
   el login). La tienda se filtra por la empresa elegida con la subsidiaria de cada ubicación de
-  `GET /catalogs/ubicaciones` (`OrganizationCatalogService`); si esa relación no está cargada,
-  muestra las de la sesión. Cambiar de empresa descarta la tienda. Empresa, tienda y periodo son
+  `GET /catalogs/ubicaciones` (`storesOfCompany`): bloqueada hasta elegir empresa y vacía mientras
+  llega la relación ([catalogos.md](catalogos.md#empresa-y-tienda)). Cambiar de empresa descarta la
+  tienda. Empresa, tienda y periodo son
   obligatorios, igual que "Banco o canal" (`GET /reconciliations/banks`): el elegido viaja al paso 1
   como `?bank=<code>` y allí ya no se pide (ver [#bancos](#bancos)).
 - "Iniciar conciliación" queda en carga mientras responde el backend; con error el modal sigue
@@ -197,10 +198,12 @@ Código: `data/bank-format.util.ts`, `data/bank-format-reader.service.ts`,
   agregado o ya ligado, que no se esté leyendo un archivo y que la conciliación no esté confirmada.
 - Paso 2: los reportes se suben uno tras otro (`concatMap`), luego un solo cruce y el resultado. Las
   filas sin franquicia llevan como subtítulo los bancos de la conciliación unidos con " / ".
-- Tarjeta "Resultado de la carga" (`LoadResult`, CU8 paso 6): **oculta por ahora**
-  (`showLoadResult = false`) mientras se define dónde mostrarla. Cuenta, por reporte, los movimientos
-  leídos, incorporados, omitidos por duplicado y con error, y las líneas rechazadas
-  (`loadResults`). Las filas ilegibles con línea y motivo sí se ven en el paso 1 (`StatementResult`).
+- Tarjeta "Resultado de la carga" (`LoadResult`, CU8 paso 6): en el paso 2, una por reporte cargado
+  (`loadResults`), encima del resultado del cruce. Cuatro tarjetas con icono a la izquierda
+  (incorporados, omitidos por duplicado, con error y leídos) y, a la derecha, etiqueta y valor en
+  columna; cada una es su propio `dl`. Las líneas rechazadas se despliegan debajo. Sin encabezado: no
+  repite banco ni archivo. Las filas ilegibles con línea y motivo también se ven en el paso 1
+  (`StatementResult`).
 - Paso 2: carga → cruce → resultado; la barra avanza sola hasta el 80% y el 100% llega con el
   resultado. El resultado se trae completo (`allResults`, de 100 en 100 en paralelo) porque la
   tabla filtra, ordena y marca líneas en el front; al ir por conciliación son decenas o cientos de

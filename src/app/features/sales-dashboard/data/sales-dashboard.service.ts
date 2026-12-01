@@ -1,6 +1,6 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { Injectable, computed, effect, inject, signal, untracked } from '@angular/core';
 import { rxResource, takeUntilDestroyed, toObservable } from '@angular/core/rxjs-interop';
-import { Observable, catchError, debounceTime, of, switchMap, tap } from 'rxjs';
+import { Observable, catchError, debounceTime, filter, of, switchMap, tap } from 'rxjs';
 import { toIsoDate } from '../../../shared/utils/iso-date.util';
 import { CatalogService } from '../../../core/services/catalog.service';
 import { OrganizationCatalogService } from '../../../core/services/organization-catalog.service';
@@ -64,14 +64,12 @@ export class SalesDashboardService {
     this.storeFilter() === 'all' ? 'all' : onlyId(this.catalog.subsidiarias()),
   );
 
-  /** Tiendas de la sesión en la empresa elegida; todas con "Todas las empresas" o sin la relación cargada. */
+  /** Tiendas de la sesión en la empresa elegida; ninguna con "Todas las empresas" o mientras llega la relación. */
   readonly companyStores = computed(() => {
     const company = this.subsidiariaFilter();
-    const stores = this.catalog.ubicaciones();
-    const companyOf = new Map(this.organization.ubicaciones().map((u) => [u.id, u.subsidiariaId]));
-    if (company === 'all' || companyOf.size === 0) return stores;
-    return stores.filter((u) => companyOf.get(u.id) === company);
+    return this.organization.storesOfCompany(company === 'all' ? null : company, this.catalog.ubicaciones());
   });
+  readonly storesLoading = this.organization.ubicacionesLoading;
 
   /**
    * Tienda que viaja a `GET /sales`: con una empresa elegida siempre es una de sus tiendas (la primera si no hay otra).
@@ -80,8 +78,11 @@ export class SalesDashboardService {
    */
   readonly effectiveStore = computed<StoreFilter>(() => {
     const store = this.storeFilter();
-    if (this.subsidiariaFilter() === 'all') return store;
+    // Sin empresa el select de tienda está bloqueado en "Todas".
+    if (this.subsidiariaFilter() === 'all') return 'all';
     const stores = this.companyStores();
+    // Mientras llega la relación se respeta la tienda elegida (p. ej. la única de la sesión).
+    if (stores.length === 0) return store;
     if (store !== 'all' && stores.some((u) => u.id === store)) return store;
     return stores[0]?.id ?? 'all';
   });
@@ -112,29 +113,54 @@ export class SalesDashboardService {
     };
   });
 
+  /**
+   * La tienda aún no se puede decidir: hay empresa (o una tienda fija) y la relación tienda → empresa no
+   * llegó. Mientras tanto no se consulta, para no traer ventas de otras empresas.
+   *
+   * @see docs/codigo/catalogos.md#empresa-y-tienda
+   */
+  readonly scopePending = computed(() => {
+    if (this.organization.ubicacionesReady()) return false;
+    return this.subsidiariaFilter() !== 'all' ? this.effectiveStore() === 'all' : this.storeFilter() !== 'all';
+  });
+  /** Empresa elegida que no tiene tiendas en la sesión: no hay nada que consultar. */
+  readonly companyWithoutStores = computed(
+    () => this.subsidiariaFilter() !== 'all' && this.organization.ubicacionesReady() && this.companyStores().length === 0,
+  );
+
   // Sube para repetir la consulta actual (p. ej. tras reprocesar).
   private readonly refreshTick = signal(0);
 
   // `tick` no viaja al backend: solo fuerza repetir la misma consulta.
-  private readonly query = computed<{ params: SalesListParams; tick: number }>(() => ({
+  private readonly query = computed<{ params: SalesListParams; tick: number; pending: boolean; empty: boolean }>(() => ({
     params: { ...this.filters(), page: this.page(), pageSize: this.pageSize() },
     tick: this.refreshTick(),
+    pending: this.scopePending(),
+    empty: this.companyWithoutStores(),
   }));
 
   constructor() {
     // Relación tienda → empresa (`GET /catalogs/ubicaciones`) para el filtro "Empresa".
     this.organization.ensureLoaded();
+    // Ámbito con una sola ubicación: su empresa se fija en cuanto llega la relación.
+    effect(() => {
+      const store = this.storeFilter();
+      if (store === 'all' || this.subsidiariaFilter() !== 'all' || !this.organization.ubicacionesReady()) return;
+      const company = this.organization.companyOf(store);
+      if (company !== null) untracked(() => this.subsidiariaFilter.set(company));
+    });
     toObservable(this.query)
       .pipe(
         // Agrupa cambios seguidos (p. ej. filtro + regreso a la página 1) y deja
         // de consultar en cada tecla de la búsqueda.
         debounceTime(SEARCH_DEBOUNCE_MS),
+        filter((query) => !query.pending),
         tap(() => {
           this.loading.set(true);
           this.loadFailed.set(false);
         }),
         switchMap((query) =>
-          this.api.list(query.params).pipe(
+          (query.empty ? of({ data: [], total: 0, page: 1, pageSize: query.params.pageSize ?? 10 }) : this.api.list(query.params)).pipe(
             // El aviso del error lo da `httpErrorAlertInterceptor`.
             catchError(() => {
               this.loadFailed.set(true);
@@ -162,8 +188,10 @@ export class SalesDashboardService {
     this.page.set(1);
   }
 
+  /** Cambiar de empresa vuelve la tienda a "Todas"; con una empresa, `effectiveStore` toma su primera tienda. */
   setSubsidiariaFilter(filter: SubsidiariaFilter): void {
     this.subsidiariaFilter.set(filter);
+    this.storeFilter.set('all');
     this.page.set(1);
   }
 

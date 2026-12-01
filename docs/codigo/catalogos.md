@@ -45,6 +45,26 @@ Código: `src/app/core/services/catalog.service.ts`.
 
 Código: `src/app/core/services/organization-catalog.service.ts`.
 
+<a id="empresa-y-tienda"></a>
+## Regla "Empresa → tienda" (selects dependientes)
+
+- En todo par Empresa/Tienda (filtros de "Resumen de venta", "Reprocesar ventas", "Nueva
+  conciliación") y Subsidiarias/Ubicaciones (alta y detalle de usuario) el segundo select **queda
+  bloqueado hasta elegir una empresa** y solo lista las tiendas de esa empresa.
+- La relación sale de `subsidiariaId` de `GET /catalogs/ubicaciones`. `storesOfCompany(empresa,
+  tiendas)` filtra las tiendas que se le pasen (las de la sesión) y devuelve `[]` sin empresa o
+  mientras la relación no llega (`ubicacionesReady`): **nunca** cae a "todas las de la sesión", porque
+  eso mostraba (y en el reproceso, mandaba) tiendas de otra empresa. Mientras carga, el select de
+  tienda muestra el indicador de carga (`ubicacionesLoading`).
+- `ubicacionesFor([])` y `pruneUbicaciones(ids, [])` devuelven `[]`: sin subsidiaria no hay
+  ubicaciones. En usuarios el control `ubicacionIds` se deshabilita sin subsidiarias; el guardado usa
+  `getRawValue()`, así que el valor (vacío) viaja igual.
+- `companyOf(ubicacionId)` da la empresa de una tienda; lo usan los precargados (la tienda única de
+  la sesión en "Resumen de venta" y la tienda con que abre "Reprocesar ventas"), que fijan la empresa
+  en cuanto llega la relación.
+
+Código: `src/app/core/services/organization-catalog.service.ts`.
+
 <a id="entrada-de-catalogo"></a>
 ## `CatalogEntry`
 

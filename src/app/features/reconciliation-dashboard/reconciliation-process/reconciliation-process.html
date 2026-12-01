@@ -51,7 +51,6 @@
             }
 
             <div class="process-bank">
-              <label class="process-bank__label" for="process-bank">Banco o canal</label>
               @if (fixedBankCode(); as code) {
                 <!-- Elegido en "Nueva conciliación" -->
                 <span id="process-bank" class="process-bank__fixed">{{ fixedBank()?.name ?? code }}</span>
@@ -85,8 +84,7 @@
                     <div class="process-report__text">
                       <strong class="process-report__bank">{{ report.bank.name }}</strong>
                       <span class="process-report__detail">
-                        {{ report.file.name }} · {{ report.statement.summary?.totalRecords | number }} registros ·
-                        {{ report.statement.summary?.totalAmount | money }}
+                        {{ report.file.name }} 
                       </span>
                     </div>
                     <button
@@ -158,11 +156,9 @@
         </section>
       }
       @case (1) {
-        <!-- Paso 2 · Resultado de la carga: oculto hasta definir dónde mostrarlo -->
-        @if (showLoadResult) {
-          @for (loaded of loadResults(); track loaded.fileId) {
-            <app-load-result [result]="loaded" [bankName]="bankName(loaded.bank)" />
-          }
+        <!-- Paso 2 · Resultado de la carga de cada reporte -->
+        @for (loaded of loadResults(); track loaded.fileId) {
+          <app-load-result [result]="loaded" />
         }
         @if (result(); as res) {
           <!-- Paso 2 · Resultado: KPI y tabla -->

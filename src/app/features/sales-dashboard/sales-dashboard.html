@@ -29,6 +29,8 @@
       <nz-select
         class="toolbar__filter"
         [ngModel]="service.effectiveStore()"
+        [nzDisabled]="service.subsidiariaFilter() === 'all'"
+        [nzLoading]="service.subsidiariaFilter() !== 'all' && service.storesLoading()"
         (ngModelChange)="onStoreFilterChange($event)"
       >
         @for (opt of storeOptions(); track opt.value) {

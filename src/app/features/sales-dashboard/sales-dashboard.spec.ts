@@ -154,8 +154,9 @@ function createServiceStub() {
     dateRange: signal<DateRangeFilter>(null),
     subsidiariaFilter: signal<number | 'all'>('all'),
     storeFilter: signal<number | 'all'>('all'),
-    // Tiendas de la empresa elegida y la tienda que viaja a `GET /sales`.
-    companyStores: signal<readonly { id: number; nombre: string }[]>(STORES),
+    // Tiendas de la empresa elegida ([] con "Todas las empresas") y la tienda que viaja a `GET /sales`.
+    companyStores: signal<readonly { id: number; nombre: string }[]>([]),
+    storesLoading: signal(false),
     effectiveStore: signal<number | 'all'>('all'),
     statusFilter: signal<number | 'all'>('all'),
     tenderMediaFilter: signal<number | 'all'>('all'),
@@ -236,7 +237,17 @@ describe('SalesDashboard', () => {
         },
         { provide: NzMessageService, useValue: message },
         { provide: CaptureJobService, useValue: captureJobs },
-        { provide: OrganizationCatalogService, useValue: { ubicaciones: signal([]), ensureLoaded: vi.fn() } },
+        {
+          provide: OrganizationCatalogService,
+          useValue: {
+            ubicaciones: signal([]),
+            ubicacionesReady: signal(true),
+            ubicacionesLoading: signal(false),
+            ensureLoaded: vi.fn(),
+            storesOfCompany: () => [],
+            companyOf: () => null,
+          },
+        },
       ],
     });
     // `overrideProvider` (no `overrideComponent`) reemplaza en el injector del componente
@@ -705,12 +716,8 @@ describe('SalesDashboard', () => {
   describe('filtros', () => {
     beforeEach(() => setup());
 
-    it('ofrece las tiendas del login, los estados y los medios de pago del catálogo', () => {
-      expect(optionsOf(1)).toEqual([
-        { value: 'all', label: ACTIVE_COUNTRY.vocabulary.allLocations },
-        { value: 7, label: 'Centro' },
-        { value: 8, label: 'Polanco' },
-      ]);
+    it('con "Todas las empresas" la tienda solo ofrece "Todas"; estados y medios salen del catálogo', () => {
+      expect(optionsOf(1)).toEqual([{ value: 'all', label: ACTIVE_COUNTRY.vocabulary.allLocations }]);
       expect(optionsOf(2)).toEqual([
         { value: 'all', label: 'Todos los estados' },
         { value: 10, label: 'Conciliado' },
@@ -738,6 +745,31 @@ describe('SalesDashboard', () => {
       await render();
 
       expect(optionsOf(1)).toEqual([{ value: 8, label: 'Polanco' }]);
+    });
+
+    it('el select de tienda está bloqueado sin empresa y se habilita al elegirla', async () => {
+      const storeSelect = () => selects()[1].componentInstance as NzSelectComponent;
+      expect(storeSelect().nzDisabled).toBe(true);
+
+      service.subsidiariaFilter.set(1);
+      service.companyStores.set(STORES);
+      await render();
+
+      expect(storeSelect().nzDisabled).toBe(false);
+      expect(optionsOf(1).map((o) => o.value)).toEqual([7, 8]);
+    });
+
+    it('con empresa y la relación en camino no ofrece tiendas y muestra que carga', async () => {
+      const storeSelect = () => selects()[1].componentInstance as NzSelectComponent;
+      service.storesLoading.set(true);
+      await render();
+      expect(storeSelect().nzLoading).toBe(false);
+
+      service.subsidiariaFilter.set(1);
+      await render();
+
+      expect(storeSelect().nzLoading).toBe(true);
+      expect(optionsOf(1)).toEqual([]);
     });
 
     it('el select de tienda muestra la tienda que viaja al backend (effectiveStore)', async () => {

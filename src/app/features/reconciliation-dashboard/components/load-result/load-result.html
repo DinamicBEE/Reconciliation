@@ -1,49 +1,73 @@
-<nz-card [nzBodyStyle]="{ padding: '24px' }">
-  <div class="load-result__head">
-    <strong class="load-result__title">Resultado de la carga</strong>
-    <span class="load-result__subtitle">
-      {{ bankName() ?? result().bank }} · {{ result().fileName }}@if (period()) {
-        · {{ period() }}
+<!-- Métricas: icono a la izquierda; etiqueta y valor en columna a la derecha -->
+<div class="load-result__metrics">
+  <nz-card class="status-card status-card-success" [nzBodyStyle]="{ padding: '16px 20px' }">
+    <div class="status-card__body">
+      <span class="status-card__icon">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="m8 12 3 3 5-6" />
+        </svg>
+      </span>
+      <dl class="load-result__metric status-card__text">
+        <dt>Incorporados</dt>
+        <dd class="font-mono">{{ result().inserted | number }}</dd>
+      </dl>
+    </div>
+  </nz-card>
+
+  <nz-card class="status-card status-card-warning" [nzBodyStyle]="{ padding: '16px 20px' }">
+    <div class="status-card__body">
+      <span class="status-card__icon">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <rect x="8" y="8" width="12" height="12" rx="2" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" />
+        </svg>
+      </span>
+      <dl class="load-result__metric status-card__text">
+        <dt>Omitidos por duplicado</dt>
+        <dd class="font-mono">{{ result().skipped | number }}</dd>
+      </dl>
+    </div>
+  </nz-card>
+
+  <nz-card class="status-card status-card-error" [nzBodyStyle]="{ padding: '16px 20px' }">
+    <div class="status-card__body">
+      <span class="status-card__icon">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <circle cx="12" cy="12" r="9" />
+          <path stroke-linecap="round" d="m9 9 6 6M15 9l-6 6" />
+        </svg>
+      </span>
+      <dl class="load-result__metric status-card__text" [class.load-result__metric--error]="errorCount() > 0">
+        <dt>Con error</dt>
+        <dd class="font-mono">{{ errorCount() | number }}</dd>
+      </dl>
+    </div>
+  </nz-card>
+
+  <nz-card class="status-card status-card-neutral" [nzBodyStyle]="{ padding: '16px 20px' }">
+    <div class="status-card__body">
+      <span class="status-card__icon">
+        <svg viewBox="0 0 24 24" width="32" height="32" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8l-5-5Z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M14 3v5h5M9 13h6M9 17h6" />
+        </svg>
+      </span>
+      <dl class="load-result__metric status-card__text">
+        <dt>Leídos</dt>
+        <dd class="font-mono">{{ result().transactionsRead | number }}</dd>
+      </dl>
+    </div>
+  </nz-card>
+</div>
+
+@if (errorCount() > 0) {
+  <details class="load-result__problems">
+    <summary>Ver {{ errorCount() === 1 ? 'la línea rechazada' : 'las ' + errorCount() + ' líneas rechazadas' }}</summary>
+    <ul>
+      @for (problem of result().problems; track $index) {
+        <li>Línea {{ problem.row }}: {{ problem.message }}</li>
       }
-    </span>
-  </div>
-
-  <!-- Resumen anunciado una sola vez al terminar la carga -->
-  <p class="load-result__summary" role="status">
-    @if (result().alreadyLoaded) {
-      Este reporte ya estaba cargado: se ligó a la conciliación sin guardarlo otra vez.
-    } @else {
-      Se incorporaron {{ result().inserted | number }} de {{ result().transactionsRead | number }} movimientos leídos.
-    }
-  </p>
-
-  <dl class="load-result__metrics">
-    <div class="load-result__metric">
-      <dt>Leídos</dt>
-      <dd class="font-mono">{{ result().transactionsRead | number }}</dd>
-    </div>
-    <div class="load-result__metric">
-      <dt>Incorporados</dt>
-      <dd class="font-mono">{{ result().inserted | number }}</dd>
-    </div>
-    <div class="load-result__metric">
-      <dt>Omitidos por duplicado</dt>
-      <dd class="font-mono">{{ result().skipped | number }}</dd>
-    </div>
-    <div class="load-result__metric" [class.load-result__metric--error]="errorCount() > 0">
-      <dt>Con error</dt>
-      <dd class="font-mono">{{ errorCount() | number }}</dd>
-    </div>
-  </dl>
-
-  @if (errorCount() > 0) {
-    <details class="load-result__problems">
-      <summary>Ver {{ errorCount() === 1 ? 'la línea rechazada' : 'las ' + errorCount() + ' líneas rechazadas' }}</summary>
-      <ul>
-        @for (problem of result().problems; track $index) {
-          <li>Línea {{ problem.row }}: {{ problem.message }}</li>
-        }
-      </ul>
-    </details>
-  }
-</nz-card>
+    </ul>
+  </details>
+}

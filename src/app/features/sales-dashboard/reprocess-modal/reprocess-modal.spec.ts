@@ -29,6 +29,25 @@ const RELATION: UbicacionCatalogEntry[] = [
   { id: 12, nombre: 'Centro', subsidiariaId: 1 },
 ];
 
+// Doble de `OrganizationCatalogService` con el mismo contrato de la relación tienda → empresa.
+function organizationDouble(
+  relation: () => readonly UbicacionCatalogEntry[],
+  ready: () => boolean,
+  loading: () => boolean,
+  ensureLoaded: unknown,
+) {
+  const companyOf = (id: number) => relation().find((u) => u.id === id)?.subsidiariaId ?? null;
+  return {
+    ubicaciones: relation,
+    ubicacionesReady: ready,
+    ubicacionesLoading: loading,
+    ensureLoaded,
+    companyOf,
+    storesOfCompany: <T extends { id: number }>(companyId: number | null, stores: readonly T[]) =>
+      companyId === null || !ready() ? [] : stores.filter((s) => companyOf(s.id) === companyId),
+  };
+}
+
 // Miembros protegidos que la plantilla usa; se leen para verificar el estado del formulario.
 interface Internals {
   range(): [Date, Date] | null;
@@ -51,6 +70,8 @@ describe('ReprocessModal', () => {
   let cmp: Internals;
   let companies: WritableSignal<{ id: number; nombre: string }[]>;
   let relation: WritableSignal<readonly UbicacionCatalogEntry[]>;
+  let relationReady: WritableSignal<boolean>;
+  let relationLoading: WritableSignal<boolean>;
   let ensureLoaded: ReturnType<typeof vi.fn>;
   let jobs: {
     running: WritableSignal<boolean>;
@@ -75,7 +96,10 @@ describe('ReprocessModal', () => {
             findUbicacion: (id: number | null) => SESSION_STORES.find((s) => s.id === id) ?? null,
           },
         },
-        { provide: OrganizationCatalogService, useValue: { ubicaciones: relation, ensureLoaded } },
+        {
+          provide: OrganizationCatalogService,
+          useValue: organizationDouble(relation, relationReady, relationLoading, ensureLoaded),
+        },
         { provide: CaptureJobService, useValue: jobs },
         { provide: NzMessageService, useValue: message },
       ],
@@ -95,6 +119,8 @@ describe('ReprocessModal', () => {
   beforeEach(async () => {
     companies = signal(COMPANIES);
     relation = signal<readonly UbicacionCatalogEntry[]>(RELATION);
+    relationReady = signal(true);
+    relationLoading = signal(false);
     ensureLoaded = vi.fn();
     jobs = { running: signal(false), start: vi.fn(() => of({ jobId: 'job-1' } as CaptureJob)) };
     message = { info: vi.fn(), create: vi.fn() };
@@ -111,6 +137,21 @@ describe('ReprocessModal', () => {
   const footerButton = (label: string) =>
     Array.from(body().querySelectorAll<HTMLButtonElement>('.ant-modal-footer button')).find((b) => norm(b.textContent) === label);
   const hint = () => body().querySelector<HTMLElement>('.reprocess__hint');
+  const storeSelect = () => body().querySelector<HTMLElement>('#reprocess-store')!;
+
+  // Relación tienda → empresa aún en camino.
+  function relationPending(): void {
+    relation.set([]);
+    relationReady.set(false);
+    relationLoading.set(true);
+  }
+
+  async function relationArrives(): Promise<void> {
+    relation.set(RELATION);
+    relationReady.set(true);
+    relationLoading.set(false);
+    await fixture.whenStable();
+  }
 
   describe('apertura', () => {
     it('cerrado no pinta el modal ni pide catálogos', () => {
@@ -176,6 +217,55 @@ describe('ReprocessModal', () => {
     });
   });
 
+  describe('precarga con la relación en camino', () => {
+    beforeEach(() => relationPending());
+
+    it('al llegar la relación fija la empresa y la ubicación de la pantalla', async () => {
+      await open(RANGE, 12);
+      expect(cmp.companyId()).toBeNull();
+      expect(cmp.storeId()).toBe('all');
+      expect(cmp.ubicacionIds()).toEqual([]);
+
+      await relationArrives();
+
+      expect(cmp.companyId()).toBe(1);
+      expect(cmp.storeId()).toBe(12);
+      expect(cmp.ubicacionIds()).toEqual([12]);
+    });
+
+    it('si el usuario eligió empresa antes, respeta su elección', async () => {
+      await open(RANGE, 12);
+      cmp.onCompanyChange(2);
+
+      await relationArrives();
+
+      expect(cmp.companyId()).toBe(2);
+      expect(cmp.storeId()).toBe('all');
+      expect(cmp.ubicacionIds()).toEqual([11]);
+    });
+
+    it('una ubicación que la relación no conoce no fija empresa', async () => {
+      await open(RANGE, 99);
+
+      await relationArrives();
+
+      expect(cmp.companyId()).toBeNull();
+      expect(cmp.storeId()).toBe('all');
+    });
+
+    it('al reabrir sin ubicación olvida la precarga pendiente anterior', async () => {
+      await open(RANGE, 12);
+      fixture.componentRef.setInput('open', false);
+      await fixture.whenStable();
+      await open(RANGE, null);
+
+      await relationArrives();
+
+      expect(cmp.companyId()).toBeNull();
+      expect(cmp.storeId()).toBe('all');
+    });
+  });
+
   describe('empresa y ubicación', () => {
     beforeEach(() => open());
 
@@ -207,21 +297,50 @@ describe('ReprocessModal', () => {
       expect(cmp.ubicacionIds()).toEqual([11]);
     });
 
-    it('sin la relación cargada usa todas las ubicaciones de la sesión', () => {
-      relation.set([]);
+    it('mientras la relación carga solo ofrece "Todas", sin ubicaciones ni de otras empresas', async () => {
+      relationPending();
+      cmp.onCompanyChange(2);
+      await fixture.whenStable();
+
+      expect(cmp.storeOptions()).toEqual([{ value: 'all', label: ACTIVE_COUNTRY.vocabulary.allLocations }]);
+      expect(cmp.ubicacionIds()).toEqual([]);
+      expect(cmp.canStart()).toBe(false);
+      expect(storeSelect().querySelector('.anticon-loading')).not.toBeNull();
+
+      cmp.start();
+      expect(jobs.start).not.toHaveBeenCalled();
+    });
+
+    it('al llegar la relación ofrece solo las ubicaciones de la empresa elegida', async () => {
+      relationPending();
       cmp.onCompanyChange(2);
 
-      expect(cmp.ubicacionIds()).toEqual([10, 11, 12]);
+      await relationArrives();
+
+      expect(cmp.storeOptions().map((o) => o.value)).toEqual(['all', 11]);
+      expect(storeSelect().querySelector('.anticon-loading')).toBeNull();
+    });
+
+    it('sin empresa no muestra el indicador de carga aunque la relación cargue', async () => {
+      relationLoading.set(true);
+      await fixture.whenStable();
+
+      expect(storeSelect().querySelector('.anticon-loading')).toBeNull();
     });
 
     it('el select de ubicación está deshabilitado sin empresa', async () => {
-      const storeSelect = () => body().querySelector<HTMLElement>('#reprocess-store')!;
       expect(storeSelect().classList).toContain('ant-select-disabled');
 
       cmp.onCompanyChange(1);
       await fixture.whenStable();
 
       expect(storeSelect().classList).not.toContain('ant-select-disabled');
+
+      cmp.onCompanyChange(null);
+      await fixture.whenStable();
+
+      expect(storeSelect().classList).toContain('ant-select-disabled');
+      expect(cmp.storeOptions()).toEqual([{ value: 'all', label: ACTIVE_COUNTRY.vocabulary.allLocations }]);
     });
   });
 
@@ -334,6 +453,14 @@ describe('ReprocessModal', () => {
       cmp.onCompanyChange(2);
       cmp.start();
       expect(jobs.start.mock.calls[0][1]).toBe('19/10/2026 – 21/10/2026 · Otra Empresa · 1 ubicación');
+    });
+
+    it('"Todas" nunca manda ubicaciones de otra empresa', () => {
+      cmp.onCompanyChange(2);
+
+      cmp.start();
+
+      expect(jobs.start.mock.calls[0][0].ubicacionIds).toEqual([11]);
     });
 
     it('mientras espera no inicia otra vez ni deja cerrar', () => {

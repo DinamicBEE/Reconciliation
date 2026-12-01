@@ -90,6 +90,25 @@ const RELATION: UbicacionCatalogEntry[] = [
   { id: 99, nombre: 'Fuera de la sesión', subsidiariaId: 1 },
 ];
 
+// Doble de `OrganizationCatalogService` con el mismo contrato de la relación tienda → empresa.
+function organizationDouble(
+  relation: () => readonly UbicacionCatalogEntry[],
+  ready: () => boolean,
+  loading: () => boolean,
+  ensureLoaded: unknown,
+) {
+  const companyOf = (id: number) => relation().find((u) => u.id === id)?.subsidiariaId ?? null;
+  return {
+    ubicaciones: relation,
+    ubicacionesReady: ready,
+    ubicacionesLoading: loading,
+    ensureLoaded,
+    companyOf,
+    storesOfCompany: <T extends { id: number }>(companyId: number | null, stores: readonly T[]) =>
+      companyId === null || !ready() ? [] : stores.filter((s) => companyOf(s.id) === companyId),
+  };
+}
+
 interface Internals {
   companyOptions(): { value: number; label: string }[];
   storeOptions(): { value: number; label: string }[];
@@ -117,6 +136,8 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
   let fixture: ComponentFixture<ReconciliationDashboard>;
   let cmp: Internals;
   let organizationStores: WritableSignal<readonly UbicacionCatalogEntry[]>;
+  let relationReady: WritableSignal<boolean>;
+  let relationLoading: WritableSignal<boolean>;
   let ensureLoaded: ReturnType<typeof vi.fn>;
   let permissions: string[];
   let api: { list: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
@@ -145,7 +166,10 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
             findUbicacion: (id: number | null) => SESSION_STORES.find((s) => s.id === id) ?? null,
           },
         },
-        { provide: OrganizationCatalogService, useValue: { ubicaciones: organizationStores, ensureLoaded } },
+        {
+          provide: OrganizationCatalogService,
+          useValue: organizationDouble(organizationStores, relationReady, relationLoading, ensureLoaded),
+        },
         { provide: AccessControlService, useValue: { hasPermission: (key: string) => permissions.includes(key) } },
         { provide: ReconciliationApiService, useValue: api },
         { provide: SalesCatalogService, useValue: { reconciliationStatuses: signal([]), ensureLoaded: vi.fn() } },
@@ -175,6 +199,8 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
 
   beforeEach(async () => {
     organizationStores = signal<readonly UbicacionCatalogEntry[]>(RELATION);
+    relationReady = signal(true);
+    relationLoading = signal(false);
     ensureLoaded = vi.fn();
     permissions = ['create_reconciliation', 'import_settlements'];
     listResponse = () => of(PAGE);
@@ -237,28 +263,41 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       expect(cmp.storeOptions()).toEqual([]);
     });
 
-    it('sin la relación cargada (lista vacía) muestra todas las tiendas de la sesión', () => {
+    it('mientras la relación carga no ofrece ninguna tienda (tampoco las de otras empresas)', () => {
       organizationStores.set([]);
+      relationReady.set(false);
+      relationLoading.set(true);
 
       cmp.onCompanyChange(1);
 
-      expect(labels()).toEqual(['Chapinero', 'Usaquén', 'Centro', 'Sin relación']);
+      expect(cmp.storeOptions()).toEqual([]);
     });
 
     it('sin relación cargada y sin empresa sigue vacío', () => {
       organizationStores.set([]);
+      relationReady.set(false);
 
       expect(cmp.storeOptions()).toEqual([]);
     });
 
     it('reacciona cuando la relación termina de cargar', () => {
       organizationStores.set([]);
+      relationReady.set(false);
       cmp.onCompanyChange(1);
-      expect(labels()).toHaveLength(4);
+      expect(labels()).toEqual([]);
 
       organizationStores.set(RELATION);
+      relationReady.set(true);
 
       expect(labels()).toEqual(['Chapinero', 'Centro']);
+    });
+
+    it('si la relación llegó vacía, una empresa no ofrece tiendas', () => {
+      organizationStores.set([]);
+
+      cmp.onCompanyChange(1);
+
+      expect(cmp.storeOptions()).toEqual([]);
     });
   });
 
@@ -451,6 +490,39 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
 
       expect(storeSelect()!.classList.contains('ant-select-disabled')).toBe(false);
       expect(storeSelect()!.textContent).toContain('Selecciona una tienda');
+    });
+
+    it('volver a limpiar la empresa lo bloquea otra vez', () => {
+      cmp.openNewModal();
+      cmp.onCompanyChange(1);
+      fixture.detectChanges();
+
+      cmp.onCompanyChange(null);
+      fixture.detectChanges();
+
+      expect(storeSelect()!.classList.contains('ant-select-disabled')).toBe(true);
+    });
+
+    it('con empresa y la relación en camino muestra que está cargando', () => {
+      relationReady.set(false);
+      relationLoading.set(true);
+      cmp.openNewModal();
+      fixture.detectChanges();
+      expect(storeSelect()!.querySelector('.anticon-loading')).toBeNull();
+
+      cmp.onCompanyChange(1);
+      fixture.detectChanges();
+
+      expect(storeSelect()!.querySelector('.anticon-loading')).not.toBeNull();
+      expect(cmp.storeOptions()).toEqual([]);
+    });
+
+    it('sin carga en vuelo no muestra el indicador', () => {
+      cmp.openNewModal();
+      cmp.onCompanyChange(1);
+      fixture.detectChanges();
+
+      expect(storeSelect()!.querySelector('.anticon-loading')).toBeNull();
     });
 
     afterEach(() => {
@@ -757,7 +829,10 @@ describe('ReconciliationDashboard · tabla', () => {
         provideNzI18n(es_ES),
         provideNzDateFnsAdapter(),
         { provide: CatalogService, useValue: { subsidiarias: signal(COMPANIES), ubicaciones: signal(SESSION_STORES) } },
-        { provide: OrganizationCatalogService, useValue: { ubicaciones: signal([]), ensureLoaded: vi.fn() } },
+        {
+          provide: OrganizationCatalogService,
+          useValue: organizationDouble(signal([]), signal(false), signal(false), vi.fn()),
+        },
         { provide: AccessControlService, useValue: { hasPermission: () => true } },
         { provide: ReconciliationApiService, useValue: api },
         { provide: SalesCatalogService, useValue: { reconciliationStatuses: signal([]), ensureLoaded: vi.fn() } },

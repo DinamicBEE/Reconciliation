@@ -200,6 +200,7 @@ describe('ReconciliationCompare', () => {
       value: norm(item.textContent).replace(norm(item.querySelector('.summary-strip__label')?.textContent), '').trim(),
     }));
   const filesLine = () => norm(el.querySelector('.compare-files')?.textContent);
+  const shownRun = () => (fixture.componentInstance as unknown as { selectedRun(): { status: string } | null }).selectedRun();
   const kpiCards = () => Array.from(el.querySelectorAll<HTMLElement>('.result-kpis .status-card'));
   const kpi = (label: string) => kpiCards().find((card) => norm(card.querySelector('.status-card__label')?.textContent) === label)!;
   const bodyRows = () => Array.from(el.querySelectorAll<HTMLElement>('.table-card tbody tr:not(.ant-table-placeholder)'));
@@ -222,20 +223,15 @@ describe('ReconciliationCompare', () => {
       expect(ensureBanks).toHaveBeenCalledTimes(1);
     });
 
-    it('muestra la franja de datos generales con los datos de la corrida', () => {
-      expect(strip()).toEqual([
-        { label: 'Conciliación', value: 'CON-0007' },
-        { label: 'Fecha de creación', value: '01/10/2026' },
-        { label: 'Estatus', value: 'Pendiente' },
-        { label: 'Empresa', value: 'Coctel del Mar' },
-        { label: 'Restaurante', value: 'Cóctel del Mar Chapinero' },
-        { label: 'Periodo', value: '01/09/2026 – 15/09/2026' },
-      ]);
-      expect(el.querySelector('app-run-status-tag nz-tag')).not.toBeNull();
+    it('no pinta la franja de datos generales: código, restaurante y periodo van en el encabezado', () => {
+      expect(strip()).toEqual([]);
+      expect(el.querySelector('.summary-card')).toBeNull();
+      expect(pageHeader()!.subtitle).toBe('CON-0007 · Cóctel del Mar Chapinero · 01/09/2026 – 15/09/2026');
     });
 
-    it('lista los reportes del banco con el nombre del catálogo', () => {
-      expect(filesLine()).toBe('Reportes del banco: Bancolombia · reporte.xlsx');
+    it('no lista los reportes del banco aparte', () => {
+      expect(el.querySelector('.compare-files')).toBeNull();
+      expect(filesLine()).toBe('');
     });
 
     it('le entrega al header "código · restaurante · periodo" como subtítulo, con el título de la ruta', () => {
@@ -371,7 +367,7 @@ describe('ReconciliationCompare', () => {
   });
 
   describe('varios reportes del banco', () => {
-    it('separa los reportes con ";" y une los bancos con " / " en las filas sin franquicia', async () => {
+    it('une los bancos (sin repetir) con " / " en las filas sin franquicia', async () => {
       allResults.mockReturnValue(
         of(
           results(ITEMS, {
@@ -386,15 +382,15 @@ describe('ReconciliationCompare', () => {
       );
       await render('CON-0007');
 
-      expect(filesLine()).toBe('Reportes del banco: Bancolombia · a.xlsx; Otro Banco · b.xlsx; Bancolombia · c.xlsx');
+      expect(el.querySelector('.compare-files')).toBeNull();
       expect(cells(bodyRows()[2])[1]).toBe('AUT-3 Bancolombia / Otro Banco');
     });
 
-    it('un banco fuera del catálogo se muestra con su código', async () => {
+    it('un banco fuera del catálogo se muestra con su código en las filas sin franquicia', async () => {
       allResults.mockReturnValue(of(results(ITEMS, { ...HEADER_7, files: [{ fileId: 1, bank: 'NUEVO', fileName: 'x.xlsx' }] })));
       await render('CON-0007');
 
-      expect(filesLine()).toBe('Reportes del banco: NUEVO · x.xlsx');
+      expect(cells(bodyRows()[2])[1]).toBe('AUT-3 NUEVO');
     });
 
     it('con filas pero sin reportes, el canal de las filas sin franquicia es "Banco"', async () => {
@@ -450,7 +446,6 @@ describe('ReconciliationCompare', () => {
       await render('CON-0007');
 
       expect(norm(emptyState()?.textContent)).toContain('Los reportes aún no se cruzan contra las ventas.');
-      expect(filesLine()).toBe('Reportes del banco: Bancolombia · reporte.xlsx');
     });
 
     it('conciliada y sin filas no ofrece continuar', async () => {
@@ -468,14 +463,7 @@ describe('ReconciliationCompare', () => {
       await render('11');
 
       expect(allResults).toHaveBeenCalledExactlyOnceWith('11');
-      expect(strip()).toEqual([
-        { label: 'Conciliación', value: 'CON-0011' },
-        { label: 'Fecha de creación', value: '—' },
-        { label: 'Estatus', value: 'Pendiente' },
-        { label: 'Empresa', value: '—' },
-        { label: 'Restaurante', value: 'Hipermar Fish H23E' },
-        { label: 'Periodo', value: '01/10/2026 – 15/10/2026' },
-      ]);
+      expect(shownRun()?.status).toBe('pendiente');
       expect(pageHeader()!.subtitle).toBe('CON-0011 · Hipermar Fish H23E · 01/10/2026 – 15/10/2026');
 
       buttonsLabeled('Continuar conciliación')[0].click();
@@ -518,14 +506,14 @@ describe('ReconciliationCompare', () => {
   });
 
   describe('carga y error del resultado de una conciliación de la sesión', () => {
-    it('mientras llega muestra la franja y "Cargando el resultado del cruce…"', async () => {
+    it('mientras llega muestra el encabezado y "Cargando el resultado del cruce…"', async () => {
       allResults.mockReturnValue(new Subject<BankMatchAllResults>());
       fixture.componentRef.setInput('runId', 'CON-0007');
       fixture.detectChanges();
       await Promise.resolve();
       fixture.detectChanges();
 
-      expect(strip()[0]).toEqual({ label: 'Conciliación', value: 'CON-0007' });
+      expect(pageHeader()!.subtitle).toContain('CON-0007');
       expect(norm(emptyState()?.textContent)).toBe('Cargando el resultado del cruce…');
       expect(buttonsLabeled('Continuar conciliación')).toHaveLength(0);
     });
@@ -813,7 +801,7 @@ describe('ReconciliationCompare', () => {
         await render('CON-0001');
 
         expect(norm(alertOf('Desconciliación pendiente')?.textContent)).toContain(`Motivo: ${REASON}`);
-        expect(strip()[2]).toEqual({ label: 'Estatus', value: 'Desconciliación pendiente' });
+        expect(shownRun()?.status).toBe('desconciliacion_pendiente');
         expect(buttonsLabeled('Desconciliar')).toHaveLength(0);
         expect(historyCells()).toEqual([['Desconciliación solicitada', 'Ana López', REASON]]);
       });

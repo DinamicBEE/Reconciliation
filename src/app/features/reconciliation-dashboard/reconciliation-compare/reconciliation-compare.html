@@ -1,43 +1,6 @@
 @if (selectedRun(); as run) {
   <div class="reconciliation-compare">
 
-    <nz-card class="summary-card" [nzBodyStyle]="{ padding: '14px 16px' }">
-      <div class="summary-strip" style="--summary-strip-cols: 3">
-        <div class="summary-strip__item">
-          <span class="summary-strip__label">Conciliación</span>
-          <span class="summary-strip__value font-mono">{{ run.code }}</span>
-        </div>
-        <div class="summary-strip__item">
-          <span class="summary-strip__label">Fecha de creación</span>
-          <span class="summary-strip__value">{{ createdLabel() }}</span>
-        </div>
-        <div class="summary-strip__item">
-          <span class="summary-strip__label">Estatus</span>
-          <app-run-status-tag [status]="run.status" />
-        </div>
-        <div class="summary-strip__item">
-          <span class="summary-strip__label">Empresa</span>
-          <span class="summary-strip__value">{{ run.companyName || '—' }}</span>
-        </div>
-        <div class="summary-strip__item">
-          <span class="summary-strip__label">Restaurante</span>
-          <span class="summary-strip__value">{{ run.storeName }}</span>
-        </div>
-        <div class="summary-strip__item">
-          <span class="summary-strip__label">Periodo</span>
-          <span class="summary-strip__value">{{ formatDate(run.periodStart) }} – {{ formatDate(run.periodEnd) }}</span>
-        </div>
-      </div>
-      @if (files().length > 0) {
-        <p class="compare-files">
-          Reportes del banco:
-          @for (file of files(); track file.fileId; let last = $last) {
-            <span>{{ file.bankName }} · {{ file.fileName }}</span>{{ last ? '' : '; ' }}
-          }
-        </p>
-      }
-    </nz-card>
-
     <!-- Desconciliación (CU10): estado de la reversión -->
     @switch (run.status) {
       @case ('desconciliacion_pendiente') {

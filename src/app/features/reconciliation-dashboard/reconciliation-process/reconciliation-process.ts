@@ -179,8 +179,6 @@ export class ReconciliationProcess implements ConfirmLeave {
   protected readonly validationError = signal<string | null>(null);
   // Conteos de la carga del reporte (incorporados, omitidos por duplicado y con error).
   protected readonly loadResults = signal<readonly BankReportImport[]>([]);
-  // Oculta por ahora la tarjeta "Resultado de la carga" (falta definir dónde mostrarla).
-  protected readonly showLoadResult = false;
   private validationSub: Subscription | null = null;
   private readSub: Subscription | null = null;
   private confirmSub: Subscription | null = null;

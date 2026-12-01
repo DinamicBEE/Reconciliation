@@ -140,6 +140,13 @@ export class UserDetail {
     ubicaciones.setValue(this.catalog.pruneUbicaciones(ubicaciones.value, ids));
   }
 
+  // Sin subsidiaria elegida, Ubicaciones queda bloqueado.
+  private readonly lockUbicaciones = effect(() => {
+    const ubicaciones = this.orgForm.controls.ubicacionIds;
+    if (this.editSubsidiariaIds().length) ubicaciones.enable({ emitEvent: false });
+    else ubicaciones.disable({ emitEvent: false });
+  });
+
   // Detalle `GET /users/{id}` keyed en `backendUserId`, no en `user()` (evita el ciclo).
   // Ver docs/codigo/usuarios-pantallas.md#detalle-carga
   private readonly backendUserId = computed(() => {

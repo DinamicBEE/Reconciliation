@@ -62,6 +62,13 @@ export class OrganizationCatalogService {
   readonly departamentos = computed(() => this.options('departamentos'));
   readonly areas = computed(() => this.options('areas'));
 
+  /** La relación ubicación → subsidiaria (`GET /catalogs/ubicaciones`) ya llegó. */
+  readonly ubicacionesReady = computed(() => {
+    const status = this.resources.ubicaciones.status();
+    return status === 'resolved' || status === 'local';
+  });
+  readonly ubicacionesLoading = computed(() => this.resources.ubicaciones.isLoading());
+
   /** Algún catálogo con una petición en vuelo (`loading`) o fallida en el último intento (`loadFailed`). */
   readonly loading = computed(() => ORGANIZATION_CATALOG_KINDS.some((kind) => this.resources[kind].isLoading()));
   readonly loadFailed = computed(() => ORGANIZATION_CATALOG_KINDS.some((kind) => !!this.resources[kind].error()));
@@ -97,19 +104,36 @@ export class OrganizationCatalogService {
     return this.options(kind).find((entry) => entry.id === id) ?? null;
   }
 
-  /** Ubicaciones de las subsidiarias indicadas; sin subsidiarias elegidas, todas. */
+  /** Ubicaciones de las subsidiarias indicadas; sin subsidiarias elegidas, ninguna. */
   ubicacionesFor(subsidiariaIds: readonly number[]): readonly UbicacionCatalogEntry[] {
-    const all = this.ubicaciones();
-    return subsidiariaIds.length ? all.filter((u) => subsidiariaIds.includes(u.subsidiariaId)) : all;
+    return subsidiariaIds.length ? this.ubicaciones().filter((u) => subsidiariaIds.includes(u.subsidiariaId)) : [];
+  }
+
+  /**
+   * Tiendas de `stores` (p. ej. las de la sesión) que pertenecen a la subsidiaria.
+   *
+   * @returns `[]` sin subsidiaria elegida o mientras la relación no llega: nunca las de otra empresa.
+   * @see docs/codigo/catalogos.md#empresa-y-tienda
+   */
+  storesOfCompany<T extends { id: number }>(companyId: number | null, stores: readonly T[]): T[] {
+    if (companyId === null || !this.ubicacionesReady()) return [];
+    const companyOf = new Map(this.ubicaciones().map((u) => [u.id, u.subsidiariaId]));
+    return stores.filter((store) => companyOf.get(store.id) === companyId);
+  }
+
+  /** Subsidiaria de la ubicación; `null` si la relación no llegó o no la conoce. */
+  companyOf(ubicacionId: number): number | null {
+    return this.ubicaciones().find((u) => u.id === ubicacionId)?.subsidiariaId ?? null;
   }
 
   /**
    * Quita las ubicaciones que no pertenecen a ninguna de `subsidiariaIds` (al deseleccionar una subsidiaria).
    *
-   * @returns Copia de `ubicacionIds` sin cambios si no hay subsidiarias elegidas o catálogo cargado.
+   * @returns Sin subsidiarias elegidas, ninguna; sin catálogo cargado, la copia sin cambios.
    */
   pruneUbicaciones(ubicacionIds: readonly number[], subsidiariaIds: readonly number[]): number[] {
-    if (!subsidiariaIds.length || !this.ubicaciones().length) return [...ubicacionIds];
+    if (!this.ubicaciones().length) return [...ubicacionIds];
+    if (!subsidiariaIds.length) return [];
     return ubicacionIds.filter((id) => {
       const ubicacion = this.ubicaciones().find((u) => u.id === id);
       return !ubicacion || subsidiariaIds.includes(ubicacion.subsidiariaId);

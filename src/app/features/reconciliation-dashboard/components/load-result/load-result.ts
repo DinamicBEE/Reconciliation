@@ -4,8 +4,9 @@ import { NzCardModule } from 'ng-zorro-antd/card';
 import { BankReportImport } from '../../data/bank-report-api.service';
 
 /**
- * Resultado de cargar el reporte del banco (CU8 paso 6): incorporados, omitidos por duplicado y con error.
+ * Resultado de cargar un reporte del banco (CU8 paso 6): incorporados, omitidos por duplicado, con error y leídos.
  *
+ * @remarks Cuatro tarjetas con icono de semáforo; las líneas rechazadas se despliegan debajo.
  * @see docs/codigo/conciliacion.md#reportes-del-banco
  */
 @Component({
@@ -17,15 +18,6 @@ import { BankReportImport } from '../../data/bank-report-api.service';
 })
 export class LoadResult {
   readonly result = input.required<BankReportImport>();
-  readonly bankName = input<string | null>(null);
 
   protected readonly errorCount = computed(() => this.result().problems.length);
-
-  // dd/MM/yyyy – dd/MM/yyyy; vacío si el back no trae el rango.
-  protected readonly period = computed(() => {
-    const { transactionDateFrom: from, transactionDateTo: to } = this.result();
-    if (!from || !to) return '';
-    const fmt = (iso: string) => iso.split('-').reverse().join('/');
-    return from === to ? fmt(from) : `${fmt(from)} – ${fmt(to)}`;
-  });
 }

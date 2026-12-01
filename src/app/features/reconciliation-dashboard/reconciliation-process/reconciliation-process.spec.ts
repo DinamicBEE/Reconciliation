@@ -547,10 +547,11 @@ describe('ReconciliationProcess', () => {
       expect(ensureBanks).toHaveBeenCalledTimes(1);
     });
 
-    it('pinta el select "Banco o canal" habilitado, con su placeholder y sin banco elegido', async () => {
+    it('pinta el select "Banco o canal" habilitado, sin etiqueta visible, con su placeholder y sin banco elegido', async () => {
       await renderRun(null);
 
-      expect(el.querySelector('label[for="process-bank"]')?.textContent?.trim()).toBe('Banco o canal');
+      // Sin etiqueta visible: el placeholder dice qué elegir.
+      expect(el.querySelector('label[for="process-bank"]')).toBeNull();
       expect(bankSelect().textContent).toContain('Selecciona el banco del reporte');
       expect(bankSelect().classList.contains('ant-select-disabled')).toBe(false);
       expect(norm(sourceCard().querySelector('.process-source__subtitle')?.textContent)).toBe(
@@ -860,7 +861,7 @@ describe('ReconciliationProcess', () => {
 
       expect(norm(fixedBank()?.textContent)).toBe('Bancolombia');
       expect(el.querySelector('nz-select#process-bank')).toBeNull();
-      expect(el.querySelector('label[for="process-bank"]')?.textContent?.trim()).toBe('Banco o canal');
+      expect(el.querySelector('label[for="process-bank"]')).toBeNull();
       expect(selectValue()).toBe('BANCOLOMBIA');
     });
 
@@ -1075,10 +1076,9 @@ describe('ReconciliationProcess', () => {
       it('un archivo válido se agrega a la lista y deja vacíos el banco y la zona de carga', async () => {
         await drop(xlsx('banco-julio.xlsx'));
 
-        const records = formatNumber(12345, ACTIVE_COUNTRY.locale);
-        const amount = TestBed.runInInjectionContext(() => new MoneyPipe().transform(1234567.5));
+        // El detalle del reporte agregado solo muestra el nombre del archivo.
         expect(reportBanks()).toEqual(['Bancolombia']);
-        expect(reportDetails()).toEqual([`banco-julio.xlsx · ${records} registros · ${amount}`]);
+        expect(reportDetails()).toEqual(['banco-julio.xlsx']);
         expect(loadedBox()).toBeNull();
         expect(internals().bankFile()).toBeNull();
         expect(selectValue()).toBeNull();
@@ -1983,24 +1983,35 @@ describe('ReconciliationProcess', () => {
       expect(el.querySelector('app-load-result')).toBeNull();
     });
 
-    it('guarda la respuesta de la carga, pero la tarjeta "Resultado de la carga" está oculta', async () => {
+    it('guarda la respuesta de la carga y muestra la tarjeta "Resultado de la carga" con sus cifras', async () => {
       const loaded = { ...IMPORTED, transactionsRead: 5, inserted: 3, skipped: 1, problems: [{ row: 9, message: 'Fecha inválida' }] };
       upload$.next(loaded);
       upload$.complete();
       await settle();
 
       expect(internals().loadResults()).toEqual([loaded]);
-      expect(el.querySelector('app-load-result')).toBeNull();
+      const cards = el.querySelectorAll('app-load-result');
+      expect(cards.length).toBe(1);
+      const values = Array.from(cards[0].querySelectorAll('.load-result__metric')).map((m) => [
+        m.querySelector('dt')?.textContent?.trim(),
+        m.querySelector('dd')?.textContent?.trim(),
+      ]);
+      expect(values).toEqual([
+        ['Incorporados', '3'],
+        ['Omitidos por duplicado', '1'],
+        ['Con error', '1'],
+        ['Leídos', '5'],
+      ]);
     });
 
-    it('aunque falle el cruce conserva la respuesta de la carga (sin tarjeta)', async () => {
+    it('aunque falle el cruce conserva y muestra el resultado de la carga', async () => {
       bankReports.match.mockReturnValue(throwError(() => httpError(500)));
       upload$.next(IMPORTED);
       upload$.complete();
       await settle();
 
       expect(internals().loadResults()).toEqual([IMPORTED]);
-      expect(el.querySelector('app-load-result')).toBeNull();
+      expect(el.querySelectorAll('app-load-result').length).toBe(1);
     });
 
     it('muestra engranes en movimiento, el título de proceso y dos subtítulos', () => {

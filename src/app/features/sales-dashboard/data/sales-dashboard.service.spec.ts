@@ -63,6 +63,25 @@ const NO_FILTERS = {
   search: undefined,
 };
 
+// Doble de `OrganizationCatalogService` con el mismo contrato de la relación tienda → empresa.
+function organizationDouble(
+  relation: () => readonly UbicacionCatalogEntry[],
+  ready: () => boolean,
+  loading: () => boolean,
+  ensureLoaded: unknown,
+) {
+  const companyOf = (id: number) => relation().find((u) => u.id === id)?.subsidiariaId ?? null;
+  return {
+    ubicaciones: relation,
+    ubicacionesReady: ready,
+    ubicacionesLoading: loading,
+    ensureLoaded,
+    companyOf,
+    storesOfCompany: <T extends { id: number }>(companyId: number | null, stores: readonly T[]) =>
+      companyId === null || !ready() ? [] : stores.filter((s) => companyOf(s.id) === companyId),
+  };
+}
+
 describe('SalesDashboardService', () => {
   let service: SalesDashboardService;
   let api: {
@@ -73,8 +92,10 @@ describe('SalesDashboardService', () => {
   // Ámbito de la sesión: por defecto sin ubicaciones (todas).
   let ubicaciones: WritableSignal<readonly CatalogEntry[]>;
   let subsidiarias: WritableSignal<readonly CatalogEntry[]>;
-  // Relación tienda → empresa (`GET /catalogs/ubicaciones`); vacía = sin cargar.
+  // Relación tienda → empresa (`GET /catalogs/ubicaciones`); por defecto aún no llega.
   let relation: WritableSignal<readonly UbicacionCatalogEntry[]>;
+  let relationReady: WritableSignal<boolean>;
+  let relationLoading: WritableSignal<boolean>;
   let ensureOrganization: ReturnType<typeof vi.fn>;
 
   beforeEach(() => {
@@ -88,13 +109,18 @@ describe('SalesDashboardService', () => {
     ubicaciones = signal<readonly CatalogEntry[]>([]);
     subsidiarias = signal<readonly CatalogEntry[]>([]);
     relation = signal<readonly UbicacionCatalogEntry[]>([]);
+    relationReady = signal(false);
+    relationLoading = signal(false);
     ensureOrganization = vi.fn();
     TestBed.configureTestingModule({
       providers: [
         SalesDashboardService,
         { provide: SalesApiService, useValue: api },
         { provide: CatalogService, useValue: { ubicaciones: ubicaciones.asReadonly(), subsidiarias: subsidiarias.asReadonly() } },
-        { provide: OrganizationCatalogService, useValue: { ubicaciones: relation.asReadonly(), ensureLoaded: ensureOrganization } },
+        {
+          provide: OrganizationCatalogService,
+          useValue: organizationDouble(relation, relationReady, relationLoading, ensureOrganization),
+        },
       ],
     });
     service = TestBed.inject(SalesDashboardService);
@@ -113,6 +139,15 @@ describe('SalesDashboardService', () => {
 
   const lastParams = () => api.list.mock.calls.at(-1)![0];
 
+  // Sesión con la tienda 7 de la empresa 1 (relación cargada); elige esa empresa y esa tienda.
+  function chooseStore7(): void {
+    ubicaciones.set([{ id: 7, nombre: 'Centro' }]);
+    relation.set([{ id: 7, nombre: 'Centro', subsidiariaId: 1 }]);
+    relationReady.set(true);
+    service.setSubsidiariaFilter(1);
+    service.setStoreFilter(7);
+  }
+
   describe('filtro inicial por el ámbito de la sesión', () => {
     // Servicio nuevo con el ámbito que el test fijó antes de crearlo.
     const fresh = () => TestBed.runInInjectionContext(() => new SalesDashboardService());
@@ -122,14 +157,43 @@ describe('SalesDashboardService', () => {
       expect(service.subsidiariaFilter()).toBe('all');
     });
 
-    it('con una sola ubicación arranca filtrado por ella y la consulta inicial la manda', () => {
+    it('con una sola ubicación arranca filtrado por ella y, al llegar la relación, fija su empresa y la manda', () => {
       ubicaciones.set([{ id: 42, nombre: 'Chapinero' }]);
       const scoped = fresh();
-
       expect(scoped.storeFilter()).toBe(42);
+      expect(scoped.subsidiariaFilter()).toBe('all');
+
+      relation.set([{ id: 42, nombre: 'Chapinero', subsidiariaId: 5 }]);
+      relationReady.set(true);
+      TestBed.tick();
+
+      expect(scoped.subsidiariaFilter()).toBe(5);
+      expect(scoped.effectiveStore()).toBe(42);
       flushQuery();
       // Consultan los dos servicios: el del beforeEach (todas) y el nuevo (la ubicación).
       expect(api.list.mock.calls.map(([params]) => params.store)).toEqual(expect.arrayContaining([undefined, 42]));
+    });
+
+    it('con una sola ubicación y una sola empresa manda la tienda aunque la relación no haya llegado', () => {
+      subsidiarias.set([{ id: 5, nombre: 'Coctel del Mar' }]);
+      ubicaciones.set([{ id: 42, nombre: 'Chapinero' }]);
+      relationLoading.set(true);
+      const scoped = fresh();
+
+      expect(scoped.companyStores()).toEqual([]);
+      expect(scoped.effectiveStore()).toBe(42);
+      expect(scoped.filters().store).toBe(42);
+    });
+
+    it('si la relación no conoce la ubicación única, la empresa sigue en todas', () => {
+      ubicaciones.set([{ id: 42, nombre: 'Chapinero' }]);
+      const scoped = fresh();
+
+      relation.set([{ id: 7, nombre: 'Centro', subsidiariaId: 5 }]);
+      relationReady.set(true);
+      TestBed.tick();
+
+      expect(scoped.subsidiariaFilter()).toBe('all');
     });
 
     it('con varias ubicaciones arranca con todas', () => {
@@ -231,6 +295,7 @@ describe('SalesDashboardService', () => {
     beforeEach(() => flushQuery());
 
     it('traduce tienda, estado y medio de pago a sus ids y vuelve a la página 1', () => {
+      chooseStore7();
       service.setPage(3);
       service.setStoreFilter(7);
       service.setStatusFilter(10);
@@ -242,8 +307,9 @@ describe('SalesDashboardService', () => {
     });
 
     it('"all" no viaja al backend', () => {
-      service.setStoreFilter(7);
-      service.setStoreFilter('all');
+      chooseStore7();
+      // Con empresa no hay "Todas" en tienda: se vuelve a "Todas las empresas".
+      service.setSubsidiariaFilter('all');
       service.setStatusFilter('all');
       service.setTenderMediaFilter('all');
       expect(service.filters()).toEqual(NO_FILTERS);
@@ -283,15 +349,32 @@ describe('SalesDashboardService', () => {
       expect(lastParams()).toMatchObject({ search: 'Ana', page: 1 });
     });
 
-    it('el filtro de empresa no viaja al backend pero vuelve a la página 1', () => {
+    it('una empresa sin tiendas en la sesión vuelve a la página 1 y no consulta al backend', () => {
+      relationReady.set(true);
       service.setPage(2);
       flushQuery();
+      const calls = api.list.mock.calls.length;
       service.setSubsidiariaFilter(5);
       flushQuery();
 
       expect(service.subsidiariaFilter()).toBe(5);
-      expect(lastParams()).toEqual({ ...NO_FILTERS, page: 1, pageSize: 10 });
-      expect('subsidiaria' in lastParams()).toBe(false);
+      expect(service.page()).toBe(1);
+      // Sin tiendas de esa empresa no hay qué pedir: la tabla queda vacía.
+      expect(api.list.mock.calls.length).toBe(calls);
+      expect(service.rows()).toEqual([]);
+      expect(service.total()).toBe(0);
+    });
+
+    it('con empresa elegida y la relación en camino no consulta (no trae ventas de otras empresas)', () => {
+      service.setSubsidiariaFilter(5);
+      relationReady.set(false);
+      flushQuery();
+      const calls = api.list.mock.calls.length;
+      service.setPage(3);
+      flushQuery();
+
+      expect(service.scopePending()).toBe(true);
+      expect(api.list.mock.calls.length).toBe(calls);
     });
   });
 
@@ -310,6 +393,7 @@ describe('SalesDashboardService', () => {
     beforeEach(() => {
       ubicaciones.set(STORES);
       relation.set(RELATION);
+      relationReady.set(true);
       flushQuery();
     });
 
@@ -319,11 +403,19 @@ describe('SalesDashboardService', () => {
       expect(ensureOrganization).toHaveBeenCalledTimes(1);
     });
 
-    it('con "Todas las empresas" ofrece todas las tiendas y la tienda elegida viaja tal cual', () => {
-      expect(ids(service.companyStores())).toEqual([7, 8, 9]);
+    it('con "Todas las empresas" no ofrece tiendas y no manda tienda', () => {
+      expect(service.companyStores()).toEqual([]);
+      expect(service.effectiveStore()).toBe('all');
+      expect(service.filters().store).toBeUndefined();
+    });
+
+    it('con "Todas las empresas" una tienda fija no viaja hasta conocer su empresa', () => {
+      service.setStoreFilter(8);
       expect(service.effectiveStore()).toBe('all');
 
-      service.setStoreFilter(8);
+      // Con la relación ya cargada, el effect fija la empresa de esa tienda.
+      TestBed.tick();
+      expect(service.subsidiariaFilter()).toBe(2);
       expect(service.effectiveStore()).toBe(8);
     });
 
@@ -342,8 +434,8 @@ describe('SalesDashboardService', () => {
     });
 
     it('si la tienda elegida pertenece a la empresa, se respeta', () => {
-      service.setStoreFilter(9);
       service.setSubsidiariaFilter(1);
+      service.setStoreFilter(9);
       flushQuery();
 
       expect(service.effectiveStore()).toBe(9);
@@ -351,8 +443,8 @@ describe('SalesDashboardService', () => {
     });
 
     it('si la tienda elegida es de otra empresa, viaja la primera de la empresa elegida', () => {
-      service.setStoreFilter(8);
       service.setSubsidiariaFilter(1);
+      service.setStoreFilter(8);
       flushQuery();
 
       expect(service.storeFilter()).toBe(8);
@@ -369,19 +461,42 @@ describe('SalesDashboardService', () => {
       expect(service.filters().store).toBeUndefined();
     });
 
-    it('sin la relación cargada no acota: ofrece todas las tiendas', () => {
+    it('mientras la relación carga no ofrece tiendas de ninguna empresa y lo marca como cargando', () => {
       relation.set([]);
+      relationReady.set(false);
+      relationLoading.set(true);
       service.setSubsidiariaFilter(2);
 
-      expect(ids(service.companyStores())).toEqual([7, 8, 9]);
+      expect(service.companyStores()).toEqual([]);
+      expect(service.storesLoading()).toBe(true);
+
+      relation.set(RELATION);
+      relationReady.set(true);
+      relationLoading.set(false);
+
+      expect(ids(service.companyStores())).toEqual([8]);
+      expect(service.effectiveStore()).toBe(8);
+      expect(service.storesLoading()).toBe(false);
     });
 
-    it('al volver a "Todas las empresas" la tienda elegida vuelve a mandar', () => {
-      service.setStoreFilter(8);
+    it('cambiar de empresa vuelve la tienda a "Todas" y viaja la primera de la nueva', () => {
       service.setSubsidiariaFilter(1);
+      service.setStoreFilter(9);
+
+      service.setSubsidiariaFilter(2);
+
+      expect(service.storeFilter()).toBe('all');
+      expect(service.effectiveStore()).toBe(8);
+    });
+
+    it('al volver a "Todas las empresas" la tienda vuelve a "Todas" y no viaja', () => {
+      service.setSubsidiariaFilter(1);
+      service.setStoreFilter(9);
       service.setSubsidiariaFilter('all');
 
-      expect(service.effectiveStore()).toBe(8);
+      expect(service.storeFilter()).toBe('all');
+      expect(service.effectiveStore()).toBe('all');
+      expect(service.filters().store).toBeUndefined();
     });
   });
 
@@ -389,7 +504,7 @@ describe('SalesDashboardService', () => {
     beforeEach(() => flushQuery());
 
     it('cambiar de página conserva filtros y tamaño', () => {
-      service.setStoreFilter(7);
+      chooseStore7();
       service.setPage(4);
       flushQuery();
       expect(lastParams()).toMatchObject({ store: 7, page: 4, pageSize: 10 });
@@ -423,7 +538,7 @@ describe('SalesDashboardService', () => {
 
     it('reload repite la misma consulta', () => {
       flushQuery();
-      service.setStoreFilter(7);
+      chooseStore7();
       flushQuery();
       const before = lastParams();
 
@@ -436,7 +551,7 @@ describe('SalesDashboardService', () => {
 
   describe('exportación', () => {
     it('pide todas las filas con los filtros actuales, sin paginación', () => {
-      service.setStoreFilter(7);
+      chooseStore7();
       service.setSearch(' x ');
       let rows: SaleListItem[] | undefined;
       service.exportRows().subscribe((r) => (rows = r));

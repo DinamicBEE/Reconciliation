@@ -76,11 +76,12 @@ export class SalesDashboard {
   protected readonly exporting = signal(false);
 
   // Ubicaciones del login en la empresa elegida; su id es el `store` de `GET /sales`.
-  // Con una empresa no hay "Todas": el back recibe una sola tienda.
-  protected readonly storeOptions = computed<{ value: StoreFilter; label: string }[]>(() => [
-    ...(this.service.subsidiariaFilter() === 'all' ? [{ value: 'all' as const, label: this.country.vocabulary.allLocations }] : []),
-    ...this.service.companyStores().map((u) => ({ value: u.id, label: u.nombre })),
-  ]);
+  // Sin empresa el select queda bloqueado en "Todas"; con empresa no hay "Todas" (el back recibe una tienda).
+  protected readonly storeOptions = computed<{ value: StoreFilter; label: string }[]>(() =>
+    this.service.subsidiariaFilter() === 'all'
+      ? [{ value: 'all' as const, label: this.country.vocabulary.allLocations }]
+      : this.service.companyStores().map((u) => ({ value: u.id, label: u.nombre })),
+  );
 
   // Subsidiarias del login: el filtro se resuelve en el front acotando las tiendas.
   protected readonly subsidiariaOptions = computed<{ value: SubsidiariaFilter; label: string }[]>(() => [

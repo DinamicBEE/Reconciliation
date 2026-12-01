@@ -26,9 +26,8 @@ describe('LoadResult', () => {
   let fixture: ComponentFixture<LoadResult>;
   let el: HTMLElement;
 
-  async function render(result: BankReportImport, bankName: string | null = null): Promise<void> {
+  async function render(result: BankReportImport): Promise<void> {
     fixture.componentRef.setInput('result', result);
-    fixture.componentRef.setInput('bankName', bankName);
     await fixture.whenStable();
   }
 
@@ -45,32 +44,13 @@ describe('LoadResult', () => {
     );
   const metric = (label: string) =>
     Array.from(el.querySelectorAll<HTMLElement>('.load-result__metric')).find((m) => norm(m.querySelector('dt')?.textContent) === label)!;
-  const summary = () => el.querySelector<HTMLElement>('[role="status"]');
+  // La card que contiene la métrica (para revisar su color e icono).
+  const card = (label: string) => metric(label).closest<HTMLElement>('nz-card')!;
 
-  it('muestra el título, el banco, el archivo y el periodo de los movimientos', async () => {
-    await render(imported(), 'Bancolombia');
-
-    expect(norm(el.querySelector('.load-result__title')?.textContent)).toBe('Resultado de la carga');
-    expect(norm(el.querySelector('.load-result__subtitle')?.textContent)).toBe('Bancolombia · bancolombia_Reporte.xlsx · 05/09/2026 – 12/09/2026');
-  });
-
-  it('sin nombre de banco usa el código; sin rango omite el periodo', async () => {
-    await render(imported({ transactionDateFrom: null, transactionDateTo: '2026-09-12' }));
-
-    expect(norm(el.querySelector('.load-result__subtitle')?.textContent)).toBe('BANCOLOMBIA · bancolombia_Reporte.xlsx');
-  });
-
-  it('un rango de un solo día muestra una sola fecha', async () => {
-    await render(imported({ transactionDateFrom: '2026-09-05', transactionDateTo: '2026-09-05' }));
-
-    expect(norm(el.querySelector('.load-result__subtitle')?.textContent)).toContain('· 05/09/2026');
-    expect(norm(el.querySelector('.load-result__subtitle')?.textContent)).not.toContain('–');
-  });
-
-  it('muestra leídos, incorporados, omitidos por duplicado y con error', async () => {
+  it('muestra incorporados, omitidos por duplicado, con error y leídos, en ese orden', async () => {
     await render(imported());
 
-    expect(Object.keys(metrics())).toEqual(['Leídos', 'Incorporados', 'Omitidos por duplicado', 'Con error']);
+    expect(Object.keys(metrics())).toEqual(['Incorporados', 'Omitidos por duplicado', 'Con error', 'Leídos']);
     expect(metrics()['Omitidos por duplicado']).toBe('8');
     expect(metrics()['Con error']).toBe('2');
     // El separador de miles depende del locale del país; solo se comparan los dígitos.
@@ -78,16 +58,42 @@ describe('LoadResult', () => {
     expect(metrics()['Incorporados'].replace(/\D/g, '')).toBe('1240');
   });
 
-  it('anuncia cuántos movimientos se incorporaron en un role="status"', async () => {
-    await render(imported({ transactionsRead: 4, inserted: 3 }));
+  it('no repite encabezado ni resumen: solo las cuatro tarjetas', async () => {
+    await render(imported());
 
-    expect(norm(summary()?.textContent)).toBe('Se incorporaron 3 de 4 movimientos leídos.');
+    expect(el.querySelectorAll('nz-card').length).toBe(4);
+    expect(el.querySelector('.load-result__title, .load-result__subtitle, [role="status"]')).toBeNull();
   });
 
-  it('si el reporte ya estaba cargado lo avisa en lugar del resumen', async () => {
-    await render(imported({ alreadyLoaded: true, inserted: 0, skipped: 1250 }));
+  it('cada tarjeta lleva el color de su resultado', async () => {
+    await render(imported());
 
-    expect(norm(summary()?.textContent)).toBe('Este reporte ya estaba cargado: se ligó a la conciliación sin guardarlo otra vez.');
+    expect(card('Incorporados').classList).toContain('status-card-success');
+    expect(card('Omitidos por duplicado').classList).toContain('status-card-warning');
+    expect(card('Con error').classList).toContain('status-card-error');
+    expect(card('Leídos').classList).toContain('status-card-neutral');
+  });
+
+  it('el icono va a la izquierda de la etiqueta y el valor, oculto para lectores de pantalla', async () => {
+    await render(imported());
+
+    for (const label of ['Incorporados', 'Omitidos por duplicado', 'Con error', 'Leídos']) {
+      const body = card(label).querySelector('.status-card__body')!;
+      const [icon, text] = Array.from(body.children);
+      expect(icon.classList).toContain('status-card__icon');
+      expect(icon.querySelector('svg')?.getAttribute('aria-hidden')).toBe('true');
+      expect(text).toBe(metric(label));
+    }
+  });
+
+  it('cada tarjeta es su propio <dl> con la etiqueta arriba del valor', async () => {
+    await render(imported());
+
+    for (const label of ['Incorporados', 'Omitidos por duplicado', 'Con error', 'Leídos']) {
+      const list = metric(label);
+      expect(list.tagName).toBe('DL');
+      expect(Array.from(list.children).map((c) => c.tagName)).toEqual(['DT', 'DD']);
+    }
   });
 
   it('las líneas rechazadas van en un <details> cerrado y "Con error" se resalta', async () => {

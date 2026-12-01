@@ -1,27 +1,7 @@
+@use '../../../../shared/styles/status-card';
+
 :host {
   display: block;
-}
-
-.load-result__head {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.load-result__title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--color-foreground);
-}
-
-.load-result__subtitle,
-.load-result__summary {
-  font-size: 13px;
-  color: var(--color-muted-foreground);
-}
-
-.load-result__summary {
-  margin: 12px 0 16px;
 }
 
 // 4 métricas en fila; 2 por fila en pantallas angostas.
@@ -36,10 +16,14 @@
   }
 }
 
+// Etiqueta y valor en columna, centrados en el espacio que deja el icono.
 .load-result__metric {
   display: flex;
+  flex: 1;
   flex-direction: column;
   gap: 4px;
+  align-items: center;
+  margin: 0;
 
   dt {
     font-size: 13px;
@@ -50,7 +34,7 @@
     margin: 0;
     font-size: 20px;
     font-weight: 700;
-    color: var(--color-foreground);
+    //color: var(--color-foreground);
   }
 }
 

@@ -134,16 +134,13 @@ export class ReconciliationDashboard {
   protected readonly companyOptions = computed(() =>
     this.catalog.subsidiarias().map((s) => ({ value: s.id, label: s.nombre })),
   );
-  // Solo las tiendas de la empresa elegida; sin la relación cargada, las de la sesión.
-  protected readonly storeOptions = computed(() => {
-    const companyId = this.newCompanyId();
-    if (companyId === null) return [];
-    const companyOf = new Map(this.organization.ubicaciones().map((u) => [u.id, u.subsidiariaId]));
-    return this.catalog
-      .ubicaciones()
-      .filter((u) => companyOf.size === 0 || companyOf.get(u.id) === companyId)
-      .map((u) => ({ value: u.id, label: u.nombre }));
-  });
+  // Solo las tiendas de la sesión que son de la empresa elegida (ninguna mientras llega la relación).
+  protected readonly storeOptions = computed(() =>
+    this.organization
+      .storesOfCompany(this.newCompanyId(), this.catalog.ubicaciones())
+      .map((u) => ({ value: u.id, label: u.nombre })),
+  );
+  protected readonly storesLoading = this.organization.ubicacionesLoading;
 
   protected readonly newModalOpen = signal(false);
   protected readonly newCompanyId = signal<number | null>(null);
