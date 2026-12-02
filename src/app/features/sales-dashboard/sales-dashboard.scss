@@ -1,7 +1,6 @@
 @use '../../shared/styles/toolbar';
 @use '../../shared/styles/data-table';
 @use '../../shared/styles/info-fields';
-@use '../../shared/styles/row-actions';
 
 .sales-dashboard {
   display: flex;
@@ -11,10 +10,35 @@
 
 
 
-// Nota crédito excluida de NetSuite: texto normal bajo el folio (la celda es monoespaciada).
-.sale-excluded {
-  font-family: var(--font-body);
-  white-space: nowrap;
+
+// --- Tabla: cabe en la card sin scroll horizontal ------------------------------
+// Las etiquetas largas ("Excluida — registro manual") parten línea en vez de ensanchar la columna.
+.sales-table nz-tag {
+  margin-inline-end: 0;
+}
+
+.sales-table nz-tag:not(.sales-table__doc-tag) {
+  white-space: normal;
+  max-width: 120px;
+}
+
+.sales-table__doc-tag {
+  margin-top: 4px;
+}
+
+// 9 columnas en una card de escritorio de 1024px: texto a 13px y padding lateral más corto.
+.sales-table ::ng-deep {
+  .ant-table-thead > tr > th,
+  .ant-table-tbody > tr > td {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+
+  // Los importes van uno junto a otro: más aire a la izquierda.
+  .ant-table-thead > tr > th.text-right,
+  .ant-table-tbody > tr > td.text-right {
+    padding-inline-start: 8px;
+  }
 }
 
 // --- Drawer de detalle de venta --------------------------------------------
@@ -131,6 +155,22 @@
   display: inline-flex;
   align-items: center;
   gap: 4px;
+}
+
+// Valor corto que debe leerse completo (tipo de error de NetSuite): parte la línea en vez de cortarse.
+.sale-drawer__wrap {
+  white-space: normal;
+}
+
+// Motivo de NetSuite: texto libre que puede ser largo, sobre fondo atenuado.
+.sale-drawer__integration-message {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--color-muted);
+  color: var(--color-foreground);
+  font-size: 13px;
+  overflow-wrap: anywhere;
 }
 
 .sale-drawer__note {

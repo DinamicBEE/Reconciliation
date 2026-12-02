@@ -67,8 +67,8 @@ Código: `src/app/features/user-management/data/role-code.util.ts`.
 <a id="pantalla-roles-y-permisos"></a>
 ## Pantalla "Roles y permisos"
 
-- Un rol por fila (`GET /roles` vía `AccessCatalogService`) con sus permisos por defecto (descripción
-  de `GET /permissions`) y las personas que lo tienen. Las personas salen de
+- Un rol por fila (`GET /roles` vía `AccessCatalogService`) con su descripción bajo el código (si
+  tiene), sus permisos por defecto (descripción de `GET /permissions`) y las personas que lo tienen. Las personas salen de
   `UserManagementService.allUsers`, la misma colección de "Administración de usuarios"; al entrar
   se sincroniza con `GET /users` para ver roles y altas hechos fuera de la sesión.
 - Exige `manage_roles` (permiso, no rol: un DEV limpio no tiene roles predefinidos).
@@ -82,8 +82,12 @@ Código: `src/app/features/user-management/roles-permissions/roles-permissions.*
 <a id="alta-y-edicion-de-rol"></a>
 ## Alta y edición de un rol
 
-- Nombre + permisos agrupados por módulo (`GET /permissions`); nunca una lista propia del front.
-  Exige `manage_roles`.
+- Nombre, descripción opcional y permisos agrupados por módulo (`GET /permissions`); nunca una
+  lista propia del front. Exige `manage_roles`.
+- **Descripción** (DED CU6 paso 6): texto libre, opcional, máximo 300 caracteres (límite del front;
+  el back no fija uno). En el alta se envía solo si no está vacía; en la edición, solo si cambió, y
+  `''` la borra (el back guarda `null` con una vacía y no toca nada si no llega). El `textarea` crece
+  con el texto con `field-sizing: content` (mejora progresiva: sin soporte queda fijo con scroll).
 - **Alta** (`/gestion-de-roles/nuevo` → `POST /roles`): el nombre se valida como el backend
   (`existsByNameIgnoreCaseAndEnabledTrue`): no puede repetir el de otro rol activo, sin espacios
   sobrantes ni distinción de mayúsculas; los acentos sí cuentan. Los roles dados de baja no
@@ -92,7 +96,7 @@ Código: `src/app/features/user-management/roles-permissions/roles-permissions.*
 - **Edición** (`/gestion-de-roles/:code`): precarga con `GET /roles/{code}` (`rxResource`,
   ADR-0002 punto 3), guarda con `PATCH /roles/{code}` solo lo que cambió y da de baja con
   `DELETE /roles/{code}` (deshabilitada mientras alguien tenga el rol). El único `effect`
-  sincroniza el `FormControl` del nombre con el rol cargado (ADR-0002, punto 6).
+  sincroniza los `FormControl` de nombre y descripción con el rol cargado (ADR-0002, punto 6).
 - Editar los permisos se propaga a quienes tienen el rol (lo explica el modal de confirmación).
   Tras guardar se recargan el catálogo y la lista de usuarios y, si la sesión propia tiene el
   rol, se renueva la sesión para que los permisos se vean de inmediato.

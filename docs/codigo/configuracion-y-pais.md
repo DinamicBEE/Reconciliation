@@ -17,7 +17,9 @@ Convención: [README](README.md).
 - `provideCountry()` fija `LOCALE_ID` (es-MX: miles con coma y punto decimal; es-CO: miles con
   punto y coma decimal), la moneda por defecto y el perfil fiscal y de vocabulario (ver
   [#perfil-de-pais](#perfil-de-pais)).
-- ng-zorro no tiene i18n para es-MX ni es-CO, por eso sus textos internos usan `es_ES`.
+- ng-zorro no tiene i18n para es-MX ni es-CO, por eso sus textos internos usan `es_ES`, con un
+  ajuste propio (`NZ_LOCALE` en `app.config.ts`): el selector de tamaño de página dice "10 líneas"
+  en vez de "10 / página" en todas las tablas paginadas.
 - `index.html` carga la hoja de tema de ng-zorro en `#nz-theme-link`; `ThemeService` la
   intercambia en runtime entre claro y oscuro (ver [`layout-y-tema.md`](layout-y-tema.md)).
 

@@ -34,3 +34,18 @@ export function taxLabel(code: string): string {
   const name = DIAN_TAX_NAMES[code];
   return name ? `${name} (${code})` : code;
 }
+
+// Tipos de resultado de NetSuite (DED 7.29 y 7.32): quién actúa ante cada uno.
+const RESULT_TYPE_LABEL: Record<string, string> = {
+  recoverable: 'Error recuperable (se reintenta solo)',
+  functional: 'Error funcional (lo corrige el negocio)',
+  support: 'Error de soporte',
+  warning: 'Advertencia',
+  skipped: 'Omitida',
+  excluded: 'Excluida',
+};
+
+/** Texto del `resultType` de NetSuite; un tipo nuevo sale tal cual y `null` sin tipo. */
+export function resultTypeLabel(type: string | null): string | null {
+  return type ? (RESULT_TYPE_LABEL[type] ?? type) : null;
+}

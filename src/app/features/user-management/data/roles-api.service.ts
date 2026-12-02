@@ -12,6 +12,8 @@ import { RoleDto } from '../../../core/auth/access-catalog.service';
  */
 export interface CreateRoleRequest {
   name: string;
+  /** Opcional; vacía o sin enviar = sin descripción. */
+  description?: string;
   permissions: string[];
 }
 
@@ -23,6 +25,8 @@ export interface CreateRoleRequest {
  */
 export interface UpdateRoleRequest {
   name?: string;
+  /** `''` la borra; sin enviar no cambia. */
+  description?: string;
   permissions?: string[];
 }
 

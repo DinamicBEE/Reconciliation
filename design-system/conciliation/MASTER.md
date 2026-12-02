@@ -3329,6 +3329,38 @@ con breadcrumb, también cabe en 72px.
 6. **Error de carga:** `nzNoResult` cambia a "No se pudieron cargar…" y aparece "Reintentar" (icono + label) en
    el lugar del contador o junto a la búsqueda del Drawer.
 
+### Actualización: NetSuite en ventas, capturas del día y descripción del rol (DEV, seguimiento v4.0)
+
+1. **Estado de NetSuite** (`IntegrationStatusTag`, `shared/components`): `nz-tag` con el texto del back y
+   color por código: pendiente `default`, enviada `blue`, contabilizada `success`, con advertencia
+   `warning`, con error `error`, excluida `purple`. En "Resumen de venta" es la columna **"NetSuite"**
+   (la de conciliación pasa a llamarse **"Conciliación"**) y el campo "Contabilización" del drawer, para
+   toda venta. La nota crédito ya no lleva el subtítulo bajo el folio: lo dice su tag, con tooltip.
+2. **Filtro "NetSuite"**: `nz-select` con `[nzDropdownMatchSelectWidth]="false"` (los textos del back son
+   más largos que el control) y primera opción "NetSuite: todos".
+3. **Tabla de ventas sin scroll horizontal** (cabe desde 1024px): sin columna "Acciones" (la fila abre el
+   detalle con clic, Enter o Espacio), folio + fecha y hora en la celda principal (`.cell-title` +
+   `.cell-subtitle`), cliente truncado a 95px, texto 13px y `padding-inline` 4px (8px antes de cada
+   importe), y los tags de estado sin margen derecho, partiendo línea con máximo 120px.
+4. **Drawer "Integración con NetSuite"**: `.info-fields` (Cash Sale, contabilizada, código, tipo) y el
+   mensaje en un bloque `--color-muted` de radio 8px. Un valor que debe leerse completo (el tipo de error)
+   usa `.sale-drawer__wrap` en vez del `ellipsis` de `.info-field__value`.
+5. **"Capturas del día"**: botón de barra (icono de portapapeles + label) que abre un drawer al **60%**:
+   tienda y día (label 13px semibold + control), `nz-spin` "Consultando capturas…" en cada consulta
+   (con `aria-busy` y un `role="status"`), "No hay capturas el día dd/MM/yyyy" sin datos, un aviso ámbar con borde izquierdo de 4px (tokens
+   `--color-tag-warning-*`) y una `nz-table` `small` con filas expandibles (`nzExpand`). La serie de
+   folios va en un componente aparte (`FolioRanges`): **un `<thead>` dentro del contenido de `nz-table` se
+   toma como encabezado de la tabla externa** — gotcha encontrado al verificar.
+6. **`.chip--warning`** (`_chip.scss`): variante de aviso del chip de solo lectura con los tokens fijos de
+   tag (folios no recibidos > 0).
+7. **Descripción del rol**: `textarea` junto al nombre con contador "N / 300" y `field-sizing: content`
+   (2 a 6 líneas, `resize: vertical`). En "Roles y permisos" va como un `.cell-subtitle` más bajo el
+   código (máx. 320px).
+8. **Paginación**: el selector de tamaño dice **"10 líneas"** en toda la app (`NZ_LOCALE` en
+   `app.config.ts`, `Pagination.items_per_page`), en vez de "10 / página".
+9. **`color-scheme`** en `:root` (`light`) y `html.dark` (`dark`): las barras de scroll y los controles
+   nativos siguen el tema; antes salían claras en modo oscuro.
+
 ## Patrón: creación de roles (`/gestion-de-roles/nuevo`) + `nz-collapse` estándar
 
 `features/user-management/roles-permissions/role-create/` ("Nuevo rol", pantalla hija de

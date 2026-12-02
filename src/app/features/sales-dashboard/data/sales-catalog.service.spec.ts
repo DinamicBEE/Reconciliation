@@ -4,10 +4,12 @@ import { ApplicationRef, WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { AccessControlService } from '../../../core/auth/access-control.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { IntegrationStatus } from './sales-api.service';
 import { ReconciliationStatusOption, SalesCatalogService, TenderMediaOption } from './sales-catalog.service';
 
 const TENDER_MEDIA_URL = '/sales/catalogs/tender-media';
 const STATUSES_URL = '/sales/catalogs/reconciliation-statuses';
+const INTEGRATION_URL = '/sales/catalogs/integration-statuses';
 
 const TENDER_MEDIA: TenderMediaOption[] = [
   { id: 1, code: 'EF', description: 'Efectivo', pendingReview: false },
@@ -17,6 +19,11 @@ const TENDER_MEDIA: TenderMediaOption[] = [
 const STATUSES: ReconciliationStatusOption[] = [
   { id: 10, code: 'PENDING', description: 'Pendiente' },
   { id: 11, code: 'RECONCILED', description: 'Conciliado' },
+];
+
+const INTEGRATION: IntegrationStatus[] = [
+  { code: 'POSTED', description: 'Contabilizada' },
+  { code: 'EXCLUDED', description: 'Excluida' },
 ];
 
 describe('SalesCatalogService', () => {
@@ -62,10 +69,11 @@ describe('SalesCatalogService', () => {
     return req;
   }
 
-  async function loadBoth(service: SalesCatalogService): Promise<void> {
+  async function loadAll(service: SalesCatalogService): Promise<void> {
     ensureLoaded(service);
     expectGet(TENDER_MEDIA_URL).flush(TENDER_MEDIA);
     expectGet(STATUSES_URL).flush(STATUSES);
+    expectGet(INTEGRATION_URL).flush(INTEGRATION);
     await settle();
   }
 
@@ -78,6 +86,7 @@ describe('SalesCatalogService', () => {
       const service = setup();
       httpMock.expectNone(TENDER_MEDIA_URL);
       httpMock.expectNone(STATUSES_URL);
+      httpMock.expectNone(INTEGRATION_URL);
       expect(service.tenderMedia()).toEqual([]);
       expect(service.reconciliationStatuses()).toEqual([]);
       expect(service.loading()).toBe(false);
@@ -86,12 +95,14 @@ describe('SalesCatalogService', () => {
   });
 
   describe('ensureLoaded', () => {
-    it('pide los dos catálogos y los expone', async () => {
+    it('pide los tres catálogos y los expone', async () => {
       const service = setup();
-      await loadBoth(service);
+      await loadAll(service);
 
       expect(service.tenderMedia()).toEqual(TENDER_MEDIA);
       expect(service.reconciliationStatuses()).toEqual(STATUSES);
+      expect(service.integrationStatuses()).toEqual(INTEGRATION);
+      expect(service.integrationLoading()).toBe(false);
       expect(service.loading()).toBe(false);
       expect(service.loadFailed()).toBe(false);
     });
@@ -101,7 +112,9 @@ describe('SalesCatalogService', () => {
       ensureLoaded(service);
       const tenderMedia = expectGet(TENDER_MEDIA_URL);
       const statuses = expectGet(STATUSES_URL);
+      const integration = expectGet(INTEGRATION_URL);
       expect(service.loading()).toBe(true);
+      expect(service.integrationLoading()).toBe(true);
 
       tenderMedia.flush(TENDER_MEDIA);
       TestBed.tick();
@@ -110,8 +123,15 @@ describe('SalesCatalogService', () => {
       expect(service.loading()).toBe(true);
 
       statuses.flush(STATUSES);
-      await settle();
+      TestBed.tick();
+      await Promise.resolve();
+      // El catálogo de NetSuite tiene su propio indicador.
       expect(service.loading()).toBe(false);
+      expect(service.integrationLoading()).toBe(true);
+
+      integration.flush(INTEGRATION);
+      await settle();
+      expect(service.integrationLoading()).toBe(false);
     });
 
     it('sin sesión no pide nada', () => {
@@ -119,6 +139,7 @@ describe('SalesCatalogService', () => {
       ensureLoaded(service);
       httpMock.expectNone(TENDER_MEDIA_URL);
       httpMock.expectNone(STATUSES_URL);
+      httpMock.expectNone(INTEGRATION_URL);
       expect(service.tenderMedia()).toEqual([]);
     });
 
@@ -127,16 +148,18 @@ describe('SalesCatalogService', () => {
       ensureLoaded(service);
       httpMock.expectNone(TENDER_MEDIA_URL);
       httpMock.expectNone(STATUSES_URL);
+      httpMock.expectNone(INTEGRATION_URL);
       expect(service.reconciliationStatuses()).toEqual([]);
     });
 
     it('una segunda llamada sin fallos no vuelve a pedir', async () => {
       const service = setup();
-      await loadBoth(service);
+      await loadAll(service);
 
       ensureLoaded(service);
       httpMock.expectNone(TENDER_MEDIA_URL);
       httpMock.expectNone(STATUSES_URL);
+      httpMock.expectNone(INTEGRATION_URL);
       expect(service.tenderMedia()).toEqual(TENDER_MEDIA);
     });
   });
@@ -147,6 +170,7 @@ describe('SalesCatalogService', () => {
       ensureLoaded(service);
       expectGet(TENDER_MEDIA_URL).flush({ error: 'x' }, { status: 500, statusText: 'Server Error' });
       expectGet(STATUSES_URL).flush(STATUSES);
+      expectGet(INTEGRATION_URL).flush(INTEGRATION);
       await settle();
 
       expect(service.loadFailed()).toBe(true);
@@ -162,11 +186,13 @@ describe('SalesCatalogService', () => {
       ensureLoaded(service);
       expectGet(TENDER_MEDIA_URL).flush(TENDER_MEDIA);
       expectGet(STATUSES_URL).flush({}, { status: 0, statusText: 'Unknown Error' });
+      expectGet(INTEGRATION_URL).flush(INTEGRATION);
       await settle();
       expect(service.loadFailed()).toBe(true);
 
       ensureLoaded(service);
       httpMock.expectNone(TENDER_MEDIA_URL);
+      httpMock.expectNone(INTEGRATION_URL);
       expectGet(STATUSES_URL).flush(STATUSES);
       await settle();
 
@@ -176,10 +202,31 @@ describe('SalesCatalogService', () => {
     });
   });
 
+  describe('catálogo de NetSuite', () => {
+    it('si falla queda vacío sin marcar loadFailed y ensureLoaded lo reintenta', async () => {
+      const service = setup();
+      ensureLoaded(service);
+      expectGet(TENDER_MEDIA_URL).flush(TENDER_MEDIA);
+      expectGet(STATUSES_URL).flush(STATUSES);
+      expectGet(INTEGRATION_URL).flush({}, { status: 500, statusText: 'Server Error' });
+      await settle();
+
+      expect(service.integrationStatuses()).toEqual([]);
+      expect(service.loadFailed()).toBe(false);
+
+      ensureLoaded(service);
+      httpMock.expectNone(TENDER_MEDIA_URL);
+      httpMock.expectNone(STATUSES_URL);
+      expectGet(INTEGRATION_URL).flush(INTEGRATION);
+      await settle();
+      expect(service.integrationStatuses()).toEqual(INTEGRATION);
+    });
+  });
+
   describe('búsquedas', () => {
     it('findTenderMedia y findReconciliationStatus buscan por id', async () => {
       const service = setup();
-      await loadBoth(service);
+      await loadAll(service);
 
       expect(service.findTenderMedia(2)).toEqual(TENDER_MEDIA[1]);
       expect(service.findTenderMedia(99)).toBeNull();
@@ -197,13 +244,14 @@ describe('SalesCatalogService', () => {
   describe('cambios de sesión', () => {
     it('al cerrar sesión vuelve a vacío sin pedir nada', async () => {
       const service = setup();
-      await loadBoth(service);
+      await loadAll(service);
 
       authenticated.set(false);
       TestBed.tick();
 
       httpMock.expectNone(TENDER_MEDIA_URL);
       httpMock.expectNone(STATUSES_URL);
+      httpMock.expectNone(INTEGRATION_URL);
       expect(service.tenderMedia()).toEqual([]);
       expect(service.reconciliationStatuses()).toEqual([]);
       expect(service.loading()).toBe(false);
@@ -215,6 +263,7 @@ describe('SalesCatalogService', () => {
       ensureLoaded(service);
       const tenderMedia = expectGet(TENDER_MEDIA_URL);
       const statuses = expectGet(STATUSES_URL);
+      const integration = expectGet(INTEGRATION_URL);
 
       authenticated.set(false);
       TestBed.tick();
@@ -223,6 +272,7 @@ describe('SalesCatalogService', () => {
       // Desde Angular 22.3 el recurso aborta la carga en curso al quedar sin `params`.
       expect(tenderMedia.cancelled).toBe(true);
       expect(statuses.cancelled).toBe(true);
+      expect(integration.cancelled).toBe(true);
       await settle();
       expect(service.tenderMedia()).toEqual([]);
       expect(service.reconciliationStatuses()).toEqual([]);
@@ -230,7 +280,7 @@ describe('SalesCatalogService', () => {
 
     it('al volver a iniciar sesión pide de nuevo los catálogos ya solicitados', async () => {
       const service = setup();
-      await loadBoth(service);
+      await loadAll(service);
       authenticated.set(false);
       TestBed.tick();
 
@@ -238,6 +288,7 @@ describe('SalesCatalogService', () => {
       TestBed.tick();
       expectGet(TENDER_MEDIA_URL).flush([TENDER_MEDIA[0]]);
       expectGet(STATUSES_URL).flush([]);
+      expectGet(INTEGRATION_URL).flush(INTEGRATION);
       await settle();
 
       expect(service.tenderMedia()).toEqual([TENDER_MEDIA[0]]);

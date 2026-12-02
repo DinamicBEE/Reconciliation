@@ -12,11 +12,13 @@ import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzTagModule } from 'ng-zorro-antd/tag';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ReconciliationStatusTag } from '../../shared/components/reconciliation-status-tag/reconciliation-status-tag';
+import { IntegrationStatusTag } from '../../shared/components/integration-status-tag/integration-status-tag';
 import { COUNTRY_PROFILE } from '../../core/country/active-country';
 import { CatalogService } from '../../core/services/catalog.service';
 import { AccessControlService } from '../../core/auth/access-control.service';
 import {
   DateRangeFilter,
+  IntegrationFilter,
   SALES_PAGE_SIZE_OPTIONS,
   SalesDashboardService,
   StatusFilter,
@@ -24,14 +26,15 @@ import {
   SubsidiariaFilter,
   TenderMediaFilter,
 } from './data/sales-dashboard.service';
-import { SaleListItem } from './data/sales-api.service';
+import { IntegrationStatus, SaleListItem } from './data/sales-api.service';
 import { buildSaleListCsv } from './data/sale-list-export.util';
-import { cardLabel, customerDocumentLabel, dianCodesLabel, taxLabel } from './data/sale-detail.util';
+import { cardLabel, customerDocumentLabel, dianCodesLabel, resultTypeLabel, taxLabel } from './data/sale-detail.util';
 import { MoneyPipe } from '../../core/country/money.pipe';
 import { SalesCatalogService } from './data/sales-catalog.service';
 import { CaptureJobService } from './data/capture-job.service';
 import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { CaptureJobCard } from './capture-job-card/capture-job-card';
+import { CaptureHistory } from './capture-history/capture-history';
 
 /**
  * "Resumen de venta": tabla de `GET /sales` con filtros, exportación y "Reprocesar" por rango.
@@ -55,8 +58,10 @@ import { CaptureJobCard } from './capture-job-card/capture-job-card';
     NzTooltipModule,
     NzTagModule,
     ReconciliationStatusTag,
+    IntegrationStatusTag,
     ReprocessModal,
     CaptureJobCard,
+    CaptureHistory,
   ],
   providers: [SalesDashboardService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -76,14 +81,15 @@ export class SalesDashboard {
   protected readonly exporting = signal(false);
 
   // Ubicaciones del login en la empresa elegida; su id es el `store` de `GET /sales`.
-  // Sin empresa el select queda bloqueado en "Todas"; con empresa no hay "Todas" (el back recibe una tienda).
-  protected readonly storeOptions = computed<{ value: StoreFilter; label: string }[]>(() =>
-    this.service.subsidiariaFilter() === 'all'
-      ? [{ value: 'all' as const, label: this.country.vocabulary.allLocations }]
-      : this.service.companyStores().map((u) => ({ value: u.id, label: u.nombre })),
-  );
+  // Sin empresa el select queda bloqueado en "Todas"; con empresa, "Todas" son las de esa empresa.
+  protected readonly storeOptions = computed<{ value: StoreFilter; label: string }[]>(() => [
+    { value: 'all' as const, label: this.country.vocabulary.allLocations },
+    ...(this.service.subsidiariaFilter() === 'all'
+      ? []
+      : this.service.companyStores().map((u) => ({ value: u.id, label: u.nombre }))),
+  ]);
 
-  // Subsidiarias del login: el filtro se resuelve en el front acotando las tiendas.
+  // Subsidiarias del login; la elegida viaja a `GET /sales` como `subsidiary`.
   protected readonly subsidiariaOptions = computed<{ value: SubsidiariaFilter; label: string }[]>(() => [
     { value: 'all', label: 'Todas las empresas' },
     ...this.catalog.subsidiarias().map((s) => ({ value: s.id, label: s.nombre })),
@@ -95,6 +101,11 @@ export class SalesDashboard {
   protected readonly statusOptions = computed<{ value: StatusFilter; label: string }[]>(() => [
     { value: 'all', label: 'Todos los estados' },
     ...this.salesCatalog.reconciliationStatuses().map((s) => ({ value: s.id, label: s.description })),
+  ]);
+
+  protected readonly integrationOptions = computed<{ value: IntegrationFilter; label: string }[]>(() => [
+    { value: 'all', label: 'NetSuite: todos' },
+    ...this.salesCatalog.integrationStatuses().map((s) => ({ value: s.code, label: s.description })),
   ]);
 
   // `pendingReview`: código del POS que llegó en una venta sin estar sembrado.
@@ -132,6 +143,10 @@ export class SalesDashboard {
     this.service.setStatusFilter(value);
   }
 
+  protected onIntegrationFilterChange(value: IntegrationFilter): void {
+    this.service.setIntegrationFilter(value);
+  }
+
   protected onTenderMediaFilterChange(value: TenderMediaFilter): void {
     this.service.setTenderMediaFilter(value);
   }
@@ -157,6 +172,13 @@ export class SalesDashboard {
   protected readonly dianCodesLabel = dianCodesLabel;
   protected readonly cardLabel = cardLabel;
   protected readonly taxLabel = taxLabel;
+  protected readonly resultTypeLabel = resultTypeLabel;
+
+  // Un backend anterior no trae el estado: la nota crédito sigue siendo excluida.
+  protected integrationOf(sale: SaleListItem): IntegrationStatus | null {
+    if (sale.integrationStatus) return sale.integrationStatus;
+    return sale.documentType === 'CREDIT_NOTE' ? { code: 'EXCLUDED', description: 'Excluida — registro manual' } : null;
+  }
 
   protected tenderMediaText(sale: SaleListItem): string {
     const media = sale.tenderMedia;
@@ -199,6 +221,18 @@ export class SalesDashboard {
   protected openReprocess(): void {
     // Defensa en profundidad: el botón ya se oculta sin `capture_sales`.
     if (this.access.canReprocessSales()) this.reprocessOpen.set(true);
+  }
+
+  // "Capturas del día" abre con la tienda filtrada y el último día del rango (o ayer).
+  protected readonly historyOpen = signal(false);
+  protected readonly historyDate = signal<Date | null>(null);
+
+  protected openCaptureHistory(): void {
+    const range = this.service.dateRange();
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    this.historyDate.set(range ? range[1] : yesterday);
+    this.historyOpen.set(true);
   }
 
   protected reprocessStoreId(): number | null {

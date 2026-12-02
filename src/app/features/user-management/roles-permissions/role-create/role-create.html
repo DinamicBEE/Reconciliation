@@ -55,6 +55,18 @@
         }
       </label>
 
+      <label class="role-create__field role-create__field--description">
+        <span class="role-create__label">Descripción <span class="text-muted">(opcional)</span></span>
+        <textarea
+          nz-input
+          class="role-create__description"
+          placeholder="Para qué sirve el rol y a quién se asigna"
+          [maxlength]="descriptionMaxLength"
+          [formControl]="descriptionControl"
+        ></textarea>
+        <span class="role-create__counter-hint text-muted">{{ descriptionControl.value.length }} / {{ descriptionMaxLength }}</span>
+      </label>
+
       <span class="role-create__spacer"></span>
 
       <div class="role-create__counter" aria-live="polite">
@@ -162,6 +174,11 @@
       <p class="role-confirm__name">
         Nombre del rol: <strong>{{ roleName() }}</strong>
       </p>
+      @if (roleDescription()) {
+        <p class="role-confirm__description">{{ roleDescription() }}</p>
+      } @else if (isEdit() && descriptionChanged()) {
+        <p class="role-confirm__change">Se quita la descripción.</p>
+      }
       <ul class="role-confirm__list">
         @for (mod of summary(); track mod.module) {
           <li>

@@ -10,7 +10,7 @@ interface FakeUser {
 }
 
 const ROLES: RoleDto[] = [
-  { code: 'ADMIN', name: 'Administrador', defaultPermissions: ['manage_users', 'manage_roles'] },
+  { code: 'ADMIN', name: 'Administrador', description: '  Acceso total  ', defaultPermissions: ['manage_users', 'manage_roles'] },
   { code: 'CONTABILIDAD', name: 'Contabilidad', defaultPermissions: ['view_dashboard', 'manage_users'] },
 ];
 
@@ -118,9 +118,10 @@ describe('AccessCatalogService', () => {
       const service = setup({ permissions: ['manage_users'] });
       await flushCatalogs();
 
+      // La descripción del rol se recorta y, ausente, queda en null.
       expect(service.roles()).toEqual([
-        { id: 'ADMIN', label: 'Administrador', defaultPermissions: ['manage_users', 'manage_roles'] },
-        { id: 'CONTABILIDAD', label: 'Contabilidad', defaultPermissions: ['view_dashboard', 'manage_users'] },
+        { id: 'ADMIN', label: 'Administrador', description: 'Acceso total', defaultPermissions: ['manage_users', 'manage_roles'] },
+        { id: 'CONTABILIDAD', label: 'Contabilidad', description: null, defaultPermissions: ['view_dashboard', 'manage_users'] },
       ]);
       expect(service.permissions()).toEqual([
         { key: 'manage_users', label: 'Gestionar usuarios', group: 'Administración' },
@@ -131,6 +132,19 @@ describe('AccessCatalogService', () => {
         { value: 'ADMIN', label: 'Administrador' },
         { value: 'CONTABILIDAD', label: 'Contabilidad' },
       ]);
+    });
+
+    it('una descripción vacía o solo con espacios del rol queda en null', async () => {
+      const service = setup({ permissions: ['manage_users'] });
+      const { roles, permissions } = expectCatalogRequests();
+      roles.flush([
+        { code: 'A', name: 'A', description: '   ', defaultPermissions: [] },
+        { code: 'B', name: 'B', description: null, defaultPermissions: [] },
+      ]);
+      permissions.flush(PERMISSIONS);
+      await settle();
+
+      expect(service.roles().map((role) => role.description)).toEqual([null, null]);
     });
 
     it('agrupa los permisos por módulo en orden de llegada', async () => {

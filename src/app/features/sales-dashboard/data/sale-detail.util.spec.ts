@@ -1,5 +1,5 @@
 import { SaleDetail } from './sales-api.service';
-import { cardLabel, customerDocumentLabel, dianCodesLabel, taxLabel } from './sale-detail.util';
+import { cardLabel, customerDocumentLabel, dianCodesLabel, resultTypeLabel, taxLabel } from './sale-detail.util';
 
 type Customer = NonNullable<SaleDetail['customer']>;
 
@@ -90,5 +90,27 @@ describe('taxLabel', () => {
 
   it('un código que no está en el catálogo se muestra tal cual', () => {
     expect(taxLabel('ZZ')).toBe('ZZ');
+  });
+});
+
+describe('resultTypeLabel', () => {
+  it.each([
+    ['recoverable', 'Error recuperable (se reintenta solo)'],
+    ['functional', 'Error funcional (lo corrige el negocio)'],
+    ['support', 'Error de soporte'],
+    ['warning', 'Advertencia'],
+    ['skipped', 'Omitida'],
+    ['excluded', 'Excluida'],
+  ])('traduce %s', (type, label) => {
+    expect(resultTypeLabel(type)).toBe(label);
+  });
+
+  it('un tipo desconocido sale tal cual', () => {
+    expect(resultTypeLabel('nuevo_tipo')).toBe('nuevo_tipo');
+  });
+
+  it('sin tipo (null o vacío) devuelve null', () => {
+    expect(resultTypeLabel(null)).toBeNull();
+    expect(resultTypeLabel('')).toBeNull();
   });
 });

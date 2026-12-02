@@ -22,4 +22,11 @@
     color: var(--color-primary);
     background: transparent;
   }
+
+  // Aviso (p. ej. folios no recibidos): tokens fijos de tag, no siguen la paleta.
+  &--warning {
+    border-color: var(--color-tag-warning-border);
+    color: var(--color-tag-warning-fg);
+    background: var(--color-tag-warning-bg);
+  }
 }

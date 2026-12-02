@@ -18,9 +18,10 @@ import { CatalogService } from '../../core/services/catalog.service';
 import { OrganizationCatalogService } from '../../core/services/organization-catalog.service';
 import { PermissionKey } from '../../shared/models/access.model';
 import { CaptureJobService } from './data/capture-job.service';
-import { CaptureJob, SaleDetail, SaleListItem } from './data/sales-api.service';
+import { CaptureJob, SaleDetail, SaleIntegration, SaleListItem, SalesApiService } from './data/sales-api.service';
 import { SalesCatalogService } from './data/sales-catalog.service';
 import { DateRangeFilter, SalesDashboardService } from './data/sales-dashboard.service';
+import { CaptureHistory } from './capture-history/capture-history';
 import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { SalesDashboard } from './sales-dashboard';
 
@@ -159,6 +160,7 @@ function createServiceStub() {
     storesLoading: signal(false),
     effectiveStore: signal<number | 'all'>('all'),
     statusFilter: signal<number | 'all'>('all'),
+    integrationFilter: signal<string>('all'),
     tenderMediaFilter: signal<number | 'all'>('all'),
     search: signal(''),
     page: signal(1),
@@ -171,6 +173,7 @@ function createServiceStub() {
     setSubsidiariaFilter: vi.fn(),
     setStoreFilter: vi.fn(),
     setStatusFilter: vi.fn(),
+    setIntegrationFilter: vi.fn(),
     setTenderMediaFilter: vi.fn(),
     setSearch: vi.fn(),
     setPage: vi.fn(),
@@ -187,16 +190,18 @@ describe('SalesDashboard', () => {
   let el: HTMLElement;
   let service: ReturnType<typeof createServiceStub>;
   let permissions: WritableSignal<PermissionKey[]>;
-  let salesCatalog: { ensureLoaded: ReturnType<typeof vi.fn> };
+  let salesCatalog: { ensureLoaded: ReturnType<typeof vi.fn>; integrationLoading: WritableSignal<boolean> };
   let captureJobs: ReturnType<typeof createCaptureJobsStub>;
   let message: { info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  let salesApi: { captures: ReturnType<typeof vi.fn> };
 
   async function setup(granted: PermissionKey[] = ['view_dashboard'], country: CountryProfile = ACTIVE_COUNTRY) {
     service = createServiceStub();
     permissions = signal(granted);
-    salesCatalog = { ensureLoaded: vi.fn() };
+    salesCatalog = { ensureLoaded: vi.fn(), integrationLoading: signal(false) };
     captureJobs = createCaptureJobsStub();
     message = { info: vi.fn(), create: vi.fn() };
+    salesApi = { captures: vi.fn(() => of([])) };
 
     TestBed.configureTestingModule({
       imports: [SalesDashboard],
@@ -225,6 +230,11 @@ describe('SalesDashboard', () => {
           useValue: {
             ensureLoaded: salesCatalog.ensureLoaded,
             loading: signal(false),
+            integrationLoading: salesCatalog.integrationLoading,
+            integrationStatuses: signal([
+              { code: 'POSTED', description: 'Contabilizada' },
+              { code: 'FAILED', description: 'Con error' },
+            ]),
             reconciliationStatuses: signal([
               { id: 10, code: 'conciliado', description: 'Conciliado' },
               { id: 11, code: 'por_conciliar', description: 'Por conciliar' },
@@ -237,6 +247,8 @@ describe('SalesDashboard', () => {
         },
         { provide: NzMessageService, useValue: message },
         { provide: CaptureJobService, useValue: captureJobs },
+        // "Capturas del día" tiene su propia spec; aquí solo se espía la consulta.
+        { provide: SalesApiService, useValue: salesApi },
         {
           provide: OrganizationCatalogService,
           useValue: {
@@ -312,13 +324,17 @@ describe('SalesDashboard', () => {
       await render();
 
       expect(tableRows()).toHaveLength(1);
-      const [folio, date, store, customer, media, status, subtotal, taxes, total] = cells(tableRows()[0]);
-      expect(folio).toBe('A-1');
-      expect(date).toBe('20/10/2026 14:05');
+      const [, store, customer, media, status, netsuite, subtotal, taxes, total] = cells(tableRows()[0]);
+      // Celda principal: folio con la fecha y la hora como subtítulo.
+      const folioCell = tableRows()[0].querySelector('td')!;
+      expect(folioCell.querySelector('.cell-title')?.textContent?.trim()).toBe('A-1');
+      expect(folioCell.querySelector('.cell-subtitle')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('20/10/2026 14:05');
       expect(store).toBe('Centro');
       expect(customer).toBe('Ana López');
       expect(media).toBe('Efectivo');
       expect(status).toBe('Conciliado');
+      // Factura de un backend sin estado de integración.
+      expect(netsuite).toBe('—');
       expect(subtotal).toContain('100.00');
       expect(taxes).toContain('16.00');
       expect(total).toContain('116.00');
@@ -328,25 +344,59 @@ describe('SalesDashboard', () => {
       service.rows.set([sale(2, { documentType: 'CREDIT_NOTE', time: null, customer: null, tenderMedia: null })]);
       await render();
 
-      const [, date, , customer, media] = cells(tableRows()[0]);
+      const [, , customer, media] = cells(tableRows()[0]);
       const folioCell = tableRows()[0].querySelector('td')!;
-      expect(folioCell.firstChild?.textContent?.trim()).toBe('A-2');
+      expect(folioCell.querySelector('.cell-title')?.textContent?.trim()).toBe('A-2');
       expect(folioCell.querySelector('nz-tag')?.textContent?.trim()).toBe('Nota crédito');
-      expect(date).toBe('20/10/2026');
+      expect(folioCell.querySelector('.cell-subtitle')?.textContent?.trim()).toBe('20/10/2026');
       expect(customer).toBe('Sin cliente');
       expect(media).toBe('Sin pagos');
     });
 
-    it('una nota crédito avisa bajo el folio que está excluida, con el motivo en un tooltip', async () => {
+    it('las columnas de estado son "Conciliación" y "NetSuite"', () => {
+      const headers = Array.from(el.querySelectorAll('thead th')).map((th) => th.textContent?.trim());
+      expect(headers).toContain('Conciliación');
+      expect(headers).not.toContain('Estado');
+      expect(headers.indexOf('NetSuite')).toBe(headers.indexOf('Conciliación') + 1);
+    });
+
+    it('la columna NetSuite muestra el estado del backend con su color', async () => {
+      service.rows.set([
+        sale(1, { integrationStatus: { code: 'POSTED', description: 'Contabilizada' } }),
+        sale(2, { integrationStatus: { code: 'FAILED', description: 'Con error' } }),
+      ]);
+      await render();
+
+      const tagOf = (row: HTMLTableRowElement) => row.querySelectorAll('td')[5].querySelector('app-integration-status-tag nz-tag')!;
+      expect(tagOf(tableRows()[0]).textContent?.trim()).toBe('Contabilizada');
+      expect(tagOf(tableRows()[0]).classList).toContain('ant-tag-success');
+      expect(tagOf(tableRows()[1]).textContent?.trim()).toBe('Con error');
+      expect(tagOf(tableRows()[1]).classList).toContain('ant-tag-error');
+    });
+
+    it('una nota crédito solo lleva el tag bajo el folio y en NetSuite sale excluida, con el motivo en un tooltip', async () => {
       service.rows.set([sale(2, { documentType: 'CREDIT_NOTE' })]);
       await render();
 
-      const excluded = fixture.debugElement.query(By.css('tbody tr.clickable-row td .sale-excluded'));
-      expect(excluded.nativeElement.textContent.trim()).toBe('Excluida — registro manual');
-      expect(excluded.nativeElement.classList.contains('cell-subtitle')).toBe(true);
-      expect(excluded.injector.get(NzTooltipDirective).title).toBe(
+      const folioCell = tableRows()[0].querySelector('td')!;
+      expect(folioCell.querySelector('.sale-excluded')).toBeNull();
+      expect(folioCell.querySelector('.cell-title')?.textContent?.trim()).toBe('A-2');
+      expect(folioCell.querySelector('nz-tag')?.textContent?.trim()).toBe('Nota crédito');
+
+      const tag = fixture.debugElement.query(By.css('tbody tr.clickable-row app-integration-status-tag'));
+      expect(tag.nativeElement.textContent.trim()).toBe('Excluida — registro manual');
+      expect(tag.nativeElement.querySelector('nz-tag').classList).toContain('ant-tag-purple');
+      expect(tag.injector.get(NzTooltipDirective).title).toBe(
         'Las notas crédito no se envían a NetSuite: el área contable las registra a mano.',
       );
+    });
+
+    it('una factura con estado de NetSuite no lleva el tooltip de excluida', async () => {
+      service.rows.set([sale(1, { integrationStatus: { code: 'POSTED', description: 'Contabilizada' } })]);
+      await render();
+
+      const tag = fixture.debugElement.query(By.css('tbody tr.clickable-row app-integration-status-tag'));
+      expect(tag.injector.get(NzTooltipDirective).title).toBeNull();
     });
 
     it('una factura no lleva la marca de excluida', async () => {
@@ -362,7 +412,7 @@ describe('SalesDashboard', () => {
         sale(3, { tenderMedia: { id: 2, code: 'TC', description: 'Tarjeta', mixed: true, paymentCount: 3 } }),
       ]);
       await render();
-      expect(cells(tableRows()[0])[4]).toBe('Tarjeta +2');
+      expect(cells(tableRows()[0])[3]).toBe('Tarjeta +2');
     });
 
     it('el estado usa la etiqueta del código conocido y, si es desconocido, la descripción del backend', async () => {
@@ -373,21 +423,39 @@ describe('SalesDashboard', () => {
         sale(7, { reconciliationStatus: { id: 99, code: 'NUEVO', description: 'Estado nuevo' } }),
       ]);
       await render();
-      expect(tableRows().map((row) => cells(row)[5])).toEqual(['Desconciliado', 'Con diferencia', 'Sin coincidencia', 'Estado nuevo']);
+      expect(tableRows().map((row) => cells(row)[4])).toEqual(['Desconciliado', 'Con diferencia', 'Sin coincidencia', 'Estado nuevo']);
       expect(tableRows()[3].querySelector('nz-tag')!.classList).toContain('ant-tag-default');
     });
 
-    it('clic en la fila o en "Ver detalles" abre el detalle de la venta', async () => {
+    it('clic, Enter o Espacio en la fila abren el detalle de la venta (sin columna de acciones)', async () => {
       const row = sale(6);
       service.rows.set([row]);
       await render();
+      const tr = tableRows()[0];
 
-      tableRows()[0].click();
+      expect(tr.tabIndex).toBe(0);
+      expect(tr.querySelector('button')).toBeNull();
+      expect(Array.from(el.querySelectorAll('thead th')).map((th) => th.textContent?.trim())).not.toContain('Acciones');
+
+      tr.click();
       expect(service.openSale).toHaveBeenCalledWith(row);
 
       service.openSale.mockClear();
-      tableRows()[0].querySelector<HTMLButtonElement>('button[aria-label="Ver detalles"]')!.click();
+      tr.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter' }));
       expect(service.openSale).toHaveBeenCalledTimes(1);
+
+      service.openSale.mockClear();
+      const space = new KeyboardEvent('keydown', { key: ' ', cancelable: true });
+      tr.dispatchEvent(space);
+      expect(service.openSale).toHaveBeenCalledTimes(1);
+      expect(space.defaultPrevented).toBe(true);
+    });
+
+    it('la tabla no usa scroll horizontal', async () => {
+      service.rows.set([sale(1)]);
+      await render();
+      const scroll = fixture.debugElement.query(By.css('nz-table')).componentInstance.nzScroll;
+      expect(scroll.x ?? null).toBeNull();
     });
 
     it('con una venta seleccionada muestra el drawer con su detalle', async () => {
@@ -457,17 +525,32 @@ describe('SalesDashboard', () => {
       ]);
     });
 
-    describe('Contabilización de notas crédito', () => {
-      it('una nota crédito muestra "Contabilización: Excluida — registro manual" con su tooltip', async () => {
+    describe('Contabilización', () => {
+      // El valor es el tag de integración (no un `.info-field__value`).
+      const accountingField = () =>
+        Array.from(section('Resumen de la venta')!.querySelectorAll<HTMLElement>('.info-field')).find(
+          (f) => norm(f.querySelector('.info-field__label')?.textContent) === 'Contabilización',
+        );
+      const accountingTag = () =>
+        fixture.debugElement
+          .queryAll(By.css('app-integration-status-tag'))
+          .find((d) => accountingField()?.contains(d.nativeElement as HTMLElement));
+
+      it('una nota crédito muestra el tag "Excluida — registro manual" con su tooltip', async () => {
         await open(saleDetail(), sale(7, { documentType: 'CREDIT_NOTE' }));
 
-        expect(fields('Resumen de la venta')['Contabilización']).toBe('Excluida — registro manual');
-        const value = fixture.debugElement.query(
-          (node) => node.nativeElement instanceof HTMLElement && node.nativeElement.textContent?.trim() === 'Excluida — registro manual' && node.nativeElement.classList.contains('info-field__value'),
-        );
-        expect(value.injector.get(NzTooltipDirective).title).toBe(
+        expect(norm(accountingTag()!.nativeElement.textContent)).toBe('Excluida — registro manual');
+        expect(accountingTag()!.injector.get(NzTooltipDirective).title).toBe(
           'Las notas crédito no se envían a NetSuite: el área contable las registra a mano.',
         );
+      });
+
+      it('una factura con estado de NetSuite muestra su tag, sin tooltip', async () => {
+        await open(saleDetail(), sale(7, { integrationStatus: { code: 'POSTED_WITH_WARNING', description: 'Con advertencia' } }));
+
+        expect(norm(accountingTag()!.nativeElement.textContent)).toBe('Con advertencia');
+        expect(accountingTag()!.nativeElement.querySelector('nz-tag').classList).toContain('ant-tag-warning');
+        expect(accountingTag()!.injector.get(NzTooltipDirective).title).toBeNull();
       });
 
       it('el campo va después del tipo de documento', async () => {
@@ -477,10 +560,71 @@ describe('SalesDashboard', () => {
         expect(labels[labels.indexOf('Contabilización') - 1]).toMatch(/documento/i);
       });
 
-      it('una factura no muestra el campo', async () => {
+      it('una factura sin estado de NetSuite (backend anterior) no muestra el campo', async () => {
         await open();
 
-        expect(fields('Resumen de la venta')['Contabilización']).toBeUndefined();
+        expect(accountingField()).toBeUndefined();
+      });
+    });
+
+    describe('Integración con NetSuite', () => {
+      function integration(overrides: Partial<SaleIntegration> = {}): SaleIntegration {
+        return {
+          status: { code: 'FAILED', description: 'Con error' },
+          netsuiteTransaction: null,
+          postedAt: null,
+          resultCode: 'ITEM_NOT_FOUND',
+          resultType: 'functional',
+          message: 'El artículo P-01 no existe en NetSuite.',
+          ...overrides,
+        };
+      }
+
+      it('con resultado muestra transacción, fecha, código, tipo y mensaje tras el comprobante', async () => {
+        await open(
+          saleDetail({
+            integration: integration({ netsuiteTransaction: 'CS-9001', postedAt: '2026-10-20T14:10:00', resultType: 'warning' }),
+          }),
+        );
+
+        expect(headings().slice(2, 5)).toEqual(['Comprobante fiscal', 'Integración con NetSuite', 'Productos']);
+        expect(fields('Integración con NetSuite')).toEqual({
+          'Transacción (Cash Sale)': 'CS-9001',
+          Contabilizada: '20/10/2026 14:10',
+          Código: 'ITEM_NOT_FOUND',
+          Tipo: 'Advertencia',
+        });
+        expect(norm(section('Integración con NetSuite')!.querySelector('.sale-drawer__integration-message')?.textContent)).toBe(
+          'El artículo P-01 no existe en NetSuite.',
+        );
+      });
+
+      it('los datos ausentes van como "—" y sin mensaje no pinta el párrafo', async () => {
+        await open(saleDetail({ integration: integration({ resultType: null, message: null }) }));
+
+        expect(fields('Integración con NetSuite')).toEqual({
+          'Transacción (Cash Sale)': '—',
+          Contabilizada: '—',
+          Código: 'ITEM_NOT_FOUND',
+          Tipo: '—',
+        });
+        expect(section('Integración con NetSuite')!.querySelector('.sale-drawer__integration-message')).toBeNull();
+      });
+
+      it('solo con el estado (sin transacción, código ni mensaje) no pinta la sección', async () => {
+        await open(
+          saleDetail({
+            integration: integration({ status: { code: 'PENDING', description: 'Pendiente' }, resultCode: null, resultType: null, message: null }),
+          }),
+        );
+
+        expect(section('Integración con NetSuite')).toBeUndefined();
+      });
+
+      it('sin integración no pinta la sección', async () => {
+        await open(saleDetail({ integration: null }));
+
+        expect(section('Integración con NetSuite')).toBeUndefined();
       });
     });
 
@@ -716,7 +860,7 @@ describe('SalesDashboard', () => {
   describe('filtros', () => {
     beforeEach(() => setup());
 
-    it('con "Todas las empresas" la tienda solo ofrece "Todas"; estados y medios salen del catálogo', () => {
+    it('con "Todas las empresas" la tienda solo ofrece "Todas"; estados, NetSuite y medios salen del catálogo', () => {
       expect(optionsOf(1)).toEqual([{ value: 'all', label: ACTIVE_COUNTRY.vocabulary.allLocations }]);
       expect(optionsOf(2)).toEqual([
         { value: 'all', label: 'Todos los estados' },
@@ -724,6 +868,11 @@ describe('SalesDashboard', () => {
         { value: 11, label: 'Por conciliar' },
       ]);
       expect(optionsOf(3)).toEqual([
+        { value: 'all', label: 'NetSuite: todos' },
+        { value: 'POSTED', label: 'Contabilizada' },
+        { value: 'FAILED', label: 'Con error' },
+      ]);
+      expect(optionsOf(4)).toEqual([
         { value: 'all', label: 'Todos los medios' },
         { value: 1, label: 'Efectivo' },
         { value: 2, label: 'Vale (por revisar)' },
@@ -739,12 +888,29 @@ describe('SalesDashboard', () => {
       expect(selects()[0].nativeElement.getAttribute('aria-label')).toBe('Empresa');
     });
 
-    it('con una empresa elegida la tienda ofrece solo sus tiendas, sin "Todas"', async () => {
+    it('con una empresa elegida la tienda ofrece "Todas" (las de la empresa) y sus tiendas', async () => {
       service.subsidiariaFilter.set(1);
       service.companyStores.set([STORES[1]]);
       await render();
 
-      expect(optionsOf(1)).toEqual([{ value: 8, label: 'Polanco' }]);
+      expect(optionsOf(1)).toEqual([
+        { value: 'all', label: ACTIVE_COUNTRY.vocabulary.allLocations },
+        { value: 8, label: 'Polanco' },
+      ]);
+      expect(selects()[1].nativeElement.getAttribute('aria-label')).toBe(ACTIVE_COUNTRY.vocabulary.location);
+    });
+
+    it('el filtro de NetSuite muestra el filtro actual y la carga de su catálogo', async () => {
+      const netsuite = () => selects()[3];
+      expect(netsuite().nativeElement.getAttribute('aria-label')).toBe('Estado de NetSuite');
+      expect((netsuite().componentInstance as NzSelectComponent).nzLoading).toBe(false);
+
+      service.integrationFilter.set('FAILED');
+      salesCatalog.integrationLoading.set(true);
+      await render();
+
+      expect(netsuite().injector.get(NgModel).model).toBe('FAILED');
+      expect((netsuite().componentInstance as NzSelectComponent).nzLoading).toBe(true);
     });
 
     it('el select de tienda está bloqueado sin empresa y se habilita al elegirla', async () => {
@@ -756,7 +922,7 @@ describe('SalesDashboard', () => {
       await render();
 
       expect(storeSelect().nzDisabled).toBe(false);
-      expect(optionsOf(1).map((o) => o.value)).toEqual([7, 8]);
+      expect(optionsOf(1).map((o) => o.value)).toEqual(['all', 7, 8]);
     });
 
     it('con empresa y la relación en camino no ofrece tiendas y muestra que carga', async () => {
@@ -769,7 +935,7 @@ describe('SalesDashboard', () => {
       await render();
 
       expect(storeSelect().nzLoading).toBe(true);
-      expect(optionsOf(1)).toEqual([]);
+      expect(optionsOf(1)).toEqual([{ value: 'all', label: ACTIVE_COUNTRY.vocabulary.allLocations }]);
     });
 
     it('el select de tienda muestra la tienda que viaja al backend (effectiveStore)', async () => {
@@ -784,11 +950,13 @@ describe('SalesDashboard', () => {
       selects()[0].triggerEventHandler('ngModelChange', 1);
       selects()[1].triggerEventHandler('ngModelChange', 7);
       selects()[2].triggerEventHandler('ngModelChange', 11);
-      selects()[3].triggerEventHandler('ngModelChange', 2);
+      selects()[3].triggerEventHandler('ngModelChange', 'FAILED');
+      selects()[4].triggerEventHandler('ngModelChange', 2);
 
       expect(service.setSubsidiariaFilter).toHaveBeenCalledWith(1);
       expect(service.setStoreFilter).toHaveBeenCalledWith(7);
       expect(service.setStatusFilter).toHaveBeenCalledWith(11);
+      expect(service.setIntegrationFilter).toHaveBeenCalledWith('FAILED');
       expect(service.setTenderMediaFilter).toHaveBeenCalledWith(2);
     });
 
@@ -812,6 +980,46 @@ describe('SalesDashboard', () => {
       table.triggerEventHandler('nzPageSizeChange', 50);
       expect(service.setPage).toHaveBeenCalledWith(3);
       expect(service.setPageSize).toHaveBeenCalledWith(50);
+    });
+  });
+
+  describe('Capturas del día', () => {
+    const history = () => fixture.debugElement.query(By.directive(CaptureHistory)).componentInstance as CaptureHistory;
+
+    it('el botón lleva icono + label y el historial arranca cerrado, sin consultar', async () => {
+      await setup();
+      const button = buttonByText('Capturas del día')!;
+      expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
+      expect(history().open()).toBe(false);
+      expect(salesApi.captures).not.toHaveBeenCalled();
+    });
+
+    it('abre con la tienda filtrada y el último día del rango, y consulta sus corridas', async () => {
+      await setup();
+      service.dateRange.set([new Date(2026, 9, 18), new Date(2026, 9, 20)]);
+      service.effectiveStore.set(8);
+      await render();
+
+      buttonByText('Capturas del día')!.click();
+      await render();
+
+      expect(history().open()).toBe(true);
+      expect(history().initialStoreId()).toBe(8);
+      expect(history().initialDate()).toEqual(new Date(2026, 9, 20));
+      expect(salesApi.captures).toHaveBeenCalledWith(8, '2026-10-20');
+    });
+
+    it('sin rango abre con el día de ayer y, con "Todas", sin tienda inicial', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] });
+      vi.setSystemTime(new Date(2026, 10, 1, 9, 30));
+      await setup();
+
+      buttonByText('Capturas del día')!.click();
+      await render();
+
+      expect(history().initialStoreId()).toBeNull();
+      const date = history().initialDate()!;
+      expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([2026, 9, 31]);
     });
   });
 

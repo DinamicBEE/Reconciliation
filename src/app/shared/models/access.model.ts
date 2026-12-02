@@ -40,5 +40,7 @@ export interface PermissionDef {
 export interface RoleDef {
   id: RoleId;
   label: string;
+  /** Descripción del rol; `null` o ausente si no tiene. */
+  description?: string | null;
   defaultPermissions: PermissionKey[];
 }

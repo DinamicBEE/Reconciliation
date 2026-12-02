@@ -17,10 +17,12 @@ export type DateRangeFilter = [Date, Date] | null;
 /**
  * Filtro "Empresa" (id de subsidiaria del login).
  *
- * @remarks Se resuelve en el front: acota las tiendas y `GET /sales` solo recibe la tienda.
+ * @remarks Viaja a `GET /sales` como `subsidiary` y además acota el select de tiendas.
  * @see docs/codigo/ventas.md#resumen-de-venta
  */
 export type SubsidiariaFilter = number | 'all';
+/** Código de `SalesCatalogService.integrationStatuses` que recibe `GET /sales` como `integrationStatus`. */
+export type IntegrationFilter = string | 'all';
 
 /** Tamaños de página del paginador (máximo del backend: 100). */
 export const SALES_PAGE_SIZE_OPTIONS = [10, 20, 50, 100];
@@ -72,21 +74,21 @@ export class SalesDashboardService {
   readonly storesLoading = this.organization.ubicacionesLoading;
 
   /**
-   * Tienda que viaja a `GET /sales`: con una empresa elegida siempre es una de sus tiendas (la primera si no hay otra).
+   * Tienda que viaja a `GET /sales`: una de la empresa elegida o `'all'` (todas las de la empresa).
    *
    * @see docs/codigo/ventas.md#resumen-de-venta
    */
   readonly effectiveStore = computed<StoreFilter>(() => {
     const store = this.storeFilter();
     // Sin empresa el select de tienda está bloqueado en "Todas".
-    if (this.subsidiariaFilter() === 'all') return 'all';
+    if (this.subsidiariaFilter() === 'all' || store === 'all') return 'all';
     const stores = this.companyStores();
     // Mientras llega la relación se respeta la tienda elegida (p. ej. la única de la sesión).
     if (stores.length === 0) return store;
-    if (store !== 'all' && stores.some((u) => u.id === store)) return store;
-    return stores[0]?.id ?? 'all';
+    return stores.some((u) => u.id === store) ? store : 'all';
   });
   readonly statusFilter = signal<StatusFilter>('all');
+  readonly integrationFilter = signal<IntegrationFilter>('all');
   readonly tenderMediaFilter = signal<TenderMediaFilter>('all');
   readonly search = signal('');
   readonly page = signal(1);
@@ -100,29 +102,32 @@ export class SalesDashboardService {
   /** Filtros sin paginación en el formato de `GET /sales`; también los usa la exportación. */
   readonly filters = computed<Omit<SalesListParams, 'page' | 'pageSize'>>(() => {
     const range = this.dateRange();
+    const company = this.subsidiariaFilter();
     const store = this.effectiveStore();
     const status = this.statusFilter();
+    const integration = this.integrationFilter();
     const tenderMedia = this.tenderMediaFilter();
     return {
       dateFrom: range ? toIsoDate(range[0]) : undefined,
       dateTo: range ? toIsoDate(range[1]) : undefined,
+      subsidiary: company === 'all' ? undefined : company,
       store: store === 'all' ? undefined : store,
       status: status === 'all' ? undefined : status,
+      integrationStatus: integration === 'all' ? undefined : integration,
       tenderMedia: tenderMedia === 'all' ? undefined : tenderMedia,
       search: this.search().trim() || undefined,
     };
   });
 
   /**
-   * La tienda aún no se puede decidir: hay empresa (o una tienda fija) y la relación tienda → empresa no
-   * llegó. Mientras tanto no se consulta, para no traer ventas de otras empresas.
+   * Tienda fija de la sesión cuya empresa aún no se conoce (falta la relación tienda → empresa): se espera
+   * para no consultar todas las empresas un instante.
    *
    * @see docs/codigo/catalogos.md#empresa-y-tienda
    */
-  readonly scopePending = computed(() => {
-    if (this.organization.ubicacionesReady()) return false;
-    return this.subsidiariaFilter() !== 'all' ? this.effectiveStore() === 'all' : this.storeFilter() !== 'all';
-  });
+  readonly scopePending = computed(
+    () => !this.organization.ubicacionesReady() && this.subsidiariaFilter() === 'all' && this.storeFilter() !== 'all',
+  );
   /** Empresa elegida que no tiene tiendas en la sesión: no hay nada que consultar. */
   readonly companyWithoutStores = computed(
     () => this.subsidiariaFilter() !== 'all' && this.organization.ubicacionesReady() && this.companyStores().length === 0,
@@ -188,7 +193,7 @@ export class SalesDashboardService {
     this.page.set(1);
   }
 
-  /** Cambiar de empresa vuelve la tienda a "Todas"; con una empresa, `effectiveStore` toma su primera tienda. */
+  /** Cambiar de empresa vuelve la tienda a "Todas" (todas las tiendas de esa empresa). */
   setSubsidiariaFilter(filter: SubsidiariaFilter): void {
     this.subsidiariaFilter.set(filter);
     this.storeFilter.set('all');
@@ -202,6 +207,11 @@ export class SalesDashboardService {
 
   setStatusFilter(filter: StatusFilter): void {
     this.statusFilter.set(filter);
+    this.page.set(1);
+  }
+
+  setIntegrationFilter(filter: IntegrationFilter): void {
+    this.integrationFilter.set(filter);
     this.page.set(1);
   }
 

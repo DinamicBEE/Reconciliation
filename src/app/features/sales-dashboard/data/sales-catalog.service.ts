@@ -4,6 +4,7 @@ import { rxResource } from '@angular/core/rxjs-interop';
 import { environment } from '../../../../environments/environment';
 import { AccessControlService } from '../../../core/auth/access-control.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { IntegrationStatus } from './sales-api.service';
 
 /**
  * Entrada de `GET /sales/catalogs/tender-media`: un medio de pago por código del POS.
@@ -28,7 +29,7 @@ export interface ReconciliationStatusOption {
 }
 
 /**
- * Combos de medios de pago y estados de conciliación de "Resumen de venta" (Guia_Integracion_Frontend §7.2).
+ * Combos de medios de pago y estados de conciliación e integración de "Resumen de venta".
  *
  * @remarks El `id` de cada opción es el filtro de `GET /sales`; se piden solo con `view_dashboard`.
  * @see docs/codigo/ventas.md#catalogos-de-filtros
@@ -47,10 +48,14 @@ export class SalesCatalogService {
   // `undefined` y vuelven a vacío sin un `effect`.
   private readonly tenderMediaResource = this.catalogResource<TenderMediaOption>('tender-media');
   private readonly statusesResource = this.catalogResource<ReconciliationStatusOption>('reconciliation-statuses');
+  private readonly integrationResource = this.catalogResource<IntegrationStatus>('integration-statuses');
 
   readonly tenderMedia = computed(() => valueOrEmpty(this.tenderMediaResource));
   readonly reconciliationStatuses = computed(() => valueOrEmpty(this.statusesResource));
+  /** Estados con NetSuite; el `code` es el filtro `integrationStatus` de `GET /sales`. */
+  readonly integrationStatuses = computed(() => valueOrEmpty(this.integrationResource));
   readonly loading = computed(() => this.tenderMediaResource.isLoading() || this.statusesResource.isLoading());
+  readonly integrationLoading = this.integrationResource.isLoading;
   readonly loadFailed = computed(() => !!this.tenderMediaResource.error() || !!this.statusesResource.error());
 
   /** Pide los catálogos la primera vez; después solo reintenta los que fallaron. */
@@ -61,6 +66,7 @@ export class SalesCatalogService {
     }
     if (this.tenderMediaResource.error()) this.tenderMediaResource.reload();
     if (this.statusesResource.error()) this.statusesResource.reload();
+    if (this.integrationResource.error()) this.integrationResource.reload();
   }
 
   findTenderMedia(id: number): TenderMediaOption | null {

@@ -4,6 +4,8 @@
 // Ver docs/codigo/estilos.md#tokens
 
 :root {
+  // UI del navegador (scrollbars, controles nativos) en el tema activo.
+  color-scheme: light;
   // Marca
   --color-primary: #0f172a;
   --color-on-primary: #ffffff;
@@ -63,6 +65,7 @@
 }
 
 html.dark {
+  color-scheme: dark;
   --color-primary: #eab308;
   --color-on-primary: #0f172a;
   --color-secondary: #93c5fd;

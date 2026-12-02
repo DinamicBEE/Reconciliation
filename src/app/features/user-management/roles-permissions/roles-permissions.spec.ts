@@ -13,7 +13,7 @@ import { UserManagementService } from '../data/user-management.service';
 import { RolesPermissions } from './roles-permissions';
 
 const ROLES: RoleDef[] = [
-  { id: 'ADMIN', label: 'Administrador', defaultPermissions: ['manage_users', 'manage_roles'] },
+  { id: 'ADMIN', label: 'Administrador', description: 'Acceso total al sistema', defaultPermissions: ['manage_users', 'manage_roles'] },
   { id: 'CONTABILIDAD', label: 'Contabilidad', defaultPermissions: ['view_dashboard'] },
   { id: 'COSTOS', label: 'Costos <Sur>', defaultPermissions: [] },
 ];
@@ -126,6 +126,15 @@ describe('RolesPermissions', () => {
       expect(rowsEl()).toHaveLength(3);
       expect(rowOf('ADMIN').querySelector('.cell-title')?.textContent?.trim()).toBe('Administrador');
       expect(rowOf('COSTOS').querySelector('.cell-title')?.textContent?.trim()).toBe('Costos <Sur>');
+    });
+
+    it('muestra la descripción del rol bajo su código y nada si no tiene', () => {
+      const subtitles = (code: string) =>
+        Array.from(rowOf(code).querySelectorAll('.cell-subtitle')).map((s) => s.textContent?.trim());
+      expect(subtitles('ADMIN')).toEqual(['ADMIN', 'Acceso total al sistema']);
+      expect(rowOf('ADMIN').querySelector('.roles-table__description')?.textContent?.trim()).toBe('Acceso total al sistema');
+      expect(subtitles('CONTABILIDAD')).toEqual(['CONTABILIDAD']);
+      expect(rowOf('CONTABILIDAD').querySelector('.roles-table__description')).toBeNull();
     });
 
     it('lista los permisos por defecto con su descripción del catálogo', () => {

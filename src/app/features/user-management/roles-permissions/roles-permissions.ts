@@ -22,6 +22,7 @@ import { PageHeaderService } from '../../../core/layout/header/page-header.servi
 interface RoleRow {
   id: RoleId;
   label: string;
+  description: string | null;
   permissions: string[];
   users: AppUser[];
 }
@@ -59,6 +60,7 @@ export class RolesPermissions {
     return this.catalog.roles().map((role) => ({
       id: role.id,
       label: role.label,
+      description: role.description ?? null,
       permissions: role.defaultPermissions.map((key) => this.catalog.permissionLabel(key)),
       users: users
         .filter((u) => u.roleIds.includes(role.id))

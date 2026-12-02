@@ -249,6 +249,15 @@ describe('RoleCreate — guardado, baja y estados', () => {
     await fixture.whenStable();
   }
 
+  const descriptionInput = () => el.querySelector<HTMLTextAreaElement>('textarea.role-create__description')!;
+  const descriptionHint = () => el.querySelector('.role-create__counter-hint')?.textContent?.replace(/\s+/g, ' ').trim();
+
+  async function typeDescription(value: string) {
+    descriptionInput().value = value;
+    descriptionInput().dispatchEvent(new Event('input'));
+    await fixture.whenStable();
+  }
+
   describe('alta', () => {
     beforeEach(() => setup());
 
@@ -329,6 +338,39 @@ describe('RoleCreate — guardado, baja y estados', () => {
       expect(message.success).toHaveBeenCalledWith('Rol "Auditoría externa" creado (AUDITORIA_EXTERNA_2).');
       expect(catalog.load).toHaveBeenCalledTimes(1);
       expect(navigate).toHaveBeenCalledWith(['/gestion-de-roles']);
+    });
+
+    it('la descripción es opcional, limita a 300 caracteres y cuenta lo escrito', async () => {
+      expect(descriptionInput().value).toBe('');
+      expect(descriptionInput().maxLength).toBe(300);
+      expect(descriptionHint()).toBe('0 / 300');
+
+      await typeDescription('Cierre mensual');
+      expect(descriptionHint()).toBe('14 / 300');
+    });
+
+    it('con descripción el POST la envía recortada', async () => {
+      await typeName('Auditoría externa');
+      await typeDescription('  Revisa el cierre mensual  ');
+      await click(permissionCheckbox('view_dashboard'));
+      await click(saveButton());
+      await confirmOk();
+
+      expect(rolesApi.createRole).toHaveBeenCalledWith({
+        name: 'Auditoría externa',
+        description: 'Revisa el cierre mensual',
+        permissions: ['view_dashboard'],
+      });
+    });
+
+    it('una descripción solo con espacios no viaja en el POST', async () => {
+      await typeName('Auditoría externa');
+      await typeDescription('   ');
+      await click(permissionCheckbox('view_dashboard'));
+      await click(saveButton());
+      await confirmOk();
+
+      expect(rolesApi.createRole).toHaveBeenCalledWith({ name: 'Auditoría externa', permissions: ['view_dashboard'] });
     });
 
     it('si el POST falla no avisa éxito, no navega y libera el botón', async () => {
@@ -412,6 +454,44 @@ describe('RoleCreate — guardado, baja y estados', () => {
       expect(catalog.load).toHaveBeenCalledTimes(1);
       expect(users.syncFromBackend).toHaveBeenCalledTimes(1);
       expect(auth.renewSession).not.toHaveBeenCalled();
+    });
+
+    describe('descripción', () => {
+      const withDescription = () => of({ ...ROLE, description: 'Cierre contable' });
+
+      it('precarga la descripción del rol', async () => {
+        await setup('CONTABILIDAD', { getRole: withDescription });
+        expect(descriptionInput().value).toBe('Cierre contable');
+        expect(buttonByText('Guardar cambios').disabled).toBe(true);
+      });
+
+      it('un cambio solo de descripción envía solo `description`', async () => {
+        await setup('CONTABILIDAD', { getRole: withDescription });
+        await typeDescription('Cierre y conciliación ');
+        expect(buttonByText('Guardar cambios').disabled).toBe(false);
+        await click(buttonByText('Guardar cambios'));
+        await confirmOk();
+
+        expect(rolesApi.updateRole).toHaveBeenCalledWith('CONTABILIDAD', { description: 'Cierre y conciliación' });
+      });
+
+      it('vaciar la descripción la borra con `description: ""`', async () => {
+        await setup('CONTABILIDAD', { getRole: withDescription });
+        await typeDescription('  ');
+        await click(buttonByText('Guardar cambios'));
+        await confirmOk();
+
+        expect(rolesApi.updateRole).toHaveBeenCalledWith('CONTABILIDAD', { description: '' });
+      });
+
+      it('sin cambiar la descripción no la envía en el PATCH', async () => {
+        await setup('CONTABILIDAD', { getRole: withDescription });
+        await typeName('Contabilidad general');
+        await click(buttonByText('Guardar cambios'));
+        await confirmOk();
+
+        expect(rolesApi.updateRole).toHaveBeenCalledWith('CONTABILIDAD', { name: 'Contabilidad general' });
+      });
     });
 
     it('si el PATCH falla no navega ni recarga', async () => {

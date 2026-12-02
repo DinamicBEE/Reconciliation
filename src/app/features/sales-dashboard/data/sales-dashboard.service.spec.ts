@@ -57,8 +57,10 @@ const PAGE: SalesListPage = { data: [item(1), item(2)], total: 42, page: 1, page
 const NO_FILTERS = {
   dateFrom: undefined,
   dateTo: undefined,
+  subsidiary: undefined,
   store: undefined,
   status: undefined,
+  integrationStatus: undefined,
   tenderMedia: undefined,
   search: undefined,
 };
@@ -303,7 +305,19 @@ describe('SalesDashboardService', () => {
       flushQuery();
 
       expect(api.list).toHaveBeenCalledTimes(2);
-      expect(lastParams()).toEqual({ ...NO_FILTERS, store: 7, status: 10, tenderMedia: 2, page: 1, pageSize: 10 });
+      expect(lastParams()).toEqual({ ...NO_FILTERS, subsidiary: 1, store: 7, status: 10, tenderMedia: 2, page: 1, pageSize: 10 });
+    });
+
+    it('el estado de NetSuite viaja como integrationStatus y vuelve a la página 1', () => {
+      service.setPage(3);
+      service.setIntegrationFilter('FAILED');
+      flushQuery();
+
+      expect(service.integrationFilter()).toBe('FAILED');
+      expect(lastParams()).toEqual({ ...NO_FILTERS, integrationStatus: 'FAILED', page: 1, pageSize: 10 });
+
+      service.setIntegrationFilter('all');
+      expect(service.filters().integrationStatus).toBeUndefined();
     });
 
     it('"all" no viaja al backend', () => {
@@ -312,6 +326,7 @@ describe('SalesDashboardService', () => {
       service.setSubsidiariaFilter('all');
       service.setStatusFilter('all');
       service.setTenderMediaFilter('all');
+      service.setIntegrationFilter('all');
       expect(service.filters()).toEqual(NO_FILTERS);
     });
 
@@ -365,12 +380,19 @@ describe('SalesDashboardService', () => {
       expect(service.total()).toBe(0);
     });
 
-    it('con empresa elegida y la relación en camino no consulta (no trae ventas de otras empresas)', () => {
+    it('con empresa elegida y la relación en camino consulta por la empresa (subsidiary), sin tienda', () => {
       service.setSubsidiariaFilter(5);
       relationReady.set(false);
-      flushQuery();
-      const calls = api.list.mock.calls.length;
       service.setPage(3);
+      flushQuery();
+
+      expect(service.scopePending()).toBe(false);
+      expect(lastParams()).toEqual({ ...NO_FILTERS, subsidiary: 5, page: 3, pageSize: 10 });
+    });
+
+    it('con "Todas las empresas", una tienda fija y la relación en camino no consulta (no sabe su empresa)', () => {
+      const calls = api.list.mock.calls.length;
+      service.setStoreFilter(42);
       flushQuery();
 
       expect(service.scopePending()).toBe(true);
@@ -425,12 +447,12 @@ describe('SalesDashboardService', () => {
       expect(ids(service.companyStores())).toEqual([7, 9]);
     });
 
-    it('con una empresa y "todas las tiendas" viaja la primera tienda de la empresa', () => {
+    it('con una empresa y "todas las tiendas" viaja solo la empresa (todas sus tiendas)', () => {
       service.setSubsidiariaFilter(1);
       flushQuery();
 
-      expect(service.effectiveStore()).toBe(7);
-      expect(lastParams()).toMatchObject({ store: 7, page: 1 });
+      expect(service.effectiveStore()).toBe('all');
+      expect(lastParams()).toEqual({ ...NO_FILTERS, subsidiary: 1, page: 1, pageSize: 10 });
     });
 
     it('si la tienda elegida pertenece a la empresa, se respeta', () => {
@@ -439,18 +461,17 @@ describe('SalesDashboardService', () => {
       flushQuery();
 
       expect(service.effectiveStore()).toBe(9);
-      expect(lastParams().store).toBe(9);
+      expect(lastParams()).toMatchObject({ subsidiary: 1, store: 9 });
     });
 
-    it('si la tienda elegida es de otra empresa, viaja la primera de la empresa elegida', () => {
+    it('si la tienda elegida es de otra empresa, viajan todas las de la empresa elegida', () => {
       service.setSubsidiariaFilter(1);
       service.setStoreFilter(8);
       flushQuery();
 
       expect(service.storeFilter()).toBe(8);
-      expect(service.effectiveStore()).toBe(7);
-      expect(lastParams().store).toBe(7);
-      expect(service.filters().store).toBe(7);
+      expect(service.effectiveStore()).toBe('all');
+      expect(lastParams()).toMatchObject({ subsidiary: 1, store: undefined });
     });
 
     it('una empresa sin tiendas en la sesión no manda tienda', () => {
@@ -475,18 +496,30 @@ describe('SalesDashboardService', () => {
       relationLoading.set(false);
 
       expect(ids(service.companyStores())).toEqual([8]);
-      expect(service.effectiveStore()).toBe(8);
+      expect(service.effectiveStore()).toBe('all');
+      expect(service.filters().subsidiary).toBe(2);
       expect(service.storesLoading()).toBe(false);
     });
 
-    it('cambiar de empresa vuelve la tienda a "Todas" y viaja la primera de la nueva', () => {
+    it('mientras la relación carga se respeta la tienda elegida', () => {
+      relation.set([]);
+      relationReady.set(false);
+      service.setSubsidiariaFilter(2);
+      service.setStoreFilter(8);
+
+      expect(service.effectiveStore()).toBe(8);
+      expect(service.filters()).toMatchObject({ subsidiary: 2, store: 8 });
+    });
+
+    it('cambiar de empresa vuelve la tienda a "Todas" y viajan todas las de la nueva', () => {
       service.setSubsidiariaFilter(1);
       service.setStoreFilter(9);
 
       service.setSubsidiariaFilter(2);
 
       expect(service.storeFilter()).toBe('all');
-      expect(service.effectiveStore()).toBe(8);
+      expect(service.effectiveStore()).toBe('all');
+      expect(service.filters()).toMatchObject({ subsidiary: 2, store: undefined });
     });
 
     it('al volver a "Todas las empresas" la tienda vuelve a "Todas" y no viaja', () => {
@@ -497,6 +530,7 @@ describe('SalesDashboardService', () => {
       expect(service.storeFilter()).toBe('all');
       expect(service.effectiveStore()).toBe('all');
       expect(service.filters().store).toBeUndefined();
+      expect(service.filters().subsidiary).toBeUndefined();
     });
   });
 
@@ -556,7 +590,7 @@ describe('SalesDashboardService', () => {
       let rows: SaleListItem[] | undefined;
       service.exportRows().subscribe((r) => (rows = r));
 
-      expect(api.listAll).toHaveBeenCalledWith({ ...NO_FILTERS, store: 7, search: 'x' });
+      expect(api.listAll).toHaveBeenCalledWith({ ...NO_FILTERS, subsidiary: 1, store: 7, search: 'x' });
       expect(rows).toEqual([item(1)]);
     });
   });

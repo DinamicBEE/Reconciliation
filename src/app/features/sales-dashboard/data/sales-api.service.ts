@@ -24,9 +24,37 @@ export interface SaleListItem {
   // Medio de pago principal (el de mayor monto); null si no hay pagos.
   tenderMedia: { id: number; code: string; description: string; mixed: boolean; paymentCount: number } | null;
   reconciliationStatus: { id: number; code: string; description: string };
+  /** Estado con NetSuite (DED 7.7); una nota crédito siempre es `EXCLUDED`. Ausente en backends anteriores. */
+  integrationStatus?: IntegrationStatus;
   subtotal: number;
   taxes: number;
   total: number;
+}
+
+/** Código del estado de integración con NetSuite (`GET /sales/catalogs/integration-statuses`). */
+export type IntegrationStatusCode = 'PENDING' | 'SENT' | 'POSTED' | 'POSTED_WITH_WARNING' | 'FAILED' | 'EXCLUDED';
+
+/** Estado de integración de una venta, o una opción del combo, con su texto para mostrar. */
+export interface IntegrationStatus {
+  code: IntegrationStatusCode | string;
+  description: string;
+}
+
+/**
+ * Resultado de NetSuite en el detalle de la venta (`GET /sales/{id}`, campo `integration`).
+ *
+ * @see docs/codigo/ventas.md#integracion-netsuite
+ */
+export interface SaleIntegration {
+  status: IntegrationStatus;
+  /** Id interno de la Cash Sale; `null` si aún no se contabiliza y siempre en una nota crédito. */
+  netsuiteTransaction: string | null;
+  postedAt: string | null; // fecha y hora de Bogotá, sin zona
+  /** Código del contrato de NetSuite (`ITEM_NOT_FOUND`…) o de las reglas del DED. */
+  resultCode: string | null;
+  /** `recoverable`, `functional`, `support`, `warning`, `skipped` o `excluded`. */
+  resultType: string | null;
+  message: string | null;
 }
 
 /**
@@ -37,9 +65,12 @@ export interface SaleListItem {
 export interface SalesListParams {
   dateFrom?: string; // yyyy-MM-dd
   dateTo?: string;
+  /** Subsidiaria: trae las ventas de todas sus tiendas; con `store` de otra subsidiaria no hay resultados. */
+  subsidiary?: number;
   store?: number;
   tenderMedia?: number;
   status?: number;
+  integrationStatus?: string;
   search?: string;
   page?: number;
   pageSize?: number;
@@ -73,6 +104,8 @@ export interface SaleDetail {
   time: string | null; // HH:mm:ss
   store: { id: number; name: string };
   reconciliationStatus: { id: number; code: string; description: string };
+  /** Ausente en backends anteriores a la integración con NetSuite. */
+  integration?: SaleIntegration | null;
   reference: { posCheckNumber: string | null; posFolio: number | null } | null;
   customer: {
     id: number;
@@ -191,6 +224,49 @@ export interface CaptureJob {
 }
 
 /**
+ * Rango de folios que recibió una corrida en una serie (prefijo y tipo de documento).
+ *
+ * @remarks Los folios no recibidos son un aviso de la numeración del facturador (lo aclara SoftLogic).
+ * @see docs/codigo/ventas.md#historial-de-capturas
+ */
+export interface FolioRange {
+  prefix: string;
+  docType: number; // 1 factura, 2 nota crédito
+  folioMin: number;
+  folioMax: number;
+  receivedCount: number;
+  /** `0` numeración continua; `null` si la corrida solo leyó lo nuevo (captura en vivo). */
+  missingCount: number | null;
+  /** Rangos no recibidos separados por coma (`197190-197196`); `null` si no hay o la lectura fue parcial. */
+  missingRanges: string | null;
+}
+
+/**
+ * Corrida de captura de una ubicación y un día (`GET /sales/captures`), manual o automática.
+ *
+ * @see docs/codigo/ventas.md#historial-de-capturas
+ */
+export interface CaptureRun {
+  id: number;
+  ubicacionId: number;
+  businessDate: string; // yyyy-MM-dd
+  status: CaptureStatus;
+  declaredCount: number | null; // null si Facturiza no respondió
+  capturedCount: number;
+  insertedCount: number;
+  skippedCount: number;
+  failedCount: number;
+  capturedAmount: number;
+  pages: number;
+  errorMessage: string | null;
+  startedAt: string;
+  finishedAt: string | null;
+  /** `MANUAL:usuario <id>`, `SERVICIO:captura-en-vivo` o `SERVICIO:captura-nocturna`. */
+  createdBy: string;
+  folioRanges: FolioRange[];
+}
+
+/**
  * Cliente de `GET /sales` (Core Service, permiso `view_dashboard`) y del reproceso (`/sales/capture/jobs`).
  *
  * @remarks `GET /sales` solo lee lo ya capturado; traer ventas de Facturiza es `POST /sales/capture/jobs`.
@@ -214,6 +290,11 @@ export class SalesApiService {
   /** Avance de una carga (permiso `view_dashboard`); 404 si no existe o el servicio se reinició. */
   captureJob(jobId: string): Observable<CaptureJob> {
     return this.http.get<CaptureJob>(`${this.apiUrl}/sales/capture/jobs/${encodeURIComponent(jobId)}`, { context: skipAlert() });
+  }
+
+  /** Corridas de captura de una ubicación y un día, la más reciente primero (permiso `view_dashboard`). */
+  captures(ubicacionId: number, date: string): Observable<CaptureRun[]> {
+    return this.http.get<CaptureRun[]>(`${this.apiUrl}/sales/captures`, { params: { ubicacionId, date } });
   }
 
   /** Detalle completo de una venta; `id` es el de la fila de `GET /sales`. 404 si no existe. */

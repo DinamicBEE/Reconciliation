@@ -20,6 +20,9 @@ import { UserManagementService } from '../../data/user-management.service';
 import { toRoleCode } from '../../data/role-code.util';
 import { PageHeaderService } from '../../../../core/layout/header/page-header.service';
 
+// Límite propio: el back no lo fija y la descripción es una línea de apoyo.
+export const ROLE_DESCRIPTION_MAX_LENGTH = 300;
+
 // Mismo límite que el backend (`CreateRoleRequest.name`, @Size(max = 80)).
 const ROLE_NAME_MAX_LENGTH = 80;
 
@@ -81,9 +84,11 @@ export class RoleCreate {
   });
   protected readonly loadingRole = this.roleResource.isLoading;
   protected readonly roleNotFound = computed(() => !!this.roleResource.error());
-  private readonly original = computed<{ name: string; permissions: ReadonlySet<PermissionKey> } | null>(() => {
+  private readonly original = computed<{ name: string; description: string; permissions: ReadonlySet<PermissionKey> } | null>(() => {
     const role = this.roleResource.hasValue() ? this.roleResource.value() : undefined;
-    return role ? { name: role.name, permissions: new Set(role.defaultPermissions as PermissionKey[]) } : null;
+    return role
+      ? { name: role.name, description: role.description?.trim() ?? '', permissions: new Set(role.defaultPermissions as PermissionKey[]) }
+      : null;
   });
 
   // Nombre: reglas reales (requerido, largo, no repetido) → Reactive Forms,
@@ -94,6 +99,14 @@ export class RoleCreate {
   });
   private readonly nameValue = toSignal(this.nameControl.valueChanges, { initialValue: '' });
   protected readonly roleName = computed(() => this.nameValue().trim());
+
+  protected readonly descriptionMaxLength = ROLE_DESCRIPTION_MAX_LENGTH;
+  protected readonly descriptionControl = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.maxLength(ROLE_DESCRIPTION_MAX_LENGTH)],
+  });
+  private readonly descriptionValue = toSignal(this.descriptionControl.valueChanges, { initialValue: '' });
+  protected readonly roleDescription = computed(() => this.descriptionValue().trim());
   // Código que tendrá el rol: el que ya tiene (edición) o el que derivará el back.
   protected readonly roleCode = computed(() => this.code() ?? (this.roleName() ? toRoleCode(this.roleName()) : ''));
 
@@ -119,6 +132,10 @@ export class RoleCreate {
   protected readonly nameChanged = computed(() => {
     const original = this.original();
     return !!original && this.roleName() !== original.name;
+  });
+  protected readonly descriptionChanged = computed(() => {
+    const original = this.original();
+    return !!original && this.roleDescription() !== original.description;
   });
   protected readonly addedPermissions = computed(() => {
     const original = this.original()?.permissions ?? new Set<PermissionKey>();
@@ -146,8 +163,11 @@ export class RoleCreate {
 
   protected readonly canSave = computed(() => {
     this.nameValue(); // re-evaluar al escribir (la validez del control no es un signal)
-    if (!this.nameControl.valid || this.selectedCount() === 0 || this.saving()) return false;
-    return this.isEdit() ? !!this.original() && (this.nameChanged() || this.permissionsChanged()) : true;
+    this.descriptionValue();
+    if (!this.nameControl.valid || !this.descriptionControl.valid || this.selectedCount() === 0 || this.saving()) return false;
+    return this.isEdit()
+      ? !!this.original() && (this.nameChanged() || this.descriptionChanged() || this.permissionsChanged())
+      : true;
   });
 
   protected readonly canDelete = computed(() => this.isEdit() && !!this.original() && this.assignedUsers().length === 0);
@@ -163,8 +183,11 @@ export class RoleCreate {
     // Único efecto: sincronizar el `FormControl` del nombre con el rol cargado
     // (ADR-0002, punto 6).
     effect(() => {
-      const name = this.original()?.name ?? '';
-      untracked(() => this.nameControl.reset(name));
+      const original = this.original();
+      untracked(() => {
+        this.nameControl.reset(original?.name ?? '');
+        this.descriptionControl.reset(original?.description ?? '');
+      });
     });
   }
 
@@ -212,7 +235,11 @@ export class RoleCreate {
     this.saving.set(true);
     try {
       const role = await firstValueFrom(
-        this.rolesApi.createRole({ name: this.roleName(), permissions: [...this.selected()] }),
+        this.rolesApi.createRole({
+          name: this.roleName(),
+          ...(this.roleDescription() ? { description: this.roleDescription() } : {}),
+          permissions: [...this.selected()],
+        }),
       );
       this.message.success(`Rol "${role.name}" creado (${role.code}).`);
       this.catalog.load();
@@ -232,6 +259,7 @@ export class RoleCreate {
       const role = await firstValueFrom(
         this.rolesApi.updateRole(code, {
           ...(this.nameChanged() ? { name: this.roleName() } : {}),
+          ...(this.descriptionChanged() ? { description: this.roleDescription() } : {}),
           ...(this.permissionsChanged() ? { permissions: [...this.selected()] } : {}),
         }),
       );
