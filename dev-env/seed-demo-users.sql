@@ -410,6 +410,22 @@ JOIN app_role r ON r.id = ur.role_id AND r.code = 'ADMIN'
 JOIN app_permission p ON p.code = 'create_reconciliation'
 ON CONFLICT DO NOTHING;
 
+-- match_reconciliation (cruzar, relacionar y confirmar) para ADMIN y TESORERIA, y undo_reconciliation
+-- (desconciliar) para ADMIN: el proceso de conciliación pide import_settlements + match_reconciliation.
+INSERT INTO app_role_permission (role_id, permission_id)
+SELECT r.id, p.id FROM json_to_recordset($seed$[{"role_code":"ADMIN","perm_code":"match_reconciliation"},
+ {"role_code":"TESORERIA","perm_code":"match_reconciliation"},
+ {"role_code":"ADMIN","perm_code":"undo_reconciliation"}]$seed$::json) AS x(role_code text, perm_code text)
+JOIN app_role r ON r.code = x.role_code JOIN app_permission p ON p.code = x.perm_code
+ON CONFLICT DO NOTHING;
+INSERT INTO app_user_permission (user_id, permission_id)
+SELECT ur.user_id, rp.permission_id
+FROM app_user_role ur
+JOIN app_role r ON r.id = ur.role_id AND r.code IN ('ADMIN', 'TESORERIA')
+JOIN app_role_permission rp ON rp.role_id = r.id
+JOIN app_permission p ON p.id = rp.permission_id AND p.code IN ('match_reconciliation', 'undo_reconciliation')
+ON CONFLICT DO NOTHING;
+
 -- Permisos especiales (app_user_special_permission, DEV 3852101): los permisos efectivos de cada cuenta que
 -- NINGUNO de sus roles otorga (p. ej. un permiso agregado a mano a una persona). Editar un rol no se los quita.
 INSERT INTO app_user_special_permission (user_id, permission_id)

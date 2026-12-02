@@ -140,7 +140,8 @@ Código: `data/bank-statement-reader.service.ts`, `data/bank-statement.util.ts`.
   falló). Lo usan el select "Banco o canal" del modal "Nueva conciliación" y el del paso 1.
 - Con `?bank=` (viene del modal) el paso 1 muestra el banco como texto fijo y no ofrece el select
   (`fixedBankCode`; `bankCode` es un `linkedSignal` de él). Sin el parámetro (p. ej. "Continuar
-  conciliación" desde el detalle) el select sigue ahí.
+  conciliación" desde el detalle) se usa el `bank` del encabezado de `GET .../results`; solo una
+  conciliación anterior a esa regla (`bank: null`) vuelve a mostrar el select.
 - **Varios reportes por conciliación** (CU8, 7.30 del DED), uno por banco o canal:
   - Un archivo válido en la vista previa se agrega a la lista del paso 1. Si ya había uno de ese
     banco, lo reemplaza. Después el select y la zona de carga quedan libres para el siguiente.

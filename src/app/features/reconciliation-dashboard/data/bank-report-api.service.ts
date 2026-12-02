@@ -115,6 +115,8 @@ export interface ReconciliationHeader {
   id: number;
   code: string; // 'CON-0011'
   store: { id: number; name: string };
+  /** Banco o canal elegido al crearla; todos sus reportes son de él. `null` en conciliaciones anteriores a esa regla. */
+  bank?: string | null;
   periodStart: string;
   periodEnd: string;
   status: { code: string; description: string };

@@ -876,6 +876,23 @@ describe('ReconciliationProcess', () => {
       expect(norm(fixedBank()?.textContent)).toBe('Bancolombia');
     });
 
+    it('sin ?bank= toma el banco de la conciliación en el back (al continuar)', async () => {
+      bankReports.results.mockReturnValue(of(headerPage({ ...HEADER_7_LINKED, bank: 'BANCOLOMBIA' })));
+      await render('CON-0007');
+
+      expect(norm(fixedBank()?.textContent)).toBe('Bancolombia');
+      expect(el.querySelector('nz-select#process-bank')).toBeNull();
+      expect(selectValue()).toBe('BANCOLOMBIA');
+    });
+
+    it('sin ?bank= y sin banco en el back (conciliación anterior) deja el select', async () => {
+      bankReports.results.mockReturnValue(of(headerPage({ ...HEADER_7_LINKED, bank: null })));
+      await render('CON-0007');
+
+      expect(fixedBank()).toBeNull();
+      expect(el.querySelector('nz-select#process-bank')).not.toBeNull();
+    });
+
     it('un bank vacío cuenta como sin banco fijo: vuelve el select', async () => {
       await renderWithBank('');
 

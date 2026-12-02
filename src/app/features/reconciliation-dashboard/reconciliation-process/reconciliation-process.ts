@@ -155,7 +155,8 @@ export class ReconciliationProcess implements ConfirmLeave {
   // Paso 1: un reporte por banco o canal (`GET /reconciliations/banks`); el archivo válido se agrega a la lista.
   protected readonly banks = this.bankCatalog.banks;
   protected readonly banksLoading = this.bankCatalog.loading;
-  protected readonly fixedBankCode = computed(() => this.bankParam() || null);
+  // `?bank=` del alta o, al continuar, el banco de la conciliación en el back.
+  protected readonly fixedBankCode = computed(() => this.bankParam() || this.headerValue()?.bank || null);
   protected readonly fixedBank = computed(() => this.bankCatalog.find(this.fixedBankCode()));
   protected readonly bankCode = linkedSignal<string | null>(() => this.fixedBankCode());
   protected readonly bank = computed(() => this.bankCatalog.find(this.bankCode()));
