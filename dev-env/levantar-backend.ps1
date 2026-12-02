@@ -18,18 +18,23 @@
 #
 # -BackendDir apunta a otra copia del back (p. ej. una exportación limpia de origin/DEV) sin tocar ..\coctel_midd.
 #
+# Rama DEV del front: por defecto levanta la rama DEV del back (worktree ..\coctel_midd.worktrees\DEV) en su propio
+# proyecto, coctel_rama_dev_v2 (v1 = 8909db7; v2 = banco por conciliación, permisos de conciliación separados y
+# notas crédito fuera del cruce, b35d905). La rama conciliations sigue en ..\coctel_midd con coctel_dev_v9.
+#
 # Orden: base + migración -> siembra -> resto de servicios. La siembra va ANTES del auth-service: con app_user sin
 # cuentas (la V1 solo crea netsuite@cocteldelmar.local, id 1) su AdminUserSeeder crearía un administrador con el
 # id 2, que es el de admin@conciliacion.mx en la siembra.
 #
 # El Gateway queda en http://localhost:<GATEWAY_PORT> (8080 por defecto; proxy.conf.js lee el mismo valor de dev-env/.env).
 param(
-  [string]$BackendDir = (Join-Path $PSScriptRoot '..\..\coctel_midd'),
+  [string]$BackendDir = (Join-Path $PSScriptRoot '..\..\coctel_midd.worktrees\DEV'),
+  [string]$Project = 'coctel_rama_dev_v2',
   [switch]$Down,
   [switch]$Reseed
 )
 $ErrorActionPreference = 'Stop'
-$project = 'coctel_dev_v9'
+$project = $Project
 $backend = (Resolve-Path $BackendDir).Path
 $envFile = Join-Path $PSScriptRoot '.env'
 if (-not (Test-Path $envFile)) { Copy-Item (Join-Path $PSScriptRoot '.env.example') $envFile; Write-Host "Creado $envFile desde .env.example" }
