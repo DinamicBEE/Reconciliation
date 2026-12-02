@@ -102,10 +102,10 @@ export class LineDetail {
   protected readonly isMatched = computed(() => this.row().status === 'coincide');
   protected readonly canManage = computed(() => !this.readonly() && this.access.hasPermission('manage_differences'));
 
-  // Relaciones manuales del back (`POST/DELETE .../relations`); piden `import_settlements`.
+  // Relaciones manuales del back (`POST/DELETE .../relations`); piden `match_reconciliation`.
   protected readonly backMode = computed(() => !!this.reconciliationId());
   private readonly canWriteBack = computed(
-    () => this.backMode() && !this.readonly() && this.access.hasPermission('import_settlements'),
+    () => this.backMode() && !this.readonly() && this.access.hasPermission('match_reconciliation'),
   );
   /** Solo una fila sin pareja y suelta (sin bloque) se puede relacionar. */
   protected readonly canRelate = computed(

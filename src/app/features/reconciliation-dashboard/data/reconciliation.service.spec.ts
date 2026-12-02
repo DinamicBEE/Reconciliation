@@ -395,13 +395,13 @@ describe('ReconciliationService', () => {
   describe('create', () => {
     beforeEach(() => start());
 
-    const input = { storeId: 10, periodStart: '2026-10-01', periodEnd: '2026-10-15' };
+    const input = { storeId: 10, periodStart: '2026-10-01', periodEnd: '2026-10-15', bank: 'DAVIVIENDA' };
 
-    it('hace POST /reconciliations solo con la tienda y el periodo (sin comments)', () => {
+    it('hace POST /reconciliations con la tienda, el periodo y el banco (sin comments)', () => {
       service.create(input).subscribe();
 
       const req = httpMock.expectOne((r) => r.url === URL && r.method === 'POST');
-      expect(req.request.body).toEqual({ store: 10, periodStart: '2026-10-01', periodEnd: '2026-10-15' });
+      expect(req.request.body).toEqual({ store: 10, periodStart: '2026-10-01', periodEnd: '2026-10-15', bank: 'DAVIVIENDA' });
       expect('comments' in req.request.body).toBe(false);
       req.flush(dto(50));
     });

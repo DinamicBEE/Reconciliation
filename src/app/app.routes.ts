@@ -54,7 +54,7 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         // Pide confirmación al salir con un archivo cargado (cambios sin guardar).
         canDeactivate: [confirmLeaveGuard],
-        data: { permission: 'import_settlements', title: 'Nueva conciliación', parent: { label: 'Conciliación bancaria', path: '/conciliacion' } },
+        data: { permission: ['import_settlements', 'match_reconciliation'], title: 'Nueva conciliación', parent: { label: 'Conciliación bancaria', path: '/conciliacion' } },
         loadComponent: () =>
           import('./features/reconciliation-dashboard/reconciliation-process/reconciliation-process').then(
             (m) => m.ReconciliationProcess,

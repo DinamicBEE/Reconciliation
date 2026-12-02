@@ -834,6 +834,29 @@ describe('describeBankReportError', () => {
     );
   });
 
+  it('un 403 del cruce, la confirmación o una relación pide match_reconciliation', () => {
+    const run = `${environment.apiUrl}/reconciliation/reconciliations/7`;
+    for (const url of [`${run}/match`, `${run}/confirm`, `${run}/relations`, `${run}/relations/MANUAL-3`, `${run}/results/9/unpair`]) {
+      expect(describeBankReportError(new HttpErrorResponse({ status: 403, url }))).toBe(
+        'Tu cuenta no tiene el permiso para cruzar y confirmar conciliaciones (match_reconciliation).',
+      );
+    }
+  });
+
+  it('un 403 de un archivo de la conciliación pide import_settlements', () => {
+    const url = `${environment.apiUrl}/reconciliation/reconciliations/7/files/4`;
+    expect(describeBankReportError(new HttpErrorResponse({ status: 403, url }))).toBe(
+      'Tu cuenta no tiene el permiso para cargar reportes del banco (import_settlements).',
+    );
+  });
+
+  it('un 403 al leer el resultado pide view_reconciliation', () => {
+    const url = `${environment.apiUrl}/reconciliation/reconciliations/7/results?page=1`;
+    expect(describeBankReportError(new HttpErrorResponse({ status: 403, url }))).toBe(
+      'Tu cuenta no tiene el permiso para ver conciliaciones (view_reconciliation).',
+    );
+  });
+
   it('un status 0 es un problema de conexión', () => {
     expect(describeBankReportError(httpError(0))).toBe('No se pudo conectar con el servidor. Intenta de nuevo.');
   });

@@ -493,15 +493,26 @@ export function toReconciliationResult(summary: BankMatchSummary, items: readonl
   };
 }
 
-/** Texto de error del paso 2 (carga, cruce o resultado). */
+/** Texto de error del paso 2 (carga, cruce o resultado); el 403 nombra el permiso según la ruta. */
 export function describeBankReportError(err: unknown): string {
   if (err instanceof HttpErrorResponse) {
     const detail = typeof err.error?.detail === 'string' ? err.error.detail : null;
-    if (err.status === 403) return 'Tu cuenta no tiene el permiso para cargar reportes del banco (import_settlements).';
+    if (err.status === 403) return forbiddenText(err.url ?? '');
     if (err.status === 0) return 'No se pudo conectar con el servidor. Intenta de nuevo.';
     if (detail) return detail;
   }
   return 'No se pudo procesar el reporte del banco. Intenta de nuevo.';
+}
+
+// Mismas reglas que el SecurityConfig del reconciliation-service.
+function forbiddenText(url: string): string {
+  if (/\/(match|confirm|relations|unpair)(\/|$|\?)/.test(url)) {
+    return 'Tu cuenta no tiene el permiso para cruzar y confirmar conciliaciones (match_reconciliation).';
+  }
+  if (/\/(results|candidates)(\/|$|\?)/.test(url)) {
+    return 'Tu cuenta no tiene el permiso para ver conciliaciones (view_reconciliation).';
+  }
+  return 'Tu cuenta no tiene el permiso para cargar reportes del banco (import_settlements).';
 }
 
 function commentFor(item: BankMatchItem): string {

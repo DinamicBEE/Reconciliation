@@ -1752,7 +1752,7 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
   };
 
   beforeEach(() => {
-    permissions = ['manage_differences', 'import_settlements'];
+    permissions = ['manage_differences', 'match_reconciliation'];
     related = [];
     resolved = [];
     api = {
@@ -1845,7 +1845,7 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
       expect(api.candidates).not.toHaveBeenCalled();
     });
 
-    it('sin el permiso import_settlements "Ajustar monto" queda deshabilitado y "Reconciliar" no', async () => {
+    it('sin el permiso match_reconciliation "Ajustar monto" queda deshabilitado y "Reconciliar" no', async () => {
       permissions = ['manage_differences'];
       await render(POS_ONLY);
 
@@ -1854,7 +1854,7 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
     });
 
     it('sin el permiso manage_differences "Reconciliar" y "Marcar pendiente" quedan deshabilitados y "Ajustar monto" no', async () => {
-      permissions = ['import_settlements'];
+      permissions = ['match_reconciliation'];
       await render(POS_ONLY);
 
       expect(button('Reconciliar')!.disabled).toBe(true);
@@ -2065,7 +2065,7 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
     });
 
     it('sin el permiso manage_differences no se puede elegir', async () => {
-      permissions = ['import_settlements'];
+      permissions = ['match_reconciliation'];
       await render(POS_ONLY);
 
       expect(button('Reconciliar')!.disabled).toBe(true);
@@ -2143,7 +2143,14 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
       expect(related).toEqual([]);
     });
 
-    it('sin el permiso import_settlements no ofrece "Deshacer relación"', async () => {
+    it('con import_settlements pero sin match_reconciliation no ofrece "Deshacer relación"', async () => {
+      permissions = ['manage_differences', 'import_settlements'];
+      await render(MANUAL);
+
+      expect(button('Deshacer relación')).toBeUndefined();
+    });
+
+    it('sin el permiso match_reconciliation no ofrece "Deshacer relación"', async () => {
       permissions = ['manage_differences'];
       await render(MANUAL);
 

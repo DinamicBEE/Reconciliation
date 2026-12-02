@@ -193,7 +193,7 @@ export class ReconciliationDashboard {
 
     this.creating.set(true);
     this.service
-      .create({ storeId, periodStart: toIsoDate(period[0]), periodEnd: toIsoDate(period[1]) })
+      .create({ storeId, periodStart: toIsoDate(period[0]), periodEnd: toIsoDate(period[1]), bank })
       .subscribe({
         next: (run) => {
           this.creating.set(false);
@@ -201,8 +201,8 @@ export class ReconciliationDashboard {
           this.service.reload();
           const sales = run.salesCount === 1 ? '1 venta' : `${run.salesCount} ventas`;
           this.message.success(`Conciliación ${run.code} creada con ${sales}.`);
-          // El proceso pide `import_settlements`; sin él se queda en la tabla.
-          if (this.access.hasPermission('import_settlements')) {
+          // El proceso pide `import_settlements` y `match_reconciliation`; sin ellos se queda en la tabla.
+          if (this.access.hasPermission('import_settlements') && this.access.hasPermission('match_reconciliation')) {
             this.router.navigate(['/conciliacion', run.id, 'proceso'], { queryParams: { bank } });
           }
         },

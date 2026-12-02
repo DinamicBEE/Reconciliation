@@ -110,7 +110,8 @@ export class ReconciliationService {
 
   /** Crea la conciliación en el backend y la guarda en el store; no recarga la tabla (eso lo decide quien llama). */
   create(input: NewReconciliationRunInput): Observable<ReconciliationRun> {
-    return this.api.create({ store: input.storeId, periodStart: input.periodStart, periodEnd: input.periodEnd }).pipe(
+    const { storeId: store, periodStart, periodEnd, bank } = input;
+    return this.api.create({ store, periodStart, periodEnd, bank }).pipe(
       map(toReconciliationRun),
       tap((run) => this.store.upsert([run])),
     );

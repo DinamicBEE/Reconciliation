@@ -202,7 +202,7 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
     relationReady = signal(true);
     relationLoading = signal(false);
     ensureLoaded = vi.fn();
-    permissions = ['create_reconciliation', 'import_settlements'];
+    permissions = ['create_reconciliation', 'import_settlements', 'match_reconciliation'];
     listResponse = () => of(PAGE);
     api = { list: vi.fn(() => listResponse()), create: vi.fn() };
     message = { success: vi.fn(), info: vi.fn(), create: vi.fn() };
@@ -626,13 +626,13 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
       expect(api.create).not.toHaveBeenCalled();
     });
 
-    it('manda POST solo con la tienda y el periodo en yyyy-MM-dd (sin comments ni banco)', () => {
+    it('manda POST con la tienda, el periodo en yyyy-MM-dd y el banco (sin comments)', () => {
       api.create.mockReturnValue(of(dto(50)));
       fillForm();
 
       cmp.startReconciliation();
 
-      expect(api.create).toHaveBeenCalledExactlyOnceWith({ store: 12, periodStart: '2026-09-01', periodEnd: '2026-09-15' });
+      expect(api.create).toHaveBeenCalledExactlyOnceWith({ store: 12, periodStart: '2026-09-01', periodEnd: '2026-09-15', bank: 'RAPPI' });
     });
 
     it('en éxito guarda la conciliación creada en el store para el proceso', () => {
@@ -689,6 +689,17 @@ describe('ReconciliationDashboard · modal "Nueva conciliación"', () => {
 
       expect(message.success).toHaveBeenCalledTimes(1);
       expect(cmp.newModalOpen()).toBe(false);
+      expect(navigate).not.toHaveBeenCalled();
+    });
+
+    it('con import_settlements pero sin match_reconciliation crea y se queda en la tabla', () => {
+      permissions = ['create_reconciliation', 'import_settlements'];
+      api.create.mockReturnValue(of(dto(50)));
+      fillForm();
+
+      cmp.startReconciliation();
+
+      expect(message.success).toHaveBeenCalledTimes(1);
       expect(navigate).not.toHaveBeenCalled();
     });
 

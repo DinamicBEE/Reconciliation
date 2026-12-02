@@ -70,8 +70,8 @@ Código: `src/app/features/reconciliation-dashboard/data/reconciliation-api.serv
 - La "x" del `nz-range-picker` emite `[undefined, undefined]` en lugar de `null`;
   `setDateRange` y `onNewPeriodChange` lo normalizan a `null`.
 - Permisos: "Nueva conciliación" exige `create_reconciliation`, el que pide el backend. La ruta del
-  proceso sigue exigiendo `import_settlements`: tras crear se navega a ella solo si la sesión lo
-  tiene; si no, se queda en la tabla. "Descargar" exige además `export_reports`. La tabla y la
+  proceso exige `import_settlements` y `match_reconciliation` (el guard acepta una lista y pide
+  todos): tras crear se navega a ella solo si la sesión tiene ambos; si no, se queda en la tabla. "Descargar" exige además `export_reports`. La tabla y la
   comparativa exigen `view_reconciliation`.
 - Si falla la carga, `nzNoResult` lo dice y aparece "Reintentar".
 - "Desconciliar" abre el modal con motivo ([#desconciliar](#desconciliar)); una fila en "Error de
@@ -81,8 +81,8 @@ Código: `src/app/features/reconciliation-dashboard/data/reconciliation-api.serv
   `GET /catalogs/ubicaciones` (`storesOfCompany`): bloqueada hasta elegir empresa y vacía mientras
   llega la relación ([catalogos.md](catalogos.md#empresa-y-tienda)). Cambiar de empresa descarta la
   tienda. Empresa, tienda y periodo son
-  obligatorios, igual que "Banco o canal" (`GET /reconciliations/banks`): el elegido viaja al paso 1
-  como `?bank=<code>` y allí ya no se pide (ver [#bancos](#bancos)).
+  obligatorios, igual que "Banco o canal" (`GET /reconciliations/banks`): el elegido va como `bank`
+  en `POST /reconciliations` (obligatorio en DEV) y viaja al paso 1 como `?bank=<code>`, donde ya no se pide (ver [#bancos](#bancos)).
 - "Iniciar conciliación" queda en carga mientras responde el backend; con error el modal sigue
   abierto para corregir. En éxito se cierra, se recarga la tabla y se avisa con el número de ventas.
 - Los CSV se generan con BOM UTF-8 para que Excel respete los acentos.
@@ -132,7 +132,8 @@ Código: `data/bank-statement-reader.service.ts`, `data/bank-statement.util.ts`.
 <a id="bancos"></a>
 ## Bancos (`GET /reconciliations/banks`)
 
-- Core Service; pide `import_settlements` o `view_reconciliation`. Trae los bancos y canales
+- Core Service; pide `view_reconciliation`, `create_reconciliation`, `import_settlements` o
+  `match_reconciliation`. Trae los bancos y canales
   habilitados (Bancolombia, Colpatria, Davivienda, Caja Social QR, Rappi y Rappi ID de pago). El
   `code` es el campo `bank` de la carga.
 - `BankCatalogService` lo pide de forma perezosa (`ensureLoaded`, una vez por sesión; reintenta si
@@ -188,8 +189,9 @@ Código: `data/bank-format.util.ts`, `data/bank-format-reader.service.ts`,
 
 - Reconciliation Service. `POST /reconciliation/bank-reports/read` (vista previa, no guarda) y, ya
   dentro de la conciliación, `POST .../files` (carga; 201, o 200 con `alreadyLoaded` si el archivo ya
-  estaba y solo se liga), `POST .../match` (cruza solo la tienda y el periodo de la conciliación) y
-  `POST .../confirm` piden `import_settlements`; `GET .../results` pide `view_reconciliation`.
+  estaba y solo se liga) piden `import_settlements`; `POST .../match` (cruza solo la tienda y el
+  periodo de la conciliación) y `POST .../confirm` piden `match_reconciliation`; `GET .../results`
+  pide `view_reconciliation`. `describeBankReportError` nombra en el 403 el permiso según la ruta.
   Multipart con `bank` y `file`; máximo 50 MB. Con la conciliación confirmada, carga y cruce
   responden 409.
 - Paso 1: banco + archivo → vista previa (`toStatementResult`): sin transacciones es "Archivo
@@ -235,7 +237,7 @@ Código: `data/bank-report-api.service.ts`, `reconciliation-process/reconciliati
 <a id="relaciones-manuales"></a>
 ## Relaciones manuales (`/relations`, DED 7.9 paso 4)
 
-- Reconciliation Service, permiso `import_settlements` (las candidatas, `view_reconciliation`). Solo
+- Reconciliation Service, permiso `match_reconciliation` (las candidatas, `view_reconciliation`). Solo
   con la conciliación pendiente: confirmada responde 409. Por eso el detalle de línea recibe
   `reconciliationId` solo entonces (en el paso 2 siempre; en `/conciliacion/:id`, si está pendiente).
 - Con `reconciliationId`, el **"Ajustar monto"** del detalle de línea usa `RelationCandidates` en vez
@@ -453,7 +455,8 @@ Código: `src/app/shared/data/reconciliation-overrides.store.ts`,
 - Clic en un KPI pone sus líneas primero, como en el paso 2.
 - Sin filas: si no hay reportes, "aún no tiene reportes del banco"; si los hay, "aún no se cruzan".
 - "Continuar conciliación" lleva al proceso (`/conciliacion/:id/proceso`) cuando hay
-  `import_settlements` y la conciliación no está confirmada. Aparece en el estado vacío y al pie de
+  `import_settlements` y `match_reconciliation` y la conciliación no está confirmada. "Desconciliar"
+  y "Reintentar reversión" exigen `undo_reconciliation`. Aparece en el estado vacío y al pie de
   la tabla.
 - El estatus que manda es el del back (`mergeRunWithHeader`), salvo los tres de la desconciliación,
   que hoy solo viven en el front; tras recargar se reaplican con `withLocalStatus`. "Continuar

@@ -158,20 +158,23 @@ export class ReconciliationCompare {
   protected readonly unreconciling = signal(false);
   protected readonly canDesconciliar = computed(() => {
     const run = this.selectedRun();
-    return !!run && canDesconciliar(run);
+    return !!run && canDesconciliar(run) && this.access.hasPermission('undo_reconciliation');
   });
   protected readonly canRetryReversal = computed(() => {
     const run = this.selectedRun();
-    return !!run && canRetryReversal(run);
+    return !!run && canRetryReversal(run) && this.access.hasPermission('undo_reconciliation');
   });
   protected readonly unreconcileReason = computed(() => this.runs.reasonOf(this.runId() ?? ''));
   protected readonly history = computed(() => this.runs.historyOf(this.runId() ?? ''));
   protected readonly historyLabel = RUN_HISTORY_EVENT_LABEL;
   protected readonly lastError = computed(() => this.history().find((e) => e.type === 'error_reversion')?.detail ?? '');
 
-  /** Pendiente y con permiso de carga: puede seguir en el proceso. */
+  /** Pendiente y con permisos de carga y cruce: puede seguir en el proceso. */
   protected readonly canContinue = computed(
-    () => this.access.hasPermission('import_settlements') && this.selectedRun()?.status === 'pendiente',
+    () =>
+      this.access.hasPermission('import_settlements') &&
+      this.access.hasPermission('match_reconciliation') &&
+      this.selectedRun()?.status === 'pendiente',
   );
 
   constructor() {

@@ -33,6 +33,8 @@ export interface NewReconciliationRunInput {
   storeId: number;
   periodStart: string; // 'yyyy-MM-dd'
   periodEnd: string; // 'yyyy-MM-dd'
+  /** Banco o canal (`code` de `GET /reconciliations/banks`); obligatorio en el back. */
+  bank: string;
 }
 
 /** Evento del historial de una conciliación (desconciliación y ajustes de línea posteriores). */

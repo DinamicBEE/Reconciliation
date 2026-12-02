@@ -420,6 +420,21 @@ describe('ReconciliationCompare', () => {
       expect(buttonsLabeled('Continuar conciliación')).toHaveLength(0);
     });
 
+    it('con import_settlements pero sin match_reconciliation no lo ofrece', async () => {
+      hasPermission.mockImplementation((key) => key !== 'match_reconciliation');
+      await render('CON-0007');
+
+      expect(buttonsLabeled('Continuar conciliación')).toHaveLength(0);
+    });
+
+    it('una conciliada sin undo_reconciliation no ofrece "Desconciliar"', async () => {
+      hasPermission.mockImplementation((key) => key !== 'undo_reconciliation');
+      allResults.mockReturnValue(of(results(ITEMS, { ...HEADER_7, status: { code: 'conciliado', description: '' } })));
+      await render('CON-0001');
+
+      expect(buttonsLabeled('Desconciliar')).toHaveLength(0);
+    });
+
     it('una desconciliada (solo en la sesión) no lo ofrece', async () => {
       await render('CON-0003');
 

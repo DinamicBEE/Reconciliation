@@ -51,6 +51,8 @@ export interface ReconciliationCreateRequest {
   store: number;
   periodStart: string;
   periodEnd: string;
+  /** Banco o canal (`code` de `GET /reconciliations/banks`); todos los reportes deben ser de él. */
+  bank: string;
   comments?: string;
 }
 

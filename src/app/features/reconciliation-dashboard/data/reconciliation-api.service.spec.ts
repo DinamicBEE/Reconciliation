@@ -91,7 +91,7 @@ describe('ReconciliationApiService', () => {
 
   describe('create', () => {
     it('hace POST /reconciliations con el cuerpo y devuelve la conciliación creada', () => {
-      const body = { store: 10, periodStart: '2026-09-01', periodEnd: '2026-09-15', comments: 'Hola' };
+      const body = { store: 10, periodStart: '2026-09-01', periodEnd: '2026-09-15', bank: 'BANCOLOMBIA', comments: 'Hola' };
       let created: ReconciliationDto | undefined;
 
       service.create(body).subscribe((r) => (created = r));
@@ -105,7 +105,7 @@ describe('ReconciliationApiService', () => {
     });
 
     it('omite la alerta genérica de errores HTTP (SKIP_HTTP_ERROR_ALERT)', () => {
-      service.create({ store: 10, periodStart: '2026-09-01', periodEnd: '2026-09-15' }).subscribe({ error: () => {} });
+      service.create({ store: 10, periodStart: '2026-09-01', periodEnd: '2026-09-15', bank: 'BANCOLOMBIA' }).subscribe({ error: () => {} });
 
       const req = httpMock.expectOne(URL);
       expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
@@ -114,7 +114,7 @@ describe('ReconciliationApiService', () => {
 
     it('propaga el HttpErrorResponse a quien se suscribe', () => {
       let error: unknown;
-      service.create({ store: 10, periodStart: '2026-09-01', periodEnd: '2026-09-15' }).subscribe({ error: (e) => (error = e) });
+      service.create({ store: 10, periodStart: '2026-09-01', periodEnd: '2026-09-15', bank: 'BANCOLOMBIA' }).subscribe({ error: (e) => (error = e) });
 
       httpMock.expectOne(URL).flush({ detail: 'Sin ventas' }, { status: 409, statusText: 'Conflict' });
 

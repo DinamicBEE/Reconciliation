@@ -18,7 +18,7 @@ export interface BankOption {
 /**
  * Bancos y canales habilitados para el paso "Carga de archivos" (Core Service).
  *
- * @remarks Carga perezosa: se pide la primera vez que se llama {@link ensureLoaded}. Pide `import_settlements` o `view_reconciliation`.
+ * @remarks Carga perezosa: se pide la primera vez que se llama {@link ensureLoaded}. Pide `view_reconciliation`, `create_reconciliation`, `import_settlements` o `match_reconciliation`.
  * @see docs/codigo/conciliacion.md#bancos
  */
 @Injectable({ providedIn: 'root' })
