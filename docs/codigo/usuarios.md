@@ -75,15 +75,15 @@ Código: `user-management.model.ts` (`STATUS_META`),
 - **Resto de "Organización".** `managerId`, `employeeId`, `hireDate`, `contractEndDate`
   (`null` = indefinido) y los datos personales adicionales no se piden en el alta; se completan
   editando el detalle.
-- **Responsables.** `MANAGER_ROLE_IDS` (`ADMIN`, `ALTAS`) define quién puede ser "Administrador
-  responsable". Contabilidad, Tesorería y Costos quedan fuera a propósito: son roles de un módulo
-  operativo, no de gestión de personas. `managerId` es un id local `uXXXX`; antes de enviarlo se
+- **Responsables.** Puede ser "Administrador responsable" quien tenga `MANAGER_PERMISSION`
+  (`manage_users`, de `GET /users`): por permiso y no por rol, porque los roles los define cada
+  empresa y un DEV limpio no tiene ninguno. `managerId` es un id local `uXXXX`; antes de enviarlo se
   traduce al `backendUserId` del responsable (`supervisorId` en el alta, `managerId` en la
   edición), y al leer el detalle `manager.id` se traduce de vuelta con `findByBackendUserId`. Si el
   responsable no tiene registro local, queda `null`. El componente excluye a la propia persona de
   los candidatos.
 
-Código: `user-management.model.ts` (`MANAGER_ROLE_IDS`, campos de organización),
+Código: `user-management.model.ts` (`MANAGER_PERMISSION`, campos de organización),
 `user-management.service.ts` (`managerCandidates`, `organizationIdsFromDetail`).
 
 <a id="servicio-de-usuarios"></a>
@@ -129,7 +129,7 @@ Código: `user-management.service.ts` (`syncFromBackend`, `fetchAndInsertUser`,
 <a id="alta-de-usuario"></a>
 ## Alta de usuario y contraseña temporal
 
-`POST /users` (CU3 pasos 1-2). El backend genera `id`, roles y permisos efectivos (copia de los
+`POST /users` (CU6 pasos 1-2). El backend genera `id`, roles y permisos efectivos (copia de los
 defaults de los roles) y `temporaryPassword`; el front no genera nada salvo el id local `uXXXX`
 (mínimo 4 dígitos, mayor que cualquiera de `MOCK_USERS`).
 
@@ -153,7 +153,7 @@ Hay dos casos de uso con métodos distintos a propósito:
 - **Self-service** (`Profile`, `/perfil`): `updateInfo` con `UpdateUserInfoInput`, solo datos
   personales; nadie edita su propia organización. Es local, no llama al backend.
 - **Administrativo** (`UserDetail`): `updateUserProfile` con `UpdateUserProfileInput`, datos
-  personales y organización en una sola llamada a `PATCH /users/{id}` (CU3 paso 3).
+  personales y organización en una sola llamada a `PATCH /users/{id}` (CU6 paso 4).
 
 Contrato de `PATCH /users/{id}`:
 
@@ -197,13 +197,13 @@ Todas exigen `backendUserId` y responden con error de `Observable` (sin llamar) 
 acción no aplica (mismo estado, correo ya verificado). Las de `/users/{id}` piden `manage_users`
 (403 si falta, 401 con token inválido).
 
-- **Estado** (`PATCH /users/{id}/status`, CU3 paso 4). La respuesta reconcilia roles, permisos,
+- **Estado** (`PATCH /users/{id}/status`, CU6 paso 4). La respuesta reconcilia roles, permisos,
   estado, subsidiarias y ubicaciones. `active` también desbloquea (contador de intentos a 0,
   `lockedUntil` a `null`); `blocked` es manual y no vence. Como `UserSummaryDto` no trae esos dos
   campos, el front los refleja localmente.
-- **Desbloqueo** (`PATCH /users/{id}/unlock`, CU3 paso 5). Mismo efecto que `status: active` sobre
+- **Desbloqueo** (`PATCH /users/{id}/unlock`, CU6 paso 5). Mismo efecto que `status: active` sobre
   el contador y `lockedUntil`.
-- **Verificar correo** (`POST /users/{id}/verify-email`, CU3 paso 6). El backend fuerza
+- **Verificar correo** (`POST /users/{id}/verify-email`, CU6). El backend fuerza
   `emailVerified=true` sin validar token. El front evita la llamada si ya está verificado (el botón
   ya está oculto), no porque el backend lo exija.
 - **Cerrar sesiones** (`POST /users/{id}/close-sessions`). Revoca los refresh tokens vigentes; no
@@ -266,7 +266,8 @@ cliente HTTP de estos endpoints (ADR-0001, punto 4).
 - Filtros (`action`, `search` sobre detalle y nombre o correo de actor/afectado) y paginación del
   lado del servidor: `page` desde 0, `size` 20 por defecto. Orden: más reciente primero.
 - `actor` es `null` cuando actuó el sistema (bloqueo/desbloqueo automático); la UI muestra
-  "Sistema". `target` puede ser una persona ya dada de baja.
+  "Sistema". `target` puede ser una persona ya dada de baja, o `null` cuando la acción no es sobre
+  un usuario (p. ej. `reconciliation_created`, crear una conciliación); la UI muestra "—".
 - `action` llega como texto. `AuditAction` lista los códigos conocidos (guía de endpoints, "Acciones
   que se registran"); un código nuevo se muestra tal cual (`auditActionLabel`).
 

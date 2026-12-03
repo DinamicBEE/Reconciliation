@@ -1,0 +1,47 @@
+<nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+  <div class="netsuite-request__head">
+    <div>
+      <strong class="netsuite-request__title">Asiento en NetSuite</strong>
+      <span class="netsuite-request__subtitle">
+        @if (request().requestedAt) {
+          Solicitado el {{ request().requestedAt | date: 'dd/MM/yyyy HH:mm' }}.
+        }
+        @if (request().residualThreshold !== null) {
+          Umbral del residuo: {{ request().residualThreshold | money }}.
+        }
+      </span>
+    </div>
+    <nz-tag [nzColor]="status().color">{{ status().label }}</nz-tag>
+  </div>
+
+  <nz-table #tbl [nzData]="request().lines" [nzShowPagination]="false" nzSize="middle" nzNoResult="Sin importes que asentar.">
+    <thead>
+      <tr>
+        <th>Medio de pago</th>
+        <th class="text-right" style="width: 150px">Bruto</th>
+        <th class="text-right" style="width: 150px">Neto</th>
+        <th class="text-right" style="width: 170px">Comisión y retenciones</th>
+        <th class="text-right" style="width: 150px">Residuo</th>
+      </tr>
+    </thead>
+    <tbody>
+      @for (line of tbl.data; track $index) {
+        <tr>
+          <td>
+            <div class="cell-title">{{ line.tender || line.tenderCode || '—' }}</div>
+            <div class="cell-subtitle">{{ line.bank || '—' }} · {{ line.payments }} pagos · {{ line.transactions }} transacciones</div>
+          </td>
+          <td class="text-right font-mono">{{ line.gross | money }}</td>
+          <td class="text-right font-mono">{{ line.net | money }}</td>
+          <td class="text-right font-mono">{{ deductions(line) | money }}</td>
+          <td class="text-right font-mono" [class.netsuite-request__over]="line.residualAboveThreshold">
+            {{ line.residual | money }}
+            @if (line.residualAboveThreshold) {
+              <div class="cell-subtitle">Sobre el umbral</div>
+            }
+          </td>
+        </tr>
+      }
+    </tbody>
+  </nz-table>
+</nz-card>

@@ -17,7 +17,9 @@ Convención: [README](README.md).
 - `provideCountry()` fija `LOCALE_ID` (es-MX: miles con coma y punto decimal; es-CO: miles con
   punto y coma decimal), la moneda por defecto y el perfil fiscal y de vocabulario (ver
   [#perfil-de-pais](#perfil-de-pais)).
-- ng-zorro no tiene i18n para es-MX ni es-CO, por eso sus textos internos usan `es_ES`.
+- ng-zorro no tiene i18n para es-MX ni es-CO, por eso sus textos internos usan `es_ES`, con un
+  ajuste propio (`NZ_LOCALE` en `app.config.ts`): el selector de tamaño de página dice "10 líneas"
+  en vez de "10 / página" en todas las tablas paginadas.
 - `index.html` carga la hoja de tema de ng-zorro en `#nz-theme-link`; `ThemeService` la
   intercambia en runtime entre claro y oscuro (ver [`layout-y-tema.md`](layout-y-tema.md)).
 
@@ -59,16 +61,15 @@ Código: `src/environments/environment.ts`, `environment.co.ts`, `api-url.ts`
 | `dashboard` | `view_dashboard` | |
 | `conciliacion` | `view_reconciliation` | |
 | `conciliacion/:runId` | `view_reconciliation` | Comparativa POS vs. banco de una conciliación (id `CON-0001`, ver `ReconciliationRunsStore`) |
-| `conciliacion/:runId/proceso` | `import_settlements` | Proceso en 3 pasos; `confirmLeaveGuard` pide confirmar al salir con un archivo cargado |
+| `conciliacion/:runId/proceso` | `import_settlements` + `match_reconciliation` | Proceso en 3 pasos; `confirmLeaveGuard` pide confirmar al salir con un archivo cargado |
 | `conciliacion/:tenderMedia/diferencias/:orderId` | `view_reconciliation` | Cuatro segmentos: no choca con las de dos y tres |
-| `catalogos` | `view_catalogs` | Solo lectura para todos los roles (CU14, matriz 7.16 del DED) |
+| `catalogos` | — | Solo lectura para cualquier usuario autenticado (CU2 del DED); el backend no pide permiso ([catalogos.md](catalogos.md#pantalla-catalogos-cargados)) |
 | `perfil` | — | Abierta a cualquier usuario autenticado |
-| `gestion-de-roles`, `/nuevo`, `/:code` | `manage_roles` + rol `ADMIN` | `ALTAS` también tiene `manage_roles` (lo piden `GET /roles` y `GET /permissions`), por eso no basta el permiso. `:code` reutiliza el componente del alta en modo edición |
-| `usuarios`, `usuarios/nuevo`, `usuarios/:userId` | `manage_users` | |
+| `gestion-de-roles`, `/nuevo`, `/:code` | `manage_roles` | Por permiso, no por rol: un DEV limpio no tiene roles y el backend pide `manage_roles` para administrarlos. |
+| `usuarios`, `usuarios/:userId` | `manage_users` | El alta es un modal de `usuarios`, sin ruta propia |
 | `usuarios/auditoria` | `view_audit_log` | Permiso propio según la matriz 7.16 del DED |
 
-- Orden: `usuarios/auditoria` y `usuarios/nuevo` se declaran antes de `usuarios/:userId`, que si no
-  las capturaría.
+- Orden: `usuarios/auditoria` se declara antes de `usuarios/:userId`, que si no la capturaría.
 
 Código: `src/app/app.routes.ts`.
 

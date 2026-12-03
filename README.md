@@ -12,41 +12,31 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
-## Datos locales (sin backend)
+## Backend local (Gateway DEV)
 
-Esta rama trabaja **solo con data local**: no habla con ningún backend. Un interceptor (`mockBackendInterceptor`,
-ver `docs/codigo/mock-backend.md`) responde las peticiones HTTP del portal con el mismo contrato del Gateway:
-login, usuarios, roles/permisos, bitácora, catálogos y ventas. Cuentas de demo: ver la pantalla de login.
+El portal habla con el Gateway del backend (`coctel_midd`, rama `DEV`). `ng serve` reenvía `/auth`, `/users`,
+`/roles`, `/permissions`, `/audit-log` y `/sales` a `http://localhost:8080` (`proxy.conf.js`; si ese puerto está
+ocupado, pon `GATEWAY_PORT=8082` en `dev-env/.env` —lo usan el script del backend, `ng serve` y las pruebas— o define `GATEWAY_URL`).
 
-## País (México / Colombia)
-
-El país se fija al compilar (`src/environments/environment.ts` = México; `environment.co.ts` = Colombia, vía la
-configuración `co` de `angular.json`). Define impuestos, vocabulario fiscal (SAT/DIAN, RFC/NIT…), moneda y
-formato de números.
+Para levantar la pila (sin tocar el repo del backend) y sembrar las 26 cuentas demo:
 
 ```bash
-pnpm start:co
+powershell -ExecutionPolicy Bypass -File dev-env/levantar-backend.ps1
 ```
 
-```bash
-pnpm build:co
-```
+Detalle en `dev-env/` (`.env.example`, `seed-demo-users.sql`). Cuentas de desarrollo: ver la pantalla de login.
 
 ## Despliegue en Vercel
 
-Sitio estático (SPA): `vercel.json` ya reescribe todas las rutas a `index.html`. No requiere variables de entorno
-(no hay `API_URL` ni CORS en esta rama). Un proyecto de Vercel por país:
+En Vercel el portal y el Gateway son orígenes distintos, así que el portal necesita la URL **absoluta** del
+Gateway y el Gateway debe autorizar el dominio del portal por CORS:
 
-| Ajuste del proyecto | México | Colombia |
-| --- | --- | --- |
-| Framework Preset | Angular (u "Other") | Angular (u "Other") |
-| Install Command | `pnpm install` | `pnpm install` |
-| Build Command | `pnpm run build` | `pnpm run build:co` |
-| Output Directory | `dist/conciliation/browser` | `dist/conciliation/browser` |
-| Production Branch | `feature/ded-pantallas-faltantes` (o `main`) | igual |
+1. Variable de entorno del proyecto en Vercel: `API_URL=https://<gateway>` (sin `/` final).
+2. Build Command: `node scripts/set-api-url.mjs && pnpm build` (Colombia: `... && pnpm build:co`).
+3. En el Gateway: `CORS_ALLOWED_ORIGINS=https://<tu-proyecto>.vercel.app` (solo el dominio del portal).
 
-Con la CLI (`npm i -g vercel`, `vercel login`), desde la raíz del repo: `vercel link` (crear p. ej. el proyecto
-`conciliation-co`), ajustar el Build Command anterior en *Settings → Build & Deployment* y `vercel --prod`.
+Sin `API_URL` el portal queda con rutas relativas y las llamadas a `/auth/...` caerían en el rewrite a `index.html`
+de `vercel.json`.
 
 ## Code scaffolding
 

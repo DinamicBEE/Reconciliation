@@ -1,0 +1,63 @@
+@use '../../../../shared/styles/status-card';
+
+:host {
+  display: block;
+}
+
+// 4 métricas en fila; 2 por fila en pantallas angostas.
+.load-result__metrics {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 24px;
+  margin: 0;
+
+  @media (max-width: 768px) {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
+
+// Etiqueta y valor en columna, centrados en el espacio que deja el icono.
+.load-result__metric {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 4px;
+  align-items: center;
+  margin: 0;
+
+  dt {
+    font-size: 13px;
+    color: var(--color-muted-foreground);
+  }
+
+  dd {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 700;
+    //color: var(--color-foreground);
+  }
+}
+
+.load-result__metric--error dd {
+  color: var(--color-tag-error-fg);
+}
+
+.load-result__problems {
+  margin-top: 16px;
+  font-size: 13px;
+
+  summary {
+    cursor: pointer;
+    color: var(--color-primary);
+  }
+
+  ul {
+    margin: 8px 0 0;
+    padding: 8px 12px 8px 28px;
+    max-height: 220px;
+    overflow-y: auto;
+    border-radius: 6px;
+    color: var(--color-tag-error-fg);
+    background: var(--color-tag-error-bg);
+  }
+}

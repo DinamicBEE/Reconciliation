@@ -1,16 +1,16 @@
 <!doctype html>
 <!--
-  FUENTE del PDF "Análisis front vs. back DEV" (docs/analisis-front-vs-back-dev_v6.pdf).
+  FUENTE del PDF "Análisis front vs. back DEV" (docs/analisis-front-vs-back-dev_v8.pdf).
   Respaldos (regla de docs/ en CLAUDE.md): docs/implementaciones/analisis-front-vs-back-dev_v1.0.pdf y _v2.0.pdf;
-  docs/avances/analisis-front-vs-back-dev_v3.pdf, _v4.pdf y _v5.pdf.
-  Regenerar: powershell -ExecutionPolicy Bypass -File docs/fuentes/generar-pdf.ps1 -Name analisis-front-vs-back-dev -Output docs/analisis-front-vs-back-dev_v6.pdf
+  docs/avances/analisis-front-vs-back-dev_v3.pdf a _v7.pdf.
+  Regenerar: powershell -ExecutionPolicy Bypass -File docs/fuentes/generar-pdf.ps1 -Name analisis-front-vs-back-dev -Output docs/analisis-front-vs-back-dev_v8.pdf
   Al actualizar: subir <meta name="doc-version">, la portada y el "Historial de versiones".
 -->
 <html lang="es">
 <head>
 <meta charset="utf-8">
-<meta name="doc-version" content="6.0">
-<title>Análisis comparativo front vs. back DEV — v6.0</title>
+<meta name="doc-version" content="8.0">
+<title>Análisis comparativo front vs. back DEV — v8.0</title>
 <style>
   @page { size: A4; margin: 16mm 14mm 18mm 14mm; }
   * { box-sizing: border-box; }
@@ -67,52 +67,51 @@
 <body>
 
 <div class="cover">
-  <div class="eyebrow">Análisis de integración · Actualizado con la DEV de captura en vivo y carga masiva (v6.0)</div>
+  <div class="eyebrow">Análisis de integración · Rama conciliations del front y del back: conciliación bancaria (v8.0)</div>
   <h1>Front vs. Back <code style="background:#1e2f5c;color:#fff;font-size:17pt">DEV</code> y guía de integración</h1>
-  <div class="subtitle">Usuarios, roles, permisos, catálogos y ventas: qué quedó implementado en el front, qué agregó DEV y qué sigue abierto</div>
+  <div class="subtitle">Usuarios, roles, catálogos, ventas y conciliación bancaria: qué quedó implementado en el front, qué expone el back y qué sigue abierto</div>
   <table class="meta">
-    <tr><td class="l">Front</td><td class="v"><code>feature/login-coctel-del-mar-integration</code> hasta <code>44fb6b8</code> (19-Oct-2026). Desde la v5.0: <code>bb0551e</code> (<code>GET /sales</code> y administración de roles), <code>70e31d2</code> y <code>44fb6b8</code> (reorganización en <code>core/auth</code> y <code>user-management/roles-permissions</code>, estado con <code>rxResource</code>/<code>linkedSignal</code>) y <code>715c007</code> (Vitest). Proyecto <code>reconciliation</code>.</td></tr>
-    <tr><td class="l">Back</td><td class="v">Rama <code>DEV</code> (commit <code>541c538</code>, 16-Oct-2026, <i>feature/asyncCapture</i>), proyecto <code>coctel_midd</code>. La v5.0 se hizo contra <code>3852101</code>. Nuevos: <code>95db1f3</code> (corrección de baja de roles), <code>d9556b5</code> (captura en vivo, tiendas reales, homologación DIAN) y <code>28e4caf</code> (carga masiva en segundo plano). La migración <b>V1 volvió a cambiar</b>: hace falta otra base nueva.</td></tr>
-    <tr><td class="l">Guía del back</td><td class="v"><code>Guia_Integracion_Frontend</code> (08-Oct-2026). Los endpoints nuevos se documentan en <code>docs/api-endpoints.csv</code>, en la colección de Postman y en Swagger del back; aquí se contrastaron contra el código.</td></tr>
-    <tr><td class="l">Método</td><td class="v">Contraste contra el <b>código real de DEV</b> (controladores, DTO, <code>SecurityConfig</code>, migración, rutas del gateway) y contra la pila levantada en local. No se modificó nada del back.</td></tr>
-    <tr><td class="l">Versión</td><td class="v">6.0 — 19-Oct-2026 · Responsable portal: Irving Canul. Respaldos de la v3.0 a la v5.0 en <code>docs/avances/</code>; los de la v1.0 y la v2.0, en <code>docs/implementaciones/</code>.</td></tr>
+    <tr><td class="l">Front</td><td class="v">Rama <code>conciliations</code> hasta <code>e0bbddf</code> (01-Dic-2026), más la reparación de dependencias y del entorno de pruebas del mismo día (sin commit). Desde la v7.0: usuarios y menú (25–26-Nov), conciliación bancaria completa (<code>defad6d</code>, <code>0122e5c</code>, <code>fa23429</code>) y regla empresa → tienda (<code>e0bbddf</code>). Proyecto <code>reconciliation</code>.</td></tr>
+    <tr><td class="l">Back</td><td class="v">Rama <code>conciliations</code> (commit <code>7c6164d</code>, 27-Nov-2026), proyecto <code>coctel_midd</code>, pila local <code>coctel_dev_v9</code>. Suma el <code>reconciliation-service</code> y las conciliaciones del Core. <b><code>DEV</code> (<code>08bb0f3</code>) va 38 commits adelante y no está fusionada en <code>conciliations</code></b> (sección 1).</td></tr>
+    <tr><td class="l">Guía del back</td><td class="v"><code>Guia_Integracion_Servicios</code> del back (actualizada en <code>7c6164d</code> con las reglas de conciliación, relaciones manuales y quitar archivos), <code>docs/Guia_Integracion_NetSuite.md</code> y la colección de Postman; aquí se contrastaron contra el código.</td></tr>
+    <tr><td class="l">Método</td><td class="v">Contraste contra el <b>código real de la rama <code>conciliations</code></b> (controladores, DTO, <code>SecurityConfig</code>, migración, rutas del gateway, <code>docker-compose.yml</code>) y contra la pila levantada en local; <code>DEV</code> solo se revisó para anotar lo que trae de más. No se modificó nada del back.</td></tr>
+    <tr><td class="l">Versión</td><td class="v">8.0 — 01-Dic-2026 · Responsable portal: Irving Canul. Respaldos de la v3.0 a la v7.0 en <code>docs/avances/</code>; los de la v1.0 y la v2.0, en <code>docs/implementaciones/</code>.</td></tr>
   </table>
 </div>
 
 <h2 style="margin-top:0;">1. Resumen</h2>
 <div class="cards">
-  <div class="card g"><div class="n">32</div><div class="t">endpoints conectados: los 27 de la v5.0 más <code>GET /sales</code> y la administración de roles (<code>POST</code>, <code>GET</code>, <code>PATCH</code> y <code>DELETE /roles</code>)</div></div>
-  <div class="card o"><div class="n">2</div><div class="t">endpoints <b>nuevos</b> en DEV, pendientes: carga masiva de capturas y su avance (sección 7)</div></div>
-  <div class="card p"><div class="n">4</div><div class="t">endpoints de captura pendientes en total: los 2 nuevos más <code>POST /sales/capture</code> y <code>GET /sales/captures</code></div></div>
-  <div class="card r"><div class="n">8</div><div class="t">preguntas abiertas para el equipo de back (sección 8)</div></div>
+  <div class="card g"><div class="n">50</div><div class="t">endpoints conectados de los <b>69</b> del back <code>conciliations</code> (auth 24, organización y catálogos 8, ventas 6, conciliación 12)</div></div>
+  <div class="card o"><div class="n">14</div><div class="t">conectados en la v8.0: 12 de conciliación (3 del Core y 9 del <code>reconciliation-service</code>) y 2 de la carga masiva de ventas</div></div>
+  <div class="card p"><div class="n">19</div><div class="t">sin conectar: 4 de ventas o captura (sección 7) y 15 de NetSuite, que no van en el portal (sección 8)</div></div>
+  <div class="card r"><div class="n">9</div><div class="t">preguntas abiertas para el equipo de back (sección 9)</div></div>
 </div>
 <div class="callout warn">
-  <b>Nuevo en DEV desde la v5.0</b>
+  <b>Nuevo en el back <code>conciliations</code> desde la v7.0</b>
   <ul>
-    <li><b>Carga masiva en segundo plano:</b> <code>POST /sales/capture/jobs</code> (202 con <code>jobId</code>, hasta 5000 capturas tienda × día, una carga a la vez) y <code>GET /sales/capture/jobs/{jobId}</code> (avance). <code>POST /sales/capture</code> sigue igual: síncrono, hasta 31 capturas (sección 7).</li>
-    <li><b>Captura en vivo:</b> el capture-service sondea el día en curso de todas las tiendas (solo páginas nuevas, con reintentos). No tiene endpoint: se enciende con <code>SALES_CAPTURE_LIVE_ENABLED</code> (apagada por defecto) y deja sus corridas en la misma bitácora.</li>
-    <li><b>Tiendas reales en la migración:</b> la V1 siembra 2 subsidiarias (1 "Coctel del Mar", 2 "Hipermar Fish") y 16 tiendas de Facturiza (8 Hipermar y 8 Restaurante). Además trae el catálogo de medios de pago DIAN y la homologación Simphony → DIAN.</li>
-    <li><b>Roles (<code>95db1f3</code>):</b> el nombre de un rol se valida solo contra los roles <b>activos</b>. Al dar de baja un rol su código se libera (queda con sufijo <code>_DEL_&lt;id&gt;</code>), así que el nombre se puede volver a usar. Si el código derivado ya está ocupado, el back agrega <code>_2</code>, <code>_3</code>…</li>
-    <li><b>Contratos que cambian:</b> <code>GET /sales/catalogs/tender-media</code> agrega <code>dianCode</code>. En <code>GET /sales/captures</code>, <code>createdBy</code> pasa de número a texto (<code>MANUAL:usuario &lt;id&gt;</code>, <code>SERVICIO:captura-en-vivo</code>, <code>SERVICIO:captura-nocturna</code>). <code>customer.last_name</code> crece a 100 caracteres.</li>
+    <li><b>Conciliaciones (Core):</b> <code>GET</code> y <code>POST /reconciliations</code> (lista paginada y alta con tienda y periodo; pide <code>create_reconciliation</code>) y <code>GET /reconciliations/banks</code> (6 bancos o canales).</li>
+    <li><b><code>reconciliation-service</code> (nuevo):</b> vista previa de un reporte del banco, carga y desligue de reportes, cruce, resultado paginado con filtros, candidatas y relaciones manuales, y confirmación con umbral de residuo y solicitud de asiento a NetSuite (en <code>PENDING</code>).</li>
+    <li><b>Permisos:</b> 13 en la base v9: se suman <code>create_reconciliation</code> y <code>view_catalogs</code>. <code>view_reconciliation</code> e <code>import_settlements</code> ya abren endpoints.</li>
+    <li><b>Esquema:</b> la V1 volvió a cambiar (relaciones manuales con <code>action</code> y <code>note</code>, archivos que se desligan): pila local <code>coctel_dev_v9</code>.</li>
   </ul>
 </div>
 <div class="callout">
-  <b>Resuelto en el front desde la v5.0</b>
+  <b>Resuelto en el front desde la v7.0</b>
   <ul>
-    <li><b><code>GET /sales</code></b> alimenta la tabla del Resumen de venta con paginación en el servidor, filtros por id y búsqueda; la exportación CSV recorre todas las páginas.</li>
-    <li><b>Administración de roles</b> conectada: alta, edición (con resumen de cambios y personas afectadas) y baja desde la tabla y desde la edición.</li>
-    <li><b>Reorganización del front:</b> autenticación en <code>core/auth</code>, roles dentro de <code>user-management</code>, catálogos de ventas y edición de roles con <code>rxResource</code>. Hay <b>pruebas unitarias con Vitest</b> (123 casos, entre ellos <code>AuthService</code>, login, guardas, interceptor y catálogos).</li>
-    <li><b>Entorno:</b> <code>dev-env</code> levanta la DEV nueva en una base nueva (<code>coctel_dev_v4</code>), con la siembra adaptada a las tiendas reales y 448 ventas de prueba.</li>
+    <li><b>Conciliación bancaria conectada de punta a punta</b> (sección 4): alta con banco, paso 1 con revisión del formato en el navegador, carga de varios reportes, cruce, resultado con búsqueda en el servidor, relaciones manuales ("Ajustar monto"), quitar reportes, confirmación con umbral y tarjeta del asiento.</li>
+    <li><b>Reproceso por rango</b> con <code>POST /sales/capture/jobs</code> y su avance; ya no se usa <code>POST /sales/capture</code>.</li>
+    <li><b>Filtro "Empresa" en ventas</b> resuelto en el front con la relación de <code>GET /catalogs/ubicaciones</code>; <code>GET /sales</code> solo recibe la tienda.</li>
+    <li><b>Reglas por rol migradas a permisos:</b> "Roles y permisos" pide <code>manage_roles</code> y ya no hay <code>MANAGER_ROLE_IDS</code>.</li>
+    <li><b>Dependencias y pruebas:</b> 68 vulnerabilidades → 0 (Angular 22.3.0) y entorno de Vitest compatible con Node 26 (1722 de 1724 pruebas pasan).</li>
   </ul>
 </div>
 <div class="callout crit">
-  <b>Hallazgos que siguen abiertos</b>
+  <b>Hallazgos abiertos</b>
   <ul>
-    <li><b>Textos y validación de roles desactualizados en el front:</b> la confirmación de baja dice que el nombre "queda reservado", y el alta bloquea un nombre cuyo código derivado ya existe. Con <code>95db1f3</code> ninguna de las dos cosas aplica: hay que ajustar el texto y validar solo por nombre contra roles activos.</li>
-    <li><b>Reglas por rol en vez de por permiso:</b> "Roles y permisos" y su edición exigen el rol <code>ADMIN</code> (<code>data.role</code>) y "Reprocesar" usa <code>canReprocessSales</code> (ADMIN/CONTABILIDAD). En un DEV limpio no existen esos roles.</li>
-    <li><b>Errores <code>ProblemDetail</code> de Core y Capture</b> (<code>title</code>, <code>status</code>, <code>detail</code>, sin <code>code</code>): el interceptor aún no muestra el <code>detail</code>. Es necesario antes de conectar la captura.</li>
-    <li><b><code>GET /sales</code> sin filtro por subsidiaria</b> (el select "Empresa" está deshabilitado) y <b>sin detalle ni exportación</b> en el back.</li>
-    <li><b><code>view_catalogs</code></b> sigue fuera de los 9 permisos de DEV; <b><code>PATCH /users/{id}/unlock</code></b> sigue sin documentarse.</li>
+    <li><b><code>DEV</code> no está fusionada en <code>conciliations</code>.</b> Trae, entre otros: filtro <code>subsidiary</code> en <code>GET /sales</code>, estado de integración con NetSuite y referencia en ventas, rango de folios y folios no recibidos en la bitácora (<code>GET /sales/captures/summary</code>), roles con descripción, administrador obligatorio, bitácora con valor anterior y nuevo, y los lotes de envío a NetSuite (<code>/netsuite/sales/*</code>). El front no puede integrarlos hasta que estén en la rama con que se prueba.</li>
+    <li><b>Desconciliar no tiene endpoint:</b> el flujo del front (motivo, estados e historial) se guarda en <code>localStorage</code> con una reversión simulada.</li>
+    <li><b>La solicitud de asiento solo llega en la respuesta de <code>confirm</code></b>: <code>GET .../results</code> no la expone, así que el detalle solo la muestra en el navegador que confirmó.</li>
+    <li><b>Errores <code>ProblemDetail</code> de Core, Capture y Reconciliation:</b> las pantallas de captura y conciliación muestran su <code>detail</code>, pero el interceptor general todavía no.</li>
   </ul>
 </div>
 
@@ -124,76 +123,126 @@
   <tr><td>3</td><td><span class="m POST">POST</span></td><td><code>/auth/logout</code></td><td>Público</td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>4</td><td><span class="m GET">GET</span></td><td><code>/auth/me</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>5</td><td><span class="m POST">POST</span></td><td><code>/auth/change-password</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Encadena el refresh posterior.</td></tr>
-  <tr><td>6</td><td><span class="m GET">GET</span></td><td><code>/users</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td><code>size=100</code> y recorre todas las páginas.</td></tr>
-  <tr><td>7</td><td><span class="m GET">GET</span></td><td><code>/users/{id}</code></td><td><code>manage_users</code></td><td><span class="b ok">Ajustado en v4.0</span></td><td>Lee <code>cargos</code>, <code>puestos</code>, <code>departamentos</code> y <code>areas</code> (<code>{ id, nombre }</code>).</td></tr>
-  <tr><td>8</td><td><span class="m POST">POST</span></td><td><code>/users</code></td><td><code>manage_users</code></td><td><span class="b ok">Ajustado en v4.0</span></td><td>Subsidiarias y ubicaciones del catálogo global; las ubicaciones se filtran por subsidiaria.</td></tr>
-  <tr><td>9</td><td><span class="m PATCH">PATCH</span></td><td><code>/users/{id}</code></td><td><code>manage_users</code></td><td><span class="b ok">Ajustado en v4.0</span></td><td>Envía las 6 listas completas (<code>subsidiariaIds</code>, <code>ubicacionIds</code>, <code>cargoIds</code>, <code>puestoIds</code>, <code>departamentoIds</code>, <code>areaIds</code>).</td></tr>
-  <tr><td>10</td><td><span class="m PATCH">PATCH</span></td><td><code>/users/{id}/roles</code></td><td><code>manage_users</code> + <code>manage_roles</code></td><td><span class="b chg">Revisar (v5.0)</span></td><td>DEV ahora <b>suma</b> los permisos del rol asignado y calcula los permisos especiales. El front ya manda la lista final en <code>permissions</code>, así que su regla sigue ganando; falta alinear el texto de la UI (sección 3).</td></tr>
+  <tr><td>6</td><td><span class="m GET">GET</span></td><td><code>/users</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td><code>size=100</code> y recorre todas las páginas. La cuenta de NetSuite aparece en la lista.</td></tr>
+  <tr><td>7</td><td><span class="m GET">GET</span></td><td><code>/users/{id}</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Lee <code>cargos</code>, <code>puestos</code>, <code>departamentos</code> y <code>areas</code> (<code>{ id, nombre }</code>).</td></tr>
+  <tr><td>8</td><td><span class="m POST">POST</span></td><td><code>/users</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Subsidiarias y ubicaciones del catálogo global; las ubicaciones se filtran por subsidiaria.</td></tr>
+  <tr><td>9</td><td><span class="m PATCH">PATCH</span></td><td><code>/users/{id}</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Envía las 6 listas completas (<code>subsidiariaIds</code>, <code>ubicacionIds</code>, <code>cargoIds</code>, <code>puestoIds</code>, <code>departamentoIds</code>, <code>areaIds</code>).</td></tr>
+  <tr><td>10</td><td><span class="m PATCH">PATCH</span></td><td><code>/users/{id}/roles</code></td><td><code>manage_users</code> + <code>manage_roles</code></td><td><span class="b ok">Implementado</span></td><td>DEV suma los permisos del rol asignado; el front manda la lista final en <code>permissions</code>.</td></tr>
   <tr><td>11</td><td><span class="m PATCH">PATCH</span></td><td><code>/users/{id}/status</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>12</td><td><span class="m POST">POST</span></td><td><code>/users/{id}/verify-email</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>13</td><td><span class="m POST">POST</span></td><td><code>/users/{id}/close-sessions</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>14</td><td><span class="m POST">POST</span></td><td><code>/users/{id}/reset-password</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>15</td><td><span class="m DELETE">DELETE</span></td><td><code>/users/{id}</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
-  <tr><td>16</td><td><span class="m GET">GET</span></td><td><code>/users/{id}/audit-log</code></td><td><code>view_audit_log</code></td><td><span class="b ok">Implementado</span></td><td><code>organization_updated</code> ahora también cubre cargos, puestos, departamentos y áreas.</td></tr>
+  <tr><td>16</td><td><span class="m GET">GET</span></td><td><code>/users/{id}/audit-log</code></td><td><code>view_audit_log</code></td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>17</td><td><span class="m GET">GET</span></td><td><code>/audit-log</code></td><td><code>view_audit_log</code></td><td><span class="b ok">Implementado</span></td><td>Sin cambios.</td></tr>
   <tr><td>18</td><td><span class="m GET">GET</span></td><td><code>/roles</code></td><td><code>manage_users</code> o <code>manage_roles</code></td><td><span class="b ok">Implementado</span></td><td>En una base limpia devuelve <code>[]</code> (no hay roles predefinidos).</td></tr>
-  <tr><td>19</td><td><span class="m GET">GET</span></td><td><code>/permissions</code></td><td><code>manage_users</code> o <code>manage_roles</code></td><td><span class="b ok">Implementado</span></td><td>9 permisos fijos (sin <code>view_catalogs</code>).</td></tr>
-  <tr><td>20</td><td><span class="m GET">GET</span></td><td><code>/catalogs/subsidiarias</code></td><td>Sesión</td><td><span class="b ok">Implementado en v4.0</span></td><td>Alta y Organización (selección múltiple).</td></tr>
-  <tr><td>21</td><td><span class="m GET">GET</span></td><td><code>/catalogs/ubicaciones</code></td><td>Sesión</td><td><span class="b ok">Implementado en v4.0</span></td><td>Trae <code>subsidiariaId</code>: filtra y depura según las subsidiarias elegidas.</td></tr>
-  <tr><td>22</td><td><span class="m GET">GET</span></td><td><code>/catalogs/cargos</code></td><td>Sesión</td><td><span class="b ok">Implementado en v4.0</span></td><td>Organización → <code>cargoIds</code>.</td></tr>
-  <tr><td>23</td><td><span class="m GET">GET</span></td><td><code>/catalogs/puestos</code></td><td>Sesión</td><td><span class="b ok">Implementado en v4.0</span></td><td>Organización → <code>puestoIds</code>.</td></tr>
-  <tr><td>24</td><td><span class="m GET">GET</span></td><td><code>/catalogs/departamentos</code></td><td>Sesión</td><td><span class="b ok">Implementado en v4.0</span></td><td>Organización → <code>departamentoIds</code>.</td></tr>
-  <tr><td>25</td><td><span class="m GET">GET</span></td><td><code>/catalogs/areas</code></td><td>Sesión</td><td><span class="b ok">Implementado en v4.0</span></td><td>Organización → <code>areaIds</code>.</td></tr>
-  <tr><td>26</td><td><span class="m GET">GET</span></td><td><code>/sales/catalogs/tender-media</code></td><td><code>view_dashboard</code></td><td><span class="b chg">Implementado · opcional</span></td><td>Filtro "Medio de pago" del Resumen de venta; <code>pendingReview</code> se marca "(por revisar)". DEV agrega <code>dianCode</code> (sección 3).</td></tr>
-  <tr><td>27</td><td><span class="m GET">GET</span></td><td><code>/sales/catalogs/reconciliation-statuses</code></td><td><code>view_dashboard</code></td><td><span class="b ok">Implementado en v4.0</span></td><td>Filtro "Estado" del Resumen de venta.</td></tr>
-  <tr><td>28</td><td><span class="m GET">GET</span></td><td><code>/sales</code></td><td><code>view_dashboard</code></td><td><span class="b ok">Implementado en v6.0</span></td><td>Tabla del Resumen de venta: paginación en el servidor, filtros por id y exportación (sección 4).</td></tr>
-  <tr><td>29</td><td><span class="m POST">POST</span></td><td><code>/roles</code></td><td><code>manage_roles</code></td><td><span class="b chg">Implementado · ajustar</span></td><td>"Nuevo rol". Ajustar la validación de nombre a la regla nueva del back (sección 3).</td></tr>
-  <tr><td>30</td><td><span class="m GET">GET</span></td><td><code>/roles/{code}</code></td><td><code>manage_users</code> o <code>manage_roles</code></td><td><span class="b ok">Implementado en v6.0</span></td><td>Precarga de la edición (<code>/gestion-de-roles/:code</code>).</td></tr>
-  <tr><td>31</td><td><span class="m PATCH">PATCH</span></td><td><code>/roles/{code}</code></td><td><code>manage_roles</code></td><td><span class="b ok">Implementado en v6.0</span></td><td>Guarda solo lo que cambió; nuevo 409 <code>ROLE_ALREADY_EXISTS</code> al renombrar, ya en el catálogo de errores.</td></tr>
-  <tr><td>32</td><td><span class="m DELETE">DELETE</span></td><td><code>/roles/{code}</code></td><td><code>manage_roles</code></td><td><span class="b chg">Implementado · ajustar</span></td><td>Columna "Acciones" y botón en la edición. Corregir el aviso de "nombre reservado" (sección 3).</td></tr>
-  <tr><td>33</td><td><span class="m POST">POST</span></td><td><code>/sales/capture</code></td><td><code>capture_sales</code></td><td><span class="b miss">Pendiente</span></td><td>Botón "Reprocesar" (hoy simulado) (sección 7).</td></tr>
-  <tr><td>34</td><td><span class="m GET">GET</span></td><td><code>/sales/captures</code></td><td><code>view_dashboard</code></td><td><span class="b miss">Pendiente</span></td><td>Bitácora de capturas de un día; <code>createdBy</code> ahora es texto (sección 7).</td></tr>
-  <tr><td>35</td><td><span class="m POST">POST</span></td><td><code>/sales/capture/jobs</code></td><td><code>capture_sales</code></td><td><span class="b miss">Nuevo · pendiente</span></td><td>Carga masiva en segundo plano (sección 7).</td></tr>
-  <tr><td>36</td><td><span class="m GET">GET</span></td><td><code>/sales/capture/jobs/{jobId}</code></td><td><code>view_dashboard</code></td><td><span class="b miss">Nuevo · pendiente</span></td><td>Avance de la carga masiva (sección 7).</td></tr>
-  <tr><td>—</td><td><span class="m PATCH">PATCH</span></td><td><code>/users/{id}/unlock</code></td><td><code>manage_users</code></td><td><span class="b und">Sin documentar</span></td><td>Sigue en <code>UserAdminController</code>; la guía no lo menciona.</td></tr>
+  <tr><td>19</td><td><span class="m GET">GET</span></td><td><code>/permissions</code></td><td><code>manage_users</code> o <code>manage_roles</code></td><td><span class="b ok">Implementado</span></td><td>11 permisos fijos: se suman <code>sync_netsuite</code> y <code>manage_catalogs</code>. El grid de roles los muestra solo.</td></tr>
+  <tr><td>20</td><td><span class="m GET">GET</span></td><td><code>/catalogs/subsidiarias</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Alta y Organización. DEV agrega <code>nsId</code> (sección 3).</td></tr>
+  <tr><td>21</td><td><span class="m GET">GET</span></td><td><code>/catalogs/ubicaciones</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Trae <code>subsidiariaId</code> y ahora <code>nsId</code>.</td></tr>
+  <tr><td>22</td><td><span class="m GET">GET</span></td><td><code>/catalogs/cargos</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Organización → <code>cargoIds</code>. Agrega <code>nsId</code>.</td></tr>
+  <tr><td>23</td><td><span class="m GET">GET</span></td><td><code>/catalogs/puestos</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Organización → <code>puestoIds</code>. Agrega <code>nsId</code>.</td></tr>
+  <tr><td>24</td><td><span class="m GET">GET</span></td><td><code>/catalogs/departamentos</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Organización → <code>departamentoIds</code>. Agrega <code>nsId</code>.</td></tr>
+  <tr><td>25</td><td><span class="m GET">GET</span></td><td><code>/catalogs/areas</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Organización → <code>areaIds</code>. Agrega <code>nsId</code>.</td></tr>
+  <tr><td>26</td><td><span class="m GET">GET</span></td><td><code>/sales/catalogs/tender-media</code></td><td><code>view_dashboard</code></td><td><span class="b ok">Ajustado en v7.0</span></td><td>Filtro "Medio de pago"; el tipo ya incluye <code>dianCode</code>.</td></tr>
+  <tr><td>27</td><td><span class="m GET">GET</span></td><td><code>/sales/catalogs/reconciliation-statuses</code></td><td><code>view_dashboard</code></td><td><span class="b ok">Implementado</span></td><td>Filtro "Estado" del Resumen de venta.</td></tr>
+  <tr><td>28</td><td><span class="m GET">GET</span></td><td><code>/sales</code></td><td><code>view_dashboard</code></td><td><span class="b ok">Implementado</span></td><td>Tabla del Resumen de venta: paginación en el servidor, filtros por id y exportación.</td></tr>
+  <tr><td>29</td><td><span class="m POST">POST</span></td><td><code>/roles</code></td><td><code>manage_roles</code></td><td><span class="b ok">Ajustado en v7.0</span></td><td>Nombre duplicado solo contra roles activos; "Código estimado".</td></tr>
+  <tr><td>30</td><td><span class="m GET">GET</span></td><td><code>/roles/{code}</code></td><td><code>manage_users</code> o <code>manage_roles</code></td><td><span class="b ok">Implementado</span></td><td>Precarga de la edición (<code>/gestion-de-roles/:code</code>).</td></tr>
+  <tr><td>31</td><td><span class="m PATCH">PATCH</span></td><td><code>/roles/{code}</code></td><td><code>manage_roles</code></td><td><span class="b ok">Ajustado en v7.0</span></td><td>Misma regla de nombre que el alta.</td></tr>
+  <tr><td>32</td><td><span class="m DELETE">DELETE</span></td><td><code>/roles/{code}</code></td><td><code>manage_roles</code></td><td><span class="b ok">Ajustado en v7.0</span></td><td>Texto de baja corregido. Sigue deshabilitado con personas asignadas (409 <code>ROLE_IN_USE</code>).</td></tr>
+  <tr><td>33</td><td><span class="m POST">POST</span></td><td><code>/sales/capture</code></td><td><code>capture_sales</code></td><td><span class="b und">Reemplazado</span></td><td>"Reprocesar" usa la carga masiva (35–36).</td></tr>
+  <tr><td>34</td><td><span class="m GET">GET</span></td><td><code>/sales/captures</code></td><td><code>view_dashboard</code></td><td><span class="b miss">Pendiente</span></td><td>Bitácora de capturas de un día; base de la "Bitácora de captura" (sección 7).</td></tr>
+  <tr><td>35</td><td><span class="m POST">POST</span></td><td><code>/sales/capture/jobs</code></td><td><code>capture_sales</code></td><td><span class="b ok">Implementado en v8.0</span></td><td>Reproceso por rango, empresa y ubicación (sección 4).</td></tr>
+  <tr><td>36</td><td><span class="m GET">GET</span></td><td><code>/sales/capture/jobs/{jobId}</code></td><td><code>view_dashboard</code></td><td><span class="b ok">Implementado en v8.0</span></td><td>Avance cada 2 s; retoma tras recargar.</td></tr>
+  <tr><td>37</td><td><span class="m GET">GET</span></td><td><code>/catalogs</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Tabla de "Catálogos cargados".</td></tr>
+  <tr><td>38</td><td><span class="m GET">GET</span></td><td><code>/catalogs/items</code></td><td>Sesión</td><td><span class="b ok">Implementado</span></td><td>Detalle de un catálogo, paginado en el servidor.</td></tr>
+  <tr><td>39</td><td><span class="m GET">GET</span></td><td><code>/sales/{id}</code></td><td><code>view_dashboard</code></td><td><span class="b ok">Implementado</span></td><td>Drawer del detalle de la venta, con el enlace a la DIAN por CUFE.</td></tr>
+  <tr><td>40</td><td><span class="m GET">GET</span></td><td><code>/sales/summary</code></td><td><code>view_dashboard</code></td><td><span class="b miss">Pendiente</span></td><td>Resumen de un día y una tienda; candidato para tarjetas sobre la tabla.</td></tr>
+  <tr><td>41</td><td><span class="m GET">GET</span></td><td><code>/sales/catalogs/stores</code></td><td><code>view_dashboard</code></td><td><span class="b und">No necesario</span></td><td>Las tiendas salen del login.</td></tr>
+  <tr><td>42</td><td><span class="m GET">GET</span></td><td><code>/reconciliations</code></td><td><code>view_reconciliation</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Tabla de "Conciliación bancaria": filtros de estatus y fecha de creación, paginación en el servidor.</td></tr>
+  <tr><td>43</td><td><span class="m POST">POST</span></td><td><code>/reconciliations</code></td><td><code>create_reconciliation</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Modal "Nueva conciliación" (empresa, tienda, banco o canal y periodo).</td></tr>
+  <tr><td>44</td><td><span class="m GET">GET</span></td><td><code>/reconciliations/banks</code></td><td><code>import_settlements</code> o <code>view_reconciliation</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Select "Banco o canal" del alta y del paso 1.</td></tr>
+  <tr><td>45</td><td><span class="m POST">POST</span></td><td><code>/reconciliation/bank-reports/read</code></td><td><code>import_settlements</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Vista previa del paso 1, después de revisar el formato en el front.</td></tr>
+  <tr><td>46</td><td><span class="m POST">POST</span></td><td><code>…/reconciliations/{id}/files</code></td><td><code>import_settlements</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Carga de cada reporte en el paso 2.</td></tr>
+  <tr><td>47</td><td><span class="m DELETE">DELETE</span></td><td><code>…/reconciliations/{id}/files/{fileId}</code></td><td><code>import_settlements</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>"Quitar" un reporte ya ligado (paso 1).</td></tr>
+  <tr><td>48</td><td><span class="m POST">POST</span></td><td><code>…/reconciliations/{id}/match</code></td><td><code>import_settlements</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Un cruce tras cargar todos los reportes.</td></tr>
+  <tr><td>49</td><td><span class="m GET">GET</span></td><td><code>…/reconciliations/{id}/results</code></td><td><code>view_reconciliation</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Paso 2 y detalle; <code>search</code> para la búsqueda por referencia.</td></tr>
+  <tr><td>50</td><td><span class="m GET">GET</span></td><td><code>…/results/{itemId}/candidates</code></td><td><code>view_reconciliation</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>"Ajustar monto" del detalle de línea.</td></tr>
+  <tr><td>51</td><td><span class="m POST">POST</span></td><td><code>…/reconciliations/{id}/relations</code></td><td><code>import_settlements</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>"Confirmar ajuste": relación manual con motivo.</td></tr>
+  <tr><td>52</td><td><span class="m DELETE">DELETE</span></td><td><code>…/relations/{group}</code></td><td><code>import_settlements</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>"Deshacer relación".</td></tr>
+  <tr><td>53</td><td><span class="m POST">POST</span></td><td><code>…/reconciliations/{id}/confirm</code></td><td><code>import_settlements</code></td><td><span class="b ok">Nuevo · implementado</span></td><td>Con <code>confirmResidual</code> tras el aviso de umbral; muestra la solicitud de asiento.</td></tr>
+  <tr><td>54–59</td><td><span class="m POST">POST</span></td><td><code>/netsuite/subsidiaries</code>, <code>/locations</code>, <code>/departments</code>, <code>/job-titles</code>, <code>/positions</code>, <code>/areas</code></td><td><code>sync_netsuite</code> o <code>manage_catalogs</code></td><td><span class="b und">No va en el portal</span></td><td>Los envía NetSuite (sección 8).</td></tr>
+  <tr><td>60–68</td><td><span class="m POST">POST</span> <span class="m GET">GET</span></td><td><code>/netsuite/catalogs/*</code> (7) e <code>/netsuite/initial-load</code> (2)</td><td>—</td><td><span class="b und">No va en el portal</span></td><td>Carga inicial de catálogos desde NetSuite (<code>netsuite-service</code>).</td></tr>
+  <tr><td>69</td><td><span class="m PATCH">PATCH</span></td><td><code>/users/{id}/unlock</code></td><td><code>manage_users</code></td><td><span class="b ok">Implementado</span></td><td>"Desbloquear" en el detalle de usuario; la guía del back no lo menciona.</td></tr>
 </table>
-<p class="small">Conteo: 27 de la v5.0 + <code>GET /sales</code> + 4 de roles = <b>32 conectados</b>; 4 de captura pendientes (2 de ellos nuevos). En la pantalla de ventas, los selects de subsidiaria y de tienda se llenan con lo que regresa el login.</p>
+<p class="small">Conteo: los <b>69</b> endpoints del back <code>conciliations</code> (auth 24, capture 4, core 23, netsuite-service 9, reconciliation-service 9). <b>50 conectados</b>; sin conectar: <code>POST /sales/capture</code> (reemplazado), <code>GET /sales/captures</code>, <code>GET /sales/summary</code>, <code>GET /sales/catalogs/stores</code> y los 15 de NetSuite.</p>
+<h3>Solo en <code>DEV</code> (no en <code>conciliations</code>)</h3>
+<table class="data">
+  <tr><th style="width:7%">Método</th><th style="width:33%">Endpoint</th><th>Para qué en el front</th></tr>
+  <tr><td><span class="m GET">GET</span></td><td><code>/sales/captures/summary</code></td><td>Listado de la bitácora por ubicación y día, con rango de folios y folios no recibidos (seguimiento 1.1 y 1.2).</td></tr>
+  <tr><td><span class="m GET">GET</span></td><td><code>/sales/catalogs/integration-statuses</code></td><td>Filtro y columna "Estado de integración" del Resumen de venta (seguimiento 2.4).</td></tr>
+  <tr><td><span class="m GET">GET</span> <span class="m POST">POST</span></td><td><code>/netsuite/sales/batches</code>, <code>/batches/{batchId}</code>, <code>/batches/poll</code>, <code>/summary</code>, <code>/excluded</code>, <code>/requests</code></td><td>Lotes de envío a NetSuite y su bitácora (seguimiento 1.3, "Bitácora de contabilización").</td></tr>
+  <tr><td>—</td><td><code>GET /sales?subsidiary=</code>, roles con descripción, administrador obligatorio, bitácora con valores</td><td>Cambios de contrato en endpoints que el front ya usa (seguimiento 2.7, 5.3, 5.4 y 5.5).</td></tr>
+</table>
 
 <div class="pb"></div>
-<h2 style="margin-top:0;">3. Cambios de DEV en endpoints ya implementados — estado en la v6.0</h2>
+<h2 style="margin-top:0;">3. Cambios del back en endpoints ya implementados — estado en la v8.0</h2>
 <table class="data">
-  <tr><th style="width:17%">Endpoint / tema</th><th style="width:30%">Qué cambió en DEV</th><th>Qué requiere el front</th><th style="width:11%">Estado</th></tr>
-  <tr><td><code>POST /roles</code> · <code>PATCH /roles/{code}</code></td><td>409 <code>ROLE_ALREADY_EXISTS</code> solo si un rol <b>activo</b> ya tiene ese nombre (sin distinguir mayúsculas). El código ya no bloquea: si está ocupado, el back agrega <code>_2</code>, <code>_3</code>… Renombrar ahora valida el nombre.</td><td>En <code>RoleCreate</code>, validar el duplicado solo por nombre contra roles activos (quitar la comparación por código derivado de <code>toRoleCode</code>). El código que se muestra al crear es orientativo: el definitivo lo devuelve el back.</td><td><span class="b chg">Ajustar</span></td></tr>
-  <tr><td><code>DELETE /roles/{code}</code></td><td>Al dar de baja, el código del rol cambia a <code>&lt;CODE&gt;_DEL_&lt;id&gt;</code> y el nombre queda libre.</td><td>Corregir el texto de la confirmación (en la tabla y en la edición), que hoy dice que el nombre "queda reservado".</td><td><span class="b chg">Ajustar</span></td></tr>
-  <tr><td><code>GET /sales/catalogs/tender-media</code></td><td>Cada medio agrega <code>dianCode</code> (catálogo DIAN 12: 10 Efectivo, 48 Tarjeta Crédito, 49 Tarjeta Débito, ZZZ Otro…); <code>null</code> si el medio aún no está homologado.</td><td>Agregar <code>dianCode?: string | null</code> a <code>TenderMediaOption</code>. No rompe nada; sirve para la conciliación y para el país Colombia.</td><td><span class="b chg">Opcional</span></td></tr>
-  <tr><td><code>GET /sales/captures</code></td><td><code>createdBy</code> pasa de id numérico a texto: <code>MANUAL:usuario &lt;id&gt;</code>, <code>SERVICIO:captura-en-vivo</code> o <code>SERVICIO:captura-nocturna</code>.</td><td>Aún no se consume; al conectarlo, mostrar "Manual (persona)" o "Automática" según el prefijo.</td><td><span class="b miss">Pendiente</span></td></tr>
-  <tr><td>Subsidiarias y tiendas</td><td>Ya no se cargan aparte: la V1 siembra 2 subsidiarias y 16 tiendas reales con sus prefijos fiscales.</td><td>Nada en el código (salen del login y de <code>GET /catalogs/*</code>). La siembra local dejó de crear subsidiarias propias y asigna las cuentas demo a 4 restaurantes de "Coctel del Mar".</td><td><span class="b ok">Hecho</span></td></tr>
-  <tr><td>Esquema de base</td><td>V1 cambió otra vez: <code>capture_state</code>, catálogo DIAN y homologación, <code>content_hash</code> en documentos, <code>created_by</code>/<code>modified_by</code> en texto en las tablas de captura y <code>last_name</code> de 100.</td><td><code>dev-env/levantar-backend.ps1</code> pasa al proyecto <code>coctel_dev_v4</code> (base nueva). Las bases anteriores conservan su volumen.</td><td><span class="b ok">Hecho</span></td></tr>
+  <tr><th style="width:17%">Endpoint / tema</th><th style="width:30%">Qué cambió en DEV</th><th>Qué requiere o hizo el front</th><th style="width:11%">Estado</th></tr>
+  <tr><td><code>POST /roles</code> · <code>PATCH /roles/{code}</code></td><td>(<code>95db1f3</code>) 409 <code>ROLE_ALREADY_EXISTS</code> solo si un rol <b>activo</b> ya tiene ese nombre; si el código está ocupado, el back agrega <code>_2</code>, <code>_3</code>…</td><td><code>RoleCreate</code> valida el duplicado solo por nombre contra roles activos (sin mayúsculas ni espacios extra; los acentos cuentan). Al crear muestra "Código estimado".</td><td><span class="b ok">Hecho</span></td></tr>
+  <tr><td><code>DELETE /roles/{code}</code></td><td>Al dar de baja, el código pasa a <code>&lt;CODE&gt;_DEL_&lt;id&gt;</code> y el nombre queda libre. Con personas habilitadas sigue respondiendo 409 <code>ROLE_IN_USE</code>.</td><td>La confirmación dice que el nombre queda libre. La baja sigue deshabilitada mientras el rol tenga personas.</td><td><span class="b ok">Hecho</span></td></tr>
+  <tr><td><code>GET /sales/catalogs/tender-media</code></td><td><code>dianCode</code> por medio de pago (catálogo DIAN 12).</td><td><code>TenderMediaOption.dianCode?: string | null</code>.</td><td><span class="b ok">Hecho</span></td></tr>
+  <tr><td><code>GET /catalogs/*</code> (6 de organización)</td><td>Cada opción agrega <code>nsId</code> (internalId de NetSuite, <code>null</code> si no viene de NetSuite).</td><td>No rompe nada. Agregarlo a <code>CatalogEntry</code> solo cuando una pantalla lo necesite.</td><td><span class="b chg">Opcional</span></td></tr>
+  <tr><td><code>GET /permissions</code></td><td>Agrega <code>sync_netsuite</code> y <code>manage_catalogs</code>.</td><td>El grid de roles los muestra solo. <code>PermissionKey</code> no los incluye porque ninguna pantalla los evalúa.</td><td><span class="b ok">Sin cambios</span></td></tr>
+  <tr><td><code>GET /sales/captures</code></td><td><code>createdBy</code> en texto (<code>MANUAL:usuario &lt;id&gt;</code>, <code>SERVICIO:…</code>).</td><td>Aún no se consume; al conectarlo, mostrar "Manual (persona)" o "Automática" según el prefijo.</td><td><span class="b miss">Pendiente</span></td></tr>
+  <tr><td>Esquema de base</td><td>V1 cambió otra vez (v6 a v9): conciliaciones, reportes del banco, reglas del cruce, relaciones manuales y archivos que se desligan.</td><td><code>dev-env/levantar-backend.ps1</code> pasa al proyecto <code>coctel_dev_v9</code> (base nueva) e incluye el <code>reconciliation-service</code>.</td><td><span class="b ok">Hecho</span></td></tr>
+  <tr><td><code>…/results</code></td><td>Cada fila trae <code>group</code> (bloque de Rappi o <code>MANUAL-&lt;id&gt;</code>), <code>action</code>, <code>note</code> y <code>reconciled</code>; acepta <code>status</code> y <code>search</code>.</td><td>Muestra "Relación manual" con su motivo, la diferencia del bloque y "Conciliado" en las coincidencias confirmadas; búsqueda por referencia en el servidor.</td><td><span class="b ok">Hecho</span></td></tr>
+  <tr><td><code>…/confirm</code></td><td>409 con <code>threshold</code> y <code>lines</code> si el residuo pasa del umbral; con <code>confirmResidual=true</code> confirma. La respuesta trae <code>netsuite</code> (solicitud de asiento).</td><td>Modal "Residuo sobre el umbral" y tarjeta "Asiento en NetSuite" en el paso 3.</td><td><span class="b ok">Hecho</span></td></tr>
+  <tr><td><code>…/files/{fileId}</code></td><td>Desliga un reporte; vuelve a cruzar si era el único de su banco (<code>rematched</code>); 409 con <code>groups</code> si hay relaciones manuales con ese banco.</td><td>"Quitar" en el paso 1 con confirmación y aviso de las relaciones que lo impiden.</td><td><span class="b ok">Hecho</span></td></tr>
 </table>
 
 <h2>4. Endpoints conectados</h2>
-<p class="small">Probados contra la pila DEV local y en el navegador, sin datos simulados.</p>
+<p class="small">Probados contra la pila local <code>coctel_dev_v9</code> y en el navegador, sin datos simulados (CON-0001: Hipermar Sede Cajica, 02–05/07/2026, reporte Bancolombia).</p>
 
 <div class="ep">
-  <div class="ep-head"><span class="m GET">GET</span><span class="path">/sales</span><span class="desc">Core · <span class="b ok">Implementado (desde la v5.0)</span></span></div>
+  <div class="ep-head"><span class="m GET">GET</span><span class="m POST">POST</span><span class="path">/reconciliations · /reconciliations/banks</span><span class="desc">Core · <span class="b ok">Implementado en v8.0</span></span></div>
   <table>
-    <tr><td class="k">Hecho</td><td><code>SalesApiService</code> y <code>SalesDashboardService</code> traducen el toolbar a la query: <code>dateFrom</code>/<code>dateTo</code> en hora local, <code>store</code> (ubicaciones del login), <code>tenderMedia</code> y <code>status</code> (ids de los catálogos) y <code>search</code> (con 300 ms de espera). La tabla pagina en el servidor (10/20/50/100); un cambio de filtro vuelve a la página 1 y una consulta nueva cancela la anterior. Se retiró el mock de la pantalla y los puentes por nombre.</td></tr>
-    <tr><td class="k">Límites</td><td>El panel de detalle muestra lo que trae la fila: el detalle completo espera <code>GET /sales/{id}</code>. "Exportar" recorre todas las páginas (no hay <code>GET /sales/export</code>). "Empresa" está deshabilitado: el back no filtra por subsidiaria.</td></tr>
+    <tr><td class="k">Hecho</td><td>Tabla de "Conciliación bancaria" con filtros en el servidor y modal "Nueva conciliación". La tienda queda bloqueada hasta elegir empresa y solo lista las de esa empresa. El banco elegido viaja al paso 1 (<code>?bank=</code>).</td></tr>
+    <tr><td class="k">Límites</td><td>El filtro de estatus solo ofrece los 3 del back; los estados de la desconciliación viven en el front.</td></tr>
   </table>
 </div>
 
 <div class="ep">
-  <div class="ep-head"><span class="m POST">POST</span><span class="path">/roles · GET/PATCH/DELETE /roles/{code}</span><span class="desc">Auth · <span class="b ok">Implementado (desde la v5.0)</span></span></div>
+  <div class="ep-head"><span class="m POST">POST</span><span class="m GET">GET</span><span class="m DELETE">DELETE</span><span class="path">/reconciliation/…</span><span class="desc">Reconciliation · <span class="b ok">Implementado en v8.0</span></span></div>
   <table>
-    <tr><td class="k">Hecho</td><td><code>RoleCreate</code> sirve para el alta (<code>/gestion-de-roles/nuevo</code>) y la edición (<code>/gestion-de-roles/:code</code>, con precarga). La edición guarda solo lo que cambió y la confirmación lista los permisos agregados y quitados y a cuántas personas afecta. Después recarga el catálogo, los usuarios y, si la sesión propia tiene el rol, la sesión. La baja tiene confirmación y está en la columna "Acciones" y en el encabezado de la edición; se deshabilita mientras el rol tenga personas (el back respondería 409 <code>ROLE_IN_USE</code>).</td></tr>
-    <tr><td class="k">Ajustar</td><td>La regla de nombres de <code>95db1f3</code> (sección 3).</td></tr>
+    <tr><td class="k">Paso 1</td><td>Antes de <code>bank-reports/read</code>, el front revisa en el navegador que el archivo tenga el encabezado y las columnas obligatorias del banco (las mismas reglas que el back); si no cuadran, no se envía. Varios reportes (uno por banco); los ya ligados se pueden quitar.</td></tr>
+    <tr><td class="k">Paso 2</td><td>Carga uno tras otro, un cruce y el resultado completo (100 por página, en paralelo). Tarjeta "Resultado de la carga" por reporte, 3 KPI y tabla con búsqueda en el servidor. Detalle de línea: "Ajustar monto" con candidatas reales y relación manual; "Deshacer relación"; "Reconciliar" (cargar un extracto para la línea) y "Marcar pendiente" siguen solo en el front.</td></tr>
+    <tr><td class="k">Paso 3</td><td><code>confirm</code> con aviso de umbral y tarjeta del asiento. Verificado en vivo todo menos la confirmación (no se confirmó la conciliación local).</td></tr>
+    <tr><td class="k">Detalle</td><td><code>/conciliacion/:id</code> reutiliza la tabla y el detalle de línea, sin "Marcar pendiente". Desconciliar (motivo, estados, historial) es solo del front.</td></tr>
   </table>
 </div>
 
 <div class="ep">
-  <div class="ep-head"><span class="m GET">GET</span><span class="path">/catalogs/* · /sales/catalogs/tender-media · /sales/catalogs/reconciliation-statuses</span><span class="desc">Core · <span class="b ok">Implementado (v4.0)</span></span></div>
+  <div class="ep-head"><span class="m POST">POST</span><span class="m GET">GET</span><span class="path">/sales/capture/jobs · /sales/capture/jobs/{jobId}</span><span class="desc">Capture · <span class="b ok">Implementado en v8.0</span></span></div>
   <table>
-    <tr><td class="k">Hecho</td><td>Los 6 catálogos de organización alimentan el alta y la sección "Organización" del usuario (catálogo global, ubicaciones filtradas por subsidiaria). Los 2 de ventas llenan "Medio de pago" y "Estado" del Resumen de venta con ids del back. Desde <code>44fb6b8</code> los catálogos de ventas se cargan con <code>rxResource</code>.</td></tr>
+    <tr><td class="k">Hecho</td><td>Modal "Reprocesar ventas" con rango, empresa y ubicación ("Todas" = las de esa empresa en la sesión), cálculo de capturas, avance cada 2 s y resumen con las capturas con problemas. Retoma el seguimiento tras recargar.</td></tr>
+  </table>
+</div>
+
+<div class="ep">
+  <div class="ep-head"><span class="m GET">GET</span><span class="path">/catalogs · /catalogs/items</span><span class="desc">Core · <span class="b ok">Implementado en v7.0</span></span></div>
+  <table>
+    <tr><td class="k">Hecho</td><td>"Catálogos cargados" (<code>CatalogsService</code>) pide la lista con <code>search</code> (300 ms de espera; borrarla aplica en el acto) y <code>type</code> (sin valor con "Todos los tipos"). Tipos: "Catálogo fijo DIAN", "Sincronizado desde NetSuite" e "Interno del sistema"; la columna "Origen" muestra <code>origin</code>. El detalle (Drawer) pide <code>GET /catalogs/items</code> con búsqueda y paginación en el servidor (10/20/50/100). Abrir otro catálogo limpia la búsqueda y vuelve a la página 1. Cada columna se formatea por su <code>type</code> (fecha, Sí/No, texto o número). Hay "Reintentar" si falla la carga.</td></tr>
+    <tr><td class="k">Cambios</td><td>Se retiraron los datos simulados de México y Colombia y la clasificación propia del front (fiscal, homologación, NetSuite, dato maestro). La pantalla ya no exige <code>view_catalogs</code>: la ve cualquier persona con sesión, igual que en el back. Si alguien no tiene otra pantalla, entra a Catálogos.</td></tr>
+    <tr><td class="k">Límites</td><td>No se usa <code>includeDisabled</code>: los registros no traen un campo que diga cuáles están deshabilitados.</td></tr>
+  </table>
+</div>
+
+
+<div class="ep">
+  <div class="ep-head"><span class="m GET">GET</span><span class="path">/sales · /roles · /catalogs/* · /sales/catalogs/*</span><span class="desc"><span class="b ok">Implementados (v4.0 a v7.0)</span></span></div>
+  <table>
+    <tr><td class="k">Hecho</td><td><code>GET /sales</code> alimenta el Resumen de venta con paginación en el servidor; el filtro "Empresa" se resuelve en el front y solo viaja la tienda. La administración de roles cubre alta, edición y baja; los 6 catálogos de organización, los 2 de ventas y "Catálogos cargados" alimentan formularios y filtros con ids del back.</td></tr>
   </table>
 </div>
 
@@ -202,39 +251,44 @@
 <h3>5.1 Catálogo de permisos: DEV vs. front</h3>
 <table class="data">
   <tr><th style="width:24%">Permiso</th><th style="width:17%">DEV (migración V1)</th><th style="width:19%">Front hoy</th><th>Consecuencia</th></tr>
-  <tr><td><code>capture_sales</code></td><td>Sí</td><td>En <code>PermissionKey</code> y en el grid; <b>aún no se evalúa</b></td><td>Debe gobernar "Reprocesar" y la carga masiva (<code>POST /sales/capture</code> y <code>/sales/capture/jobs</code>). Hoy "Reprocesar" usa una regla por rol.</td></tr>
-  <tr><td><code>view_catalogs</code></td><td><b>No existe</b></td><td>Sí (pantalla <code>/catalogos</code>, menú, guard)</td><td>Contra un DEV limpio, <code>/catalogos</code> queda inaccesible. Solo lo resuelve la siembra local.</td></tr>
-  <tr><td>Los otros 8</td><td colspan="2">Coinciden (<code>view_dashboard, view_reconciliation, manage_differences, import_settlements, export_reports, manage_users, manage_roles, view_audit_log</code>)</td><td>Los 4 de conciliación aún no abren ningún endpoint en DEV.</td></tr>
+  <tr><td><code>capture_sales</code></td><td>Sí</td><td>Gobierna "Reprocesar"</td><td>Abre la carga masiva (<code>POST /sales/capture/jobs</code>).</td></tr>
+  <tr><td><code>create_reconciliation</code></td><td>Sí (nuevo)</td><td>Gobierna "Nueva conciliación"</td><td>El proceso (paso 1 a 3) sigue pidiendo <code>import_settlements</code>.</td></tr>
+  <tr><td><code>sync_netsuite</code> · <code>manage_catalogs</code></td><td>Sí (nuevos)</td><td>Solo en el grid de roles</td><td>Ninguna pantalla los usa: la sincronización la hace NetSuite y el portal no edita catálogos.</td></tr>
+  <tr><td><code>view_catalogs</code></td><td>Sí (en la v9)</td><td>No se evalúa</td><td><code>/catalogos</code> es de cualquier persona con sesión; el back no pide este permiso en ningún endpoint.</td></tr>
+  <tr><td>Los otros 8</td><td colspan="2">Coinciden (<code>view_dashboard, view_reconciliation, manage_differences, import_settlements, export_reports, manage_users, manage_roles, view_audit_log</code>)</td><td><code>view_reconciliation</code> e <code>import_settlements</code> ya abren endpoints; <code>manage_differences</code> y <code>export_reports</code> solo gobiernan acciones del front.</td></tr>
 </table>
 
 <h3>5.2 Roles</h3>
 <table class="data">
   <tr><th style="width:22%">Escenario</th><th>Qué pasa</th></tr>
-  <tr><td>DEV limpio</td><td>No hay roles. El administrador inicial (<code>ADMIN_EMAIL</code>) tiene los 9 permisos sin rol, como permisos especiales. Con la administración de roles del portal ya puede crearlos, <b>pero no puede entrar a "Roles y permisos"</b>: la ruta exige el rol <code>ADMIN</code>.</td></tr>
-  <tr><td>Pila local sembrada</td><td>5 roles de la matriz 7.16 (ADMIN, ALTAS, CONTABILIDAD, TESORERIA, COSTOS), <code>capture_sales</code> para ADMIN, <code>view_catalogs</code> donde aplica y los permisos especiales de las cuentas demo.</td></tr>
-  <tr><td>Impacto en el front</td><td>Migrar a permisos: <code>data.role: 'ADMIN'</code> de las 3 rutas de roles (y del buscador del encabezado) → <code>manage_roles</code>; <code>canReprocessSales</code> → <code>capture_sales</code>; <code>MANAGER_ROLE_IDS</code> → <code>manage_users</code>.</td></tr>
+  <tr><td>DEV limpio</td><td>No hay roles. El administrador inicial (<code>ADMIN_EMAIL</code>, id 2) tiene los permisos sin rol, como permisos especiales. Puede crear roles, <b>pero no puede entrar a "Roles y permisos"</b>: la ruta exige el rol <code>ADMIN</code>.</td></tr>
+  <tr><td>Pila local sembrada</td><td>5 roles de la matriz 7.16 (ADMIN, ALTAS, CONTABILIDAD, TESORERIA, COSTOS), <code>capture_sales</code> para ADMIN y los permisos especiales de las cuentas demo. La cuenta de NetSuite (id 1) queda como la crea la V1.</td></tr>
+  <tr><td>Impacto en el front</td><td><b>Hecho:</b> las rutas de roles piden <code>manage_roles</code> y ya no hay <code>MANAGER_ROLE_IDS</code>; un administrador sin rol entra a "Roles y permisos" con sus permisos especiales.</td></tr>
 </table>
 
 <h3>5.3 Entorno y pruebas</h3>
 <table class="data">
   <tr><th style="width:20%">Tema</th><th>Estado y cómo quedó</th></tr>
-  <tr><td>Pila DEV</td><td><b>Hecho.</b> <code>dev-env/levantar-backend.ps1</code> levanta db-migration → auth, capture, core → gateway en el proyecto <code>coctel_dev_v4</code>. El Gateway escucha en el puerto de <code>GATEWAY_PORT</code> (<code>dev-env/.env</code>; hoy 8082), el mismo que usa <code>proxy.conf.js</code>. La captura en vivo queda apagada (<code>SALES_CAPTURE_LIVE_ENABLED=false</code>) y la captura real necesita credenciales de Facturiza que el entorno local no tiene.</td></tr>
-  <tr><td>Siembra</td><td><b>Hecho.</b> <code>seed-demo-users.sql</code>: 26 cuentas demo asignadas a las tiendas reales, 5 roles, matriz 7.16, permisos especiales y catálogos de cargo, puesto, departamento y área. <code>seed-demo-sales.sql</code>: 448 ventas de prueba (7 días × 16 tiendas × 4) con notas crédito, pagos mixtos y los 3 estados.</td></tr>
-  <tr><td>Pruebas</td><td>Contrato: <code>node dev-env/pruebas-endpoints.mjs</code>, <b>150 de 150</b> contra la DEV <code>541c538</code> (se ajustaron 2 verificaciones a la regla "asignar un rol suma sus permisos"). Carga masiva probada a mano: 202 con <code>jobId</code>, avance hasta <code>ERROR</code> por falta de credenciales de Facturiza (esperado en local) y 404 para un <code>jobId</code> inexistente. Front: Vitest (<code>pnpm test</code>, <code>test:ci</code>), 123 casos. Hay un agente para E2E con Playwright, pero aún no hay pruebas E2E.</td></tr>
+  <tr><td>Pila local</td><td><b>Hecho.</b> <code>dev-env/levantar-backend.ps1</code> usa el proyecto <code>coctel_dev_v9</code> contra la rama <code>conciliations</code> e incluye <code>netsuite-service</code> y <code>reconciliation-service</code>. Orden: postgres + db-migration → siembra → auth, capture, core, netsuite → gateway. La siembra va antes del auth-service porque, con solo la cuenta de NetSuite en la base, su <code>AdminUserSeeder</code> crearía un administrador con el id 2, que es el de <code>admin@conciliacion.mx</code>. El Gateway escucha en <code>GATEWAY_PORT</code> de <code>dev-env/.env</code> (hoy 8082, porque otro proyecto ocupa el 8080), el mismo que usa <code>proxy.conf.js</code>.</td></tr>
+  <tr><td>Siembra</td><td><b>Hecho, sin cambios.</b> <code>seed-demo-users.sql</code>: 26 cuentas demo (ids 2–27) asignadas a las tiendas reales, 5 roles, matriz 7.16, permisos especiales y catálogos de cargo, puesto, departamento y área. <code>seed-demo-sales.sql</code>: 448 ventas de prueba.</td></tr>
+  <tr><td>Pruebas</td><td>Contrato: <code>node dev-env/pruebas-endpoints.mjs</code>, <b>150 de 150</b> contra la DEV <code>fae5944</code>. Catálogos probados a mano: 35 catálogos, filtros por tipo y búsqueda, 400 con un tipo inválido, detalle paginado y 404 para un catálogo inexistente. Front: Vitest (<code>pnpm test:ci</code>), <b>1722 de 1724</b>; las 2 que fallan son las de "capturas" del reproceso (el párrafo está comentado en la plantilla). <code>src/test-setup.ts</code> instala un <code>localStorage</code> en memoria cuando Node 26 no lo trae.</td></tr>
+  <tr><td>Dependencias</td><td><b>Hecho.</b> <code>pnpm audit</code> reportaba 68 vulnerabilidades (3 críticas, 19 altas) en paquetes de Angular, Vite, Vitest y del CLI. Se actualizó dentro de los rangos de <code>package.json</code> (Angular 22.3.0, ng-zorro 22.2.1, Vitest 4.1.12): 0 vulnerabilidades. Angular 22.3 ahora cancela la carga en curso de un <code>rxResource</code> al quedar sin parámetros; se ajustaron 3 pruebas.</td></tr>
   <tr><td>CORS y Vercel</td><td>Sin cambios: <code>API_URL</code> + <code>scripts/set-api-url.mjs</code>. <b>Pendiente del back:</b> agregar el dominio del portal a <code>CORS_ALLOWED_ORIGINS</code>.</td></tr>
 </table>
 
 <h2>6. Estado del orden de implementación</h2>
 <table class="data">
   <tr><th style="width:4%">#</th><th style="width:44%">Entregable</th><th style="width:20%">Estado</th><th>Pendiente</th></tr>
-  <tr><td>1</td><td>Entorno: pila DEV, siembra, proxy</td><td><span class="b ok">Hecho (v6.0: DEV v4)</span></td><td>—</td></tr>
+  <tr><td>1</td><td>Entorno: pila local, siembra, proxy</td><td><span class="b ok">Hecho (v8.0: conciliations v9)</span></td><td>Fusionar <code>DEV</code> en <code>conciliations</code> para probar lo nuevo de <code>DEV</code>.</td></tr>
   <tr><td>2</td><td>Usuarios, roles, permisos y bitácora (19 endpoints)</td><td><span class="b ok">Hecho (v3.0)</span></td><td>—</td></tr>
-  <tr><td>3</td><td>Catálogos de organización y de filtros de ventas</td><td><span class="b ok">Hecho (v4.0)</span></td><td>Listas reales de cargos, puestos, departamentos y áreas (las entrega el cliente).</td></tr>
-  <tr><td>4</td><td><code>GET /sales</code> → tabla del Resumen de venta</td><td><span class="b ok">Hecho (v6.0)</span></td><td>Detalle y exportación del back; filtro por subsidiaria.</td></tr>
-  <tr><td>5</td><td>Administración de roles (<code>POST</code>, <code>GET</code>, <code>PATCH</code>, <code>DELETE</code>)</td><td><span class="b chg">Hecho · ajustar</span></td><td>Regla de nombres y texto de la baja (<code>95db1f3</code>).</td></tr>
-  <tr><td>6</td><td>Reglas por rol → por permiso</td><td><span class="b miss">Abierto</span></td><td>Necesario para un DEV sin roles predefinidos.</td></tr>
-  <tr><td>7</td><td>Errores <code>ProblemDetail</code> de Core/Capture en el interceptor</td><td><span class="b miss">Abierto</span></td><td>Requisito de 8.</td></tr>
-  <tr><td>8</td><td>Captura: <code>POST /sales/capture</code>, carga masiva (<code>/sales/capture/jobs</code>) y bitácora (<code>GET /sales/captures</code>)</td><td><span class="b miss">Abierto</span></td><td>Sección 7.</td></tr>
+  <tr><td>3</td><td>Catálogos de organización y de filtros de ventas</td><td><span class="b ok">Hecho (v4.0)</span></td><td>Listas reales de cargos, puestos, departamentos y áreas (llegarán por la sincronización con NetSuite).</td></tr>
+  <tr><td>4</td><td><code>GET /sales</code> → tabla del Resumen de venta</td><td><span class="b ok">Hecho (v6.0)</span></td><td>Exportación del back. El filtro por subsidiaria se resolvió en el front; con <code>DEV</code> fusionada podría viajar al back.</td></tr>
+  <tr><td>5</td><td>Administración de roles (<code>POST</code>, <code>GET</code>, <code>PATCH</code>, <code>DELETE</code>)</td><td><span class="b ok">Hecho (v7.0)</span></td><td>—</td></tr>
+  <tr><td>6</td><td>Reglas por rol → por permiso</td><td><span class="b ok">Hecho (v8.0)</span></td><td>—</td></tr>
+  <tr><td>7</td><td>Errores <code>ProblemDetail</code> de Core/Capture en el interceptor</td><td><span class="b chg">Parcial</span></td><td>La captura ya los muestra; falta el interceptor general.</td></tr>
+  <tr><td>8</td><td>Captura: carga masiva y bitácora</td><td><span class="b chg">Parcial</span></td><td>Carga masiva hecha; falta la bitácora (<code>GET /sales/captures</code>, sección 7).</td></tr>
+  <tr><td>9</td><td>"Catálogos cargados": <code>GET /catalogs</code> y <code>GET /catalogs/items</code></td><td><span class="b ok">Hecho (v7.0)</span></td><td>—</td></tr>
+  <tr><td>10</td><td>Conciliación bancaria (12 endpoints de Core y Reconciliation)</td><td><span class="b ok">Hecho (v8.0)</span></td><td>Endpoint de desconciliar y solicitud de asiento en <code>GET .../results</code> (back).</td></tr>
 </table>
 
 <div class="pb"></div>
@@ -242,28 +296,34 @@
 <p class="small">El Gateway enruta <code>/sales/capture</code>, <code>/sales/capture/jobs</code>, <code>/sales/capture/jobs/*</code> y <code>/sales/captures</code> al capture-service. Todas las capturas son <b>idempotentes</b>: repetirlas no duplica documentos. Cada tienda y día deja su corrida en la bitácora.</p>
 <table class="data">
   <tr><th style="width:7%">Método</th><th style="width:20%">Endpoint</th><th style="width:11%">Permiso</th><th style="width:32%">Contrato</th><th>Qué requiere el front</th></tr>
-  <tr><td><span class="m POST">POST</span></td><td><code>/sales/capture</code></td><td><code>capture_sales</code></td><td>Body <code>{ ubicacionIds, dateFrom, dateTo? }</code>. <b>Síncrono</b>, hasta 31 capturas (tiendas × días). 200 OK · 207 parcial · 502 Facturiza no respondió · 409 ya en curso · 404 tienda inexistente; detalle por tienda y por día.</td><td>Botón <b>"Reprocesar"</b> (un día y una tienda): conectarlo, con indicador de progreso y el resultado por día. Mostrarlo por <code>capture_sales</code>, no por rol.</td></tr>
-  <tr><td><span class="m POST">POST</span></td><td><code>/sales/capture/jobs</code> <b>(nuevo)</b></td><td><code>capture_sales</code></td><td>Mismo body, para cargas grandes: hasta 5000 capturas. Responde <b>202</b> al instante con el estado inicial y <code>jobId</code> (cabecera <code>Location</code>). Una sola carga a la vez: 409 si hay otra en curso. 400 rango al revés o excede el máximo; 404 tienda inexistente.</td><td>Acción nueva <b>"Carga masiva"</b> (rango de fechas + varias tiendas) para quien tenga <code>capture_sales</code>. Guarda el <code>jobId</code> y consulta su avance.</td></tr>
-  <tr><td><span class="m GET">GET</span></td><td><code>/sales/capture/jobs/{jobId}</code> <b>(nuevo)</b></td><td><code>view_dashboard</code></td><td><code>CaptureJobResponse</code>: <code>status</code> (<code>RUNNING</code> → <code>OK</code>/<code>INCOMPLETE</code>/<code>ERROR</code>), <code>capturesTotal</code>/<code>capturesDone</code>, conteos (declarados, capturados, insertados, omitidos, fallidos), <code>capturedAmount</code>, <code>requestedBy</code>, <code>startedAt</code>/<code>finishedAt</code> y <code>problems[]</code> (tienda, día, estado, error; máx. 100). El seguimiento vive en memoria: 404 si el servicio se reinició.</td><td>Sondeo cada pocos segundos mientras esté en <code>RUNNING</code>, con barra de avance (<code>capturesDone / capturesTotal</code>) y, al terminar, la lista de problemas. Ante un 404, avisar que el avance se perdió y remitir a la bitácora.</td></tr>
+  <tr><td><span class="m POST">POST</span></td><td><code>/sales/capture</code></td><td><code>capture_sales</code></td><td>Body <code>{ ubicacionIds, dateFrom, dateTo? }</code>. <b>Síncrono</b>, hasta 31 capturas (tiendas × días). 200 OK · 207 parcial · 502 Facturiza no respondió · 409 ya en curso · 404 tienda inexistente.</td><td><b>Reemplazado en v8.0</b> por la carga masiva.</td></tr>
+  <tr><td><span class="m POST">POST</span></td><td><code>/sales/capture/jobs</code></td><td><code>capture_sales</code></td><td>Mismo body, para cargas grandes: hasta 5000 capturas. Responde <b>202</b> al instante con el estado inicial y <code>jobId</code> (cabecera <code>Location</code>). Una sola carga a la vez: 409 si hay otra en curso. 400 rango al revés o excede el máximo; 404 tienda inexistente.</td><td><b>Hecho en v8.0:</b> "Reprocesar ventas" (rango, empresa y ubicación) con <code>capture_sales</code>; guarda el <code>jobId</code> y consulta su avance.</td></tr>
+  <tr><td><span class="m GET">GET</span></td><td><code>/sales/capture/jobs/{jobId}</code></td><td><code>view_dashboard</code></td><td><code>CaptureJobResponse</code>: <code>status</code> (<code>RUNNING</code> → <code>OK</code>/<code>INCOMPLETE</code>/<code>ERROR</code>), <code>capturesTotal</code>/<code>capturesDone</code>, conteos, <code>capturedAmount</code>, <code>requestedBy</code>, <code>startedAt</code>/<code>finishedAt</code> y <code>problems[]</code> (máx. 100). El seguimiento vive en memoria: 404 si el servicio se reinició.</td><td><b>Hecho en v8.0:</b> sondeo cada 2 s mientras está en <code>RUNNING</code>, barra de avance y, al terminar, las capturas con problemas.</td></tr>
   <tr><td><span class="m GET">GET</span></td><td><code>/sales/captures?ubicacionId&amp;date</code></td><td><code>view_dashboard</code></td><td>Corridas de una tienda y un día (manuales, en vivo y nocturnas), la más reciente primero. <code>createdBy</code> en texto.</td><td>Bitácora de capturas junto a "Reprocesar" (p. ej. un panel "Historial de capturas" del día y tienda filtrados).</td></tr>
 </table>
-<div class="callout">
-  <b>Requisitos comunes:</b> manejar los errores <code>ProblemDetail</code> (mostrar <code>detail</code>) y los 207/409/502 como resultados normales de la captura, no como fallas genéricas. En local, sin credenciales de Facturiza, la captura responde error (502): para probar se necesitan credenciales de un entorno de pruebas.
-</div>
 
-<h2>8. Preguntas abiertas para el equipo de back</h2>
+<h2>8. Sincronización con NetSuite (no va en el portal)</h2>
+<p class="small">DED CU13. Los atiende el core-service (el Gateway enruta <code>/netsuite/**</code> al core, salvo <code>/netsuite/v3/api-docs</code>, que va al <code>netsuite-service</code>). Piden <code>sync_netsuite</code> (NetSuite, con la cuenta <code>netsuite@cocteldelmar.local</code>) o <code>manage_catalogs</code>.</p>
+<table class="data">
+  <tr><th style="width:27%">Endpoints</th><th style="width:38%">Contrato</th><th>Relación con el portal</th></tr>
+  <tr><td><code>POST /netsuite/subsidiaries</code><br><code>POST /netsuite/locations</code></td><td>Arreglo de registros. Con <code>id</code> se actualiza ese registro; sin <code>id</code>, se busca por <code>nsId</code> y si no existe se crea. Subsidiaria: <code>nombre</code>, <code>razonSocial</code>, <code>nit</code>, <code>brandIdApi</code>, <code>enabled</code>. Ubicación: <code>subsidiariaId</code> o <code>subsidiariaNsId</code> (la subsidiaria debe existir), <code>nombre</code>, <code>prefijoFiscal</code>, <code>storeIdApi</code>, <code>enabled</code>.</td><td rowspan="2">Ninguna pantalla los usa. El DED deja los catálogos de solo lectura en el portal y las correcciones van por soporte. Lo que NetSuite envía aparece solo en "Catálogos cargados", en los combos de organización y, para las tiendas, en el login de quien las tenga asignadas.</td></tr>
+  <tr><td><code>POST /netsuite/departments</code>, <code>/job-titles</code>, <code>/positions</code>, <code>/areas</code></td><td>Arreglo de <code>{ id?, nsId?, nombre?, enabled? }</code>. Sin <code>nsId</code> previo, enlaza por nombre (sin distinguir mayúsculas) un registro que ya estaba cargado. Respuesta común: <code>{ received, created, updated, failed, results[] }</code> con el resultado de cada registro; 200 todos bien, 207 mezcla, 400 todos rechazados o lote vacío o demasiado grande.</td></tr>
+</table>
+
+<h2>9. Preguntas abiertas para el equipo de back</h2>
 <ul class="small" style="margin:4px 0 0;padding-left:18px;">
-  <li>¿La carga masiva tendrá un historial persistente de cargas, o solo el avance en memoria más la bitácora por día?</li>
-  <li>¿Habrá un endpoint para saber si la captura en vivo está activa y cuándo corrió por última vez, para mostrarlo en el portal?</li>
-  <li>¿Pueden Core y Capture devolver un <code>code</code> estable en sus errores, como Auth?</li>
-  <li>¿Habrá <code>GET /sales/{id}</code>, <code>GET /sales/export</code> y un filtro por subsidiaria en <code>GET /sales</code>? ¿Se limitará el listado a las tiendas del usuario?</li>
-  <li>¿Se sembrará <code>view_catalogs</code>, o la pantalla de catálogos cambia de permiso?</li>
-  <li>¿Se registrará en alguna bitácora el alta, la edición y la baja de roles? ¿<code>GET /users/{id}</code> expondrá los permisos especiales?</li>
-  <li>Con la homologación DIAN ya en la base, ¿cómo se relacionan los medios de pago del POS con los orígenes de conciliación del portal (BBVA, Rappi, DiDi Food, Efectivo)?</li>
-  <li>¿<code>PATCH /users/{id}/unlock</code> se conserva? Para Vercel: ¿origen del Gateway y dominio del portal en <code>CORS_ALLOWED_ORIGINS</code>?</li>
+  <li>¿Cuándo se fusiona <code>DEV</code> en <code>conciliations</code> (o al revés)? Hoy cada rama tiene lo que la otra necesita: <code>DEV</code> los folios, el estado de integración y el filtro por subsidiaria; <code>conciliations</code> la conciliación bancaria.</li>
+  <li>¿Habrá endpoint para <b>desconciliar</b> con motivo, con los estados "Desconciliación pendiente", "Error de reversión" y "Desconciliada" (DED CU10)?</li>
+  <li>¿Puede <code>GET .../results</code> devolver la <b>solicitud de asiento</b> (<code>netsuite</code>) en el encabezado, para verla después de confirmar?</li>
+  <li>¿"Reconciliar con un extracto" para una sola línea tendrá endpoint, o la recarga se hace siempre por la conciliación completa?</li>
+  <li>¿El back aceptará el <b>CSV</b> con ";" de Davivienda y Caja Social, o se queda en <code>.xlsx</code>?</li>
+  <li>¿Pueden Core, Capture y Reconciliation devolver un <code>code</code> estable en sus errores, como Auth?</li>
+  <li>¿Habrá <code>GET /sales/export</code>? ¿Se limitará el listado de ventas a las tiendas del usuario?</li>
+  <li>¿<code>manage_catalogs</code> se mantiene? El DED deja los catálogos de solo lectura en el portal.</li>
+  <li>Para Vercel: ¿origen del Gateway y dominio del portal en <code>CORS_ALLOWED_ORIGINS</code>?</li>
 </ul>
 
-<h2>9. Historial de versiones</h2>
+<h2>10. Historial de versiones</h2>
 <table class="data">
   <tr><th style="width:9%">Versión</th><th style="width:14%">Fecha</th><th>Cambios</th></tr>
   <tr><td>1.0</td><td>06-Oct-2026</td><td>Primer análisis: front <code>ab89ce2</code> vs. back <code>DEV</code> <code>de23127</code> y guía <code>Guia_Endpoints_Usuarios_Roles_Permisos</code>. Respaldado en <code>docs/implementaciones/analisis-front-vs-back-dev_v1.0.pdf</code>.</td></tr>
@@ -271,8 +331,10 @@
   <tr><td>3.0</td><td>08-Oct-2026</td><td>Los 19 endpoints de la guía quedan conectados; entorno resuelto; hallazgos de paginación y permisos. Respaldada en <code>docs/avances/analisis-front-vs-back-dev_v3.pdf</code>.</td></tr>
   <tr><td>4.0</td><td>12-Oct-2026</td><td>Contraste con la DEV <code>0244b60</code> (capture/core, V1 reescrita, sin roles predefinidos) y la <code>Guia_Integracion_Frontend</code>. Conectados los 6 <code>GET /catalogs/*</code> y los catálogos de ventas de medio de pago y estado; retiro de <code>department</code>/<code>area</code>/<code>jobTitle</code>; corrección de fechas; pila DEV v2 con siembra de roles y catálogos. Sección de ventas reescrita: qué endpoint va en cada parte del front. En la pantalla de ventas, subsidiaria y tienda salen del login. Respaldada en <code>docs/avances/analisis-front-vs-back-dev_v4.pdf</code>.</td></tr>
   <tr><td>5.0</td><td>13-Oct-2026</td><td>Contraste con la DEV <code>3852101</code> ("add rol services"): 4 endpoints nuevos de roles (<code>POST /roles</code>, <code>GET</code>/<code>PATCH</code>/<code>DELETE /roles/{code}</code>) con lo que requiere el front para conectarlos (sección 7); cambio de <code>PATCH /users/{id}/roles</code> (asignar rol suma permisos, permisos especiales); V1 modificada otra vez (base nueva). Ventas: quedan 3 endpoints pendientes. Respaldada en <code>docs/avances/analisis-front-vs-back-dev_v5.pdf</code>.</td></tr>
-  <tr><td>6.0</td><td>19-Oct-2026</td><td>Contraste con la DEV <code>541c538</code>: 2 endpoints nuevos de carga masiva (<code>POST /sales/capture/jobs</code>, <code>GET /sales/capture/jobs/{jobId}</code>), captura en vivo, tiendas reales y homologación DIAN en la V1, nueva regla de nombres de roles y <code>dianCode</code>/<code>createdBy</code> en texto. Se marcan como conectados <code>GET /sales</code> y la administración de roles (32 endpoints); pila local v4. La sección de ventas queda dedicada a la captura.</td></tr>
+  <tr><td>6.0</td><td>19-Oct-2026</td><td>Contraste con la DEV <code>541c538</code>: 2 endpoints nuevos de carga masiva (<code>POST /sales/capture/jobs</code>, <code>GET /sales/capture/jobs/{jobId}</code>), captura en vivo, tiendas reales y homologación DIAN en la V1, nueva regla de nombres de roles y <code>dianCode</code>/<code>createdBy</code> en texto. Se marcan como conectados <code>GET /sales</code> y la administración de roles (32 endpoints); pila local v4. La sección de ventas queda dedicada a la captura. Respaldada en <code>docs/avances/analisis-front-vs-back-dev_v6.pdf</code>.</td></tr>
+  <tr><td>7.0</td><td>29-Oct-2026</td><td>Contraste con la DEV <code>fae5944</code>: 8 endpoints nuevos, 2 de "Catálogos cargados" (<code>GET /catalogs</code>, <code>GET /catalogs/items</code>, ya conectados) y 6 de sincronización con NetSuite (<code>POST /netsuite/*</code>, nueva sección 8, fuera del portal). Permisos <code>sync_netsuite</code> y <code>manage_catalogs</code>, cuenta de integración de NetSuite, <code>netsuite-service</code> y <code>nsId</code> en los catálogos. Se marcan como hechos <code>POST /sales/capture</code> ("Reprocesar") y los ajustes de roles (35 endpoints conectados). "Catálogos cargados" deja de exigir <code>view_catalogs</code>. Pila local v5 con la siembra antes del auth-service. Respaldada en <code>docs/avances/analisis-front-vs-back-dev_v7.pdf</code>.</td></tr>
+  <tr><td>8.0</td><td>01-Dic-2026</td><td>Contraste de la rama <code>conciliations</code> del front (<code>e0bbddf</code>) contra la del back (<code>7c6164d</code>, pila v9): 69 endpoints, 50 conectados. Conectados los 12 de conciliación bancaria (Core y <code>reconciliation-service</code>) y la carga masiva de ventas; <code>POST /sales/capture</code> queda reemplazado. Reglas por rol migradas a permisos. Filtro "Empresa" resuelto en el front. Se registra lo que <code>DEV</code> tiene y <code>conciliations</code> no. Dependencias sin vulnerabilidades y pruebas compatibles con Node 26.</td></tr>
 </table>
-<div class="footer">Análisis front vs. back DEV · Cóctel del Mar · v6.0 · 19-Oct-2026 · Fuente: docs/fuentes/analisis-front-vs-back-dev.html</div>
+<div class="footer">Análisis front vs. back DEV · Cóctel del Mar · v8.0 · 01-Dic-2026 · Fuente: docs/fuentes/analisis-front-vs-back-dev.html</div>
 </body>
 </html>

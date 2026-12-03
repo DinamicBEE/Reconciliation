@@ -239,7 +239,6 @@ ancla existente y lo que se movió no repite MASTER.md.
 | [`usuarios-pantallas.md`](usuarios-pantallas.md) | `user-list/**`, `user-detail/**`, `profile/**`, `user-audit/**` |
 | [`roles-y-permisos.md`](roles-y-permisos.md) | `roles-permissions/**`, `roles-api.service.ts`, `role-code.util.ts`, `shared/models/access.model.ts` |
 | [`ventas.md`](ventas.md) | `features/sales-dashboard/**`, `shared/models/sale.model.ts`, `shared/mock-data/**`, `sale-status-tag` |
-| [`mock-backend.md`](mock-backend.md) | `core/mock-backend/**`, `core/auth/auth-mock-*.ts`, `mock-session-activity.ts`, `mock-token.util.ts` |
 | [`catalogos.md`](catalogos.md) | `features/catalogs/**`, `core/services/catalog.service.ts`, `organization-catalog.service.ts`, `catalog-entry.model.ts` |
 | [`conciliacion.md`](conciliacion.md) | `features/reconciliation-dashboard/**`, `shared/data/**`, `cross-match.util.ts`, `reconciliation-item.model.ts`, tags de estado de cruce |
 | [`diferencias.md`](diferencias.md) | `features/difference-management/**` |

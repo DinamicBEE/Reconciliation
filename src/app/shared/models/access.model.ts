@@ -19,7 +19,10 @@ export type PermissionKey =
   | 'manage_roles'
   | 'view_audit_log'
   | 'view_catalogs'
-  | 'capture_sales';
+  | 'capture_sales'
+  | 'create_reconciliation'
+  | 'match_reconciliation'
+  | 'undo_reconciliation';
 
 /** Entrada de `GET /permissions`: `code` → `key`, `description` → `label`, `module` → `group`. */
 export interface PermissionDef {
@@ -37,5 +40,7 @@ export interface PermissionDef {
 export interface RoleDef {
   id: RoleId;
   label: string;
+  /** Descripción del rol; `null` o ausente si no tiene. */
+  description?: string | null;
   defaultPermissions: PermissionKey[];
 }

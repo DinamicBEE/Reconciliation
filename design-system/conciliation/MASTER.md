@@ -225,18 +225,25 @@ tabla").
 
 ### Patrón: card centrada (formulario de una sola columna)
 
-`.card-centered` (`user-detail.scss`) — `max-width: 560px; margin: 0 auto;`
-sobre el `<nz-card>`, para cuando una pantalla es UN SOLO formulario sin
-nada al lado. Hoy su único consumidor es la creación de usuario
-(`/usuarios/nuevo`, `isCreate()`) — "Organización" tenía este mismo look
-como tab propia, pero se fusionó dentro de "Información general" y ya no lo
-usa (ver "Patrón: tab con card general…"). No debe estirarse de borde a
-borde como sí hace `.tab-card` (detalle de un usuario existente, ver abajo)
-o una tabla. Dentro de `.card-centered`, el botón de guardar
-(`.user-form__submit`) se centra
-horizontalmente en vez de pegarse a la izquierda — sigue siendo el último
-elemento del formulario, así que "abajo de la card" ya lo resuelve el flujo
-normal del documento, sin necesitar un spacer ni una card de altura fija.
+`.card-centered` (`max-width: 560px; margin: 0 auto;` sobre el `<nz-card>`) servía para una pantalla
+de UN SOLO formulario sin nada al lado. Ya no tiene consumidores: el alta de usuario pasó a un modal
+("Patrón: modal de alta de usuario") y la clase se retiró de `user-detail.scss`.
+Si reaparece una pantalla así, no debe estirarse de borde a borde como `.tab-card` o una tabla, y su
+botón de guardar va centrado al final del formulario.
+
+### Patrón: modal de alta de usuario (`UserCreateModal`)
+
+Mismo esqueleto que el modal "Nueva conciliación" (ver "Patrón: conciliaciones…"): `nz-modal` sin footer,
+`nzWidth="960px"`. **Arriba**, una `nz-card` horizontal (`.new-user__hero`, borde sólido
+`2px var(--color-primary)` con `!important`) con el icono de usuario+ sobre `.bank-badge`, el título
+"Alta de usuario" y su leyenda. **Debajo**, el formulario en grid de 3 columnas (`.new-user__form`; 2 bajo
+720px y 1 bajo 480px con `@container new-user`, no con media queries): etiqueta con icono arriba (`*` en los
+obligatorios), control debajo y error en línea con `--color-destructive` (`aria-invalid`, `aria-describedby`,
+`aria-live`); al enviar con errores el foco va al primer campo inválido. Al pie, la nota y el botón primario
+"Crear usuario". `UserList` lo aloja y lo abre con
+`[(open)]="createModalOpen"`; al crear, el modal navega al detalle del usuario nuevo (ahí aparece la contraseña
+temporal) y al cerrarse reinicia el formulario. Un solo `FormGroup` (`form`), con `toSignal` para lo que lee la
+plantilla (app zoneless).
 
 ### Patrón: card de indicador con semáforo (`.status-card`)
 
@@ -518,7 +525,7 @@ introducido.
   izquierda, vía `position: absolute` — mismo criterio de "esquinas
   totalmente redondeadas" que ya usan `.icon-button`/`.palette-swatch`.
   - `SEARCHABLE_PAGES`: registro estático de rutas SIN params (Dashboard,
-    Conciliación, Usuarios, Nuevo usuario, Auditoría de usuarios) — las
+    Conciliación, Usuarios, Auditoría de usuarios) — las
     rutas con `:param` (`difference-management`, `usuarios/:userId`) se
     excluyen a propósito, no tienen un destino único que buscar. `searchPages()`
     es la función pura de filtrado (label + keywords, substring
@@ -618,8 +625,9 @@ mismo patrón que `ThemeService`).
 - **Contraído/expandido**: `MenuService.expanded` controla la clase
   `.app-menu--expanded` (`width: 220px`; contraído son `64px`). Contraído
   solo se ven los iconos (`.app-menu__label` en `display: none`) — cada
-  link lleva `[attr.title]` con el nombre de la pantalla como tooltip
-  nativo cuando está contraído. Un botón `.app-menu__toggle` (chevron que
+  link lleva `nz-tooltip` (`nzTooltipPlacement="right"`) con el nombre de la
+  pantalla, activo solo contraído (`[nzTooltipTitle]` en `null` expandido),
+  más `aria-label` con el mismo nombre. Un botón `.app-menu__toggle` (chevron que
   cambia de dirección según el estado) alterna `MenuService.toggle()`.
 - **Efectos de hover/seleccionado**: son los mismos que ya existían en
   `app-header__nav-link` antes de la migración (`background:
@@ -629,6 +637,20 @@ mismo patrón que `ThemeService`).
   defecto) pasa a `color: var(--color-primary)` específicamente cuando el
   link está activo, para que se note cuál pantalla está seleccionada
   incluso contraído (sin la etiqueta de texto visible).
+- **Pantalla actual no solo por color**: cada link lleva
+  `ariaCurrentWhenActive="page"` y, activo, una barra de 3px al borde inicial
+  (`::before`, `--color-primary`); en `forced-colors: active` la barra pasa a
+  `Highlight` porque el fondo se anula.
+- **Accesibilidad de la estructura**: los links van en `<nav aria-label="Principal">`
+  → `ul > li > a`. "Cerrar sesión" es una acción y vive fuera del `<nav>`. El botón
+  `.app-menu__toggle` tiene nombre fijo ("Menú lateral") + `aria-expanded` +
+  `aria-controls`, con `nz-tooltip` ("Expandir/Contraer menú"). Los SVG llevan
+  `aria-hidden="true"`; el nombre accesible es el `aria-label` del link.
+- **Movimiento**: la transición de `width` solo corre con
+  `prefers-reduced-motion: no-preference`; las de color no se tocan.
+- **Anillo de foco**: `.app-menu__items` lleva `padding: 4px 8px` y
+  `overflow-y: auto` (no `hidden`): con `hidden` se recortaba el anillo
+  (`outline` 2px + `outline-offset` 2px) del primer link.
 
 ### Historial: "Detalle por tender media" (retirado)
 
@@ -757,10 +779,9 @@ aparecer un segundo consumidor: "Resumen de la venta" en el Drawer de
 para este mismo bloque — se cambió a `.info-fields` a pedido explícito, para
 que "Resumen de la venta" se presente con la MISMA estructura que
 Administración de usuarios. `_summary-columns.scss` sigue viva (no quedó
-huérfana): la usa el formulario de creación de usuario (`user-detail` en
-modo `isCreate()`), de una sola columna angosta con campos editables — ver
-"Patrón 'icono + etiqueta + valor' (2 columnas opcional)" más abajo para esa
-estructura horizontal, que es DISTINTA y sigue vigente para ese caso.
+huérfana): la usa el partial compartido para la estructura horizontal — ver
+"Patrón 'icono + etiqueta + valor' (2 columnas opcional)" más abajo; el alta de usuario ya no
+(es un modal con etiqueta arriba, ver "Patrón: modal de alta de usuario").
 
 - Grid de 3 columnas fijas por defecto (`.info-fields`, colapsa a 2 en
   `max-width: 900px` y a 1 en `max-width: 560px`); `.info-fields--cols-4`
@@ -846,10 +867,9 @@ campos partida en 2.
 `shared/styles/_summary-columns.scss` (`.summary-columns`/`.summary-col`/
 `.summary-field*`) — nació en `sales-dashboard.scss` ("Resumen de la venta"
 en el drawer, ver arriba: ya NO es su consumidor, migró a `.info-fields`) y
-sigue viva porque `user-detail` la reutiliza para su `<form>` de creación de
-usuario (`isCreate()`, una sola columna angosta) con campos EDITABLES
-(nz-input/nz-select dentro de `.summary-field__control`, con
-`.summary-field__error` para el mensaje de validación). `.summary-fields` es
+sigue disponible para campos EDITABLES en una fila (nz-input/nz-select dentro de
+`.summary-field__control`, con `.summary-field__error` para el mensaje de validación); hoy ninguna
+pantalla la usa para edición: el alta de usuario migró a un modal. `.summary-fields` es
 la variante SIN el divisor de 2 columnas, para una sola card con pocos
 campos que no necesita partirse.
 
@@ -1043,7 +1063,7 @@ candidatas para completar un cruce automático incompleto:
 ## Patrón: módulo de administración (CRUD + estado + auditoría)
 
 `features/user-management` ("Administración de usuarios", rutas `/usuarios`,
-`/usuarios/nuevo`, `/usuarios/:userId`, `/usuarios/auditoria`). Primer módulo
+`/usuarios/:userId`, `/usuarios/auditoria`; el alta es un modal en `/usuarios`). Primer módulo
 del proyecto que no gira en torno al cruce venta/liquidación — sirve de
 referencia para cualquier futuro módulo de administración (roles, catálogos,
 configuración) con el mismo shape: lista con filtros + alta/edición +
@@ -1078,12 +1098,10 @@ techo fijo" que ya regía con un solo rol.
    ver el MISMO estado — mismo criterio que `AuthService`. Cualquier módulo
    futuro con más de una pantalla operando sobre la misma colección mutable
    necesita este mismo alcance, no `providers` por componente.
-2. **Un componente, dos modos (crear/editar) por presencia de `:userId`**:
-   `/usuarios/nuevo` y `/usuarios/:userId` apuntan al mismo componente
-   (`UserDetail`); `isCreate()` es `computed(() => !this.userId())`. Rutas
-   estáticas (`nuevo`, `auditoria`) DEBEN declararse antes que `:userId` en
-   `app.routes.ts` — si no, el segmento param las captura primero y nunca se
-   llega a ellas.
+2. **Alta en modal, detalle en ruta**: `/usuarios/:userId` es solo detalle/edición (`UserDetail`); el
+   alta es `UserCreateModal`, que `UserList` abre con "Nuevo usuario" (sin ruta propia). Rutas
+   estáticas (`auditoria`) DEBEN declararse antes que `:userId` en `app.routes.ts` — si no, el
+   segmento param las captura primero y nunca se llega a ellas.
 3. **Carga/reset de estado por `effect()` sobre el input de ruta**: mismo
    patrón que `DifferenceManagement` con `tenderMedia()`/`orderId()` — un
    `effect()` en el constructor (no un `computed`, porque tiene
@@ -1752,7 +1770,7 @@ patrón cierra ese hueco.
    `PermissionKey`) y compara contra `AccessControlService.hasPermission()`.
    Se declara por RUTA HIJA en `app.routes.ts` (`dashboard` →
    `view_dashboard`, `conciliacion` y su ruta de detalle →
-   `view_reconciliation`, `usuarios`/`usuarios/nuevo`/`usuarios/:userId`/
+   `view_reconciliation`, `usuarios`/`usuarios/:userId`/
    `usuarios/auditoria` → `manage_users`) — a diferencia de `authGuard`
    (aplicado UNA VEZ en el `Shell` padre, protege todo el árbol como bloque),
    este necesita ir en cada hija porque cada una requiere un permiso
@@ -2098,30 +2116,6 @@ los leía ni los incrementaba — la brecha que reveló validar contra
    conocidos en vez de construir infraestructura para un caso que nada
    dispara aún.
 
-> **Estado en `main`: solo datos mock, sin conexión al backend.** Las tres
-> actualizaciones de abajo documentan la integración real, que vive en la
-> rama `feature/login-coctel-del-mar-integration`. De ellas, `main` trae
-> únicamente lo que no depende del backend:
->
-> - **Sí está en `main`:** la unificación de roles
->   (`ADMIN`/`ALTAS`/`CONTABILIDAD`/`TESORERIA`/`COSTOS`), `CatalogService` +
->   `CatalogEntry`, `AppUser.subsidiariaId`/`.ubicacionId` en el alta y la
->   edición de usuarios, y el filtro "Tienda" del Resumen de venta leyendo de
->   `CatalogService`. `AuthUser` tiene la MISMA forma que en la rama de
->   integración (`roles`, `mustChangePasswordHint`, `subsidiarias`,
->   `ubicaciones`), pero la llena el login mock: `auth-mock.data.ts` (cuentas
->   demo con sus `roles`, más `MOCK_SUBSIDIARIAS`/`MOCK_UBICACIONES`) y
->   `mock-token.util.ts` siguen existiendo aquí. `mustChangePasswordHint` es
->   siempre `false` en el mock: la fuente del cambio obligatorio es
->   `AppUser.mustChangePassword`.
-> - **No está en `main`:** las llamadas HTTP de `AuthService`,
->   `provideHttpClient()`, `proxy.conf.json` + `proxyConfig` en `angular.json`,
->   `environment.ts`, `AuthService.unlockUser` + el botón "Desbloquear cuenta
->   (backend real)", `AppUser.backendUserId` y
->   `UserManagementService.findUserByEmail`. El login de `main` sigue
->   usando los usuarios `superadmin`/`administrador`/`contabilidad`/`tesoreria`
->   y contando los intentos fallidos localmente.
-
 ### Actualización: login apuntado al backend real (coctel-del-mar)
 
 Todo lo de arriba describía el mock; esta sección documenta qué cambió al
@@ -2187,11 +2181,6 @@ resto de esta sección siguen vigentes tal cual.
    simulación); un error de red/conexión (status 0, p. ej. el stack de
    Docker no está levantado) muestra un mensaje aparte, no "usuario
    inválido".
-6. **`UserSummaryDto.permissions` del backend real NO se usa** — el
-   catálogo de permisos (`app_permission`/`app_role_permission`) no tiene
-   filas sembradas en ningún backend probado hasta ahora, así que esa lista
-   siempre llega vacía. `UserSummaryDto.roles` SÍ se usa — ver siguiente
-   actualización.
 6. **`UserSummaryDto.permissions` del backend real NO se usa (actualizado
    más abajo)** — en su momento el catálogo de permisos
    (`app_permission`/`app_role_permission`) no tenía filas sembradas en
@@ -2261,7 +2250,7 @@ había forma de traducir su rol real a algo que este frontend reconociera.
 Dos piezas nuevas del backend real conectadas al frontend — cambio de
 backend a "coctel_midd" (rama `feature/login`, sucesor de coctel-del-mar,
 mismo contrato): el endpoint de desbloqueo (`PATCH /users/{id}/unlock`,
-CU3 paso 5) y las listas `subsidiarias`/`ubicaciones` que ya venían en
+CU6 paso 5) y las listas `subsidiarias`/`ubicaciones` que ya venían en
 `UserSummaryDto` pero no se usaban (ver punto 6 de la actualización
 anterior).
 
@@ -2341,7 +2330,7 @@ anterior).
 
 ### Actualización: acuerdos con backend — inactividad y contraseña temporal
 
-**Expiración de sesión por inactividad** (DED 7.2 paso 5). Contrato:
+**Expiración de sesión por inactividad** (DED 7.5, CU5). Contrato:
 `POST /auth/refresh` con un refresh token que lleva más de 30 minutos sin
 actividad (parámetro del backend) responde `401` con body
 `{ "error": "Sesion expirada por inactividad…", "code": "SESSION_IDLE_TIMEOUT" }`.
@@ -2361,29 +2350,13 @@ actividad (parámetro del backend) responde `401` con body
    guards solo actúan al navegar, y `/cambiar-password` está fuera de `Shell`.
    `Login` muestra un `nz-alert` `warning` ("Tu sesión se cerró por
    inactividad…"); un error de credenciales tiene prioridad en ese lugar.
-4. **Solo mock** (`mock-session-activity.ts`, se borra al conectar el
-   backend): sin peticiones reales que cuenten como actividad, `AuthService`
-   registra clics, teclas, scroll y toques (a lo más una escritura cada
-   10 s) en sessionStorage, y el refresh mock responde el mismo 401 cuando
-   pasan más de `MOCK_SESSION_IDLE_TIMEOUT_MS` (30 min). Para probarlo sin
-   esperar: poner `conciliation-mock-session-activity` en
-   `Date.now() - 31 * 60000` y esperar el siguiente refresh (~37 s).
-
-**Contraseña inicial generada por el backend** (DED 7.3 paso 2). El detalle
-del usuario trae la key `temporaryPassword`; si llega y no está vacía, se
-muestra en la sección "Organización" de `user-detail` (solo lectura también
-en modo edición, con botón de copiar). `AppUser.temporaryPassword: string |
-null`. El frontend nunca la genera: en esta rama la simula el mock de
-`UserManagementService` — `createUser` y `resetPassword` generan una (la de
-reset reemplaza a la anterior) y `clearMustChangePassword` la vacía. La cuenta
-demo `u0018` (Contabilidad, pendiente de cambio) trae la suya.
 4. **Sin simulación en esta rama**: la actividad la registra el propio
    auth-service con cada petición autenticada; el frontend solo reacciona al
    401 de `/auth/refresh`. `expireSession` NO llama a `/auth/logout` (el
    backend ya invalidó ese refresh token). Pendiente del lado del backend:
    devolver ese 401 con `code`.
 
-**Contraseña inicial generada por el backend** (DED 7.3 paso 2). El detalle
+**Contraseña inicial generada por el backend** (DED 7.6, CU6 paso 2). El detalle
 del usuario (`GET /users/{id}`) trae la key `temporaryPassword`; si llega y no
 está vacía, se muestra en la sección "Organización" de `user-detail` (solo
 lectura también en modo edición, con botón de copiar).
@@ -2442,11 +2415,10 @@ defecto). La configuración de build `co` lo reemplaza por
    direcciones) y los textos internos de ng-zorro. El CSV exportado usa
    punto decimal en ambos países.
 
-## Patrón: catálogos cargados (consulta de solo lectura, CU14 del DED)
+## Patrón: catálogos cargados (consulta de solo lectura, CU2 del DED)
 
 `features/catalogs/` (`/catalogos`, permiso `view_catalogs`) — primera
-pantalla construida contra el DED de Cóctel del Mar (sección 7.14, prueba 30
-de la matriz). Relación de catálogos con su número de registros y fecha de
+pantalla construida contra el DED de Cóctel del Mar (sección 7.2). Relación de catálogos con su número de registros y fecha de
 actualización; abrir uno muestra sus filas con búsqueda. **Sin ninguna acción
 de modificación para ningún rol** (DED 2.2: no hay pantallas de
 mantenimiento, las correcciones van por soporte) — el propio
@@ -2479,7 +2451,7 @@ mantenimiento, las correcciones van por soporte) — el propio
    va en `nzNoResult="..."`.
 5. **Datos mock del cliente, no del resto de la app**: tender media
    (100/102/108/201/205), Major/Family Group y los 8 prefijos de ubicación
-   salen del DED (7.21 y 7.23); cuentas contables, códigos de establecimiento
+   salen del DED (7.21 y 7.25); cuentas contables, códigos de establecimiento
    e ids de tienda Rappi son ilustrativos. Los catálogos fiscales, la
    homologación de impuestos y los códigos de impuesto de NetSuite dependen
    del país (`country-catalogs.mx.ts`: SAT / `country-catalogs.co.ts`: DIAN);
@@ -2490,103 +2462,6 @@ mantenimiento, las correcciones van por soporte) — el propio
    (varios roles la comparten) en vez de exclusiva de un rol. `COSTOS` dejó
    de tener `defaultPermissions: []`: aterriza en `/catalogos`
    (`homeRoute()`: dashboard → conciliación → catálogos → usuarios, mismo
-   orden que el menú). Cuenta demo nueva `costos` / `Costos2026` (`u0027`,
-   Laura Pineda). La consulta/exportación de ventas que la matriz también da
-   a Costos y Tesorería sigue pendiente.
-
-### Actualización: cambios de la rama de integración traídos al mock (matriz 7.16 completa, multi-subsidiaria, supervisor, NetSuite)
-
-Origen: commit `dc3ee8a` de `feature/login-coctel-del-mar-integration`. Se
-trajo todo lo que NO es conexión al backend; esta rama sigue funcionando
-solo con datos mock.
-
-**Sí se trajo:**
-
-1. **Matriz de roles y permisos (7.16) completa** — `ROLES.defaultPermissions`
-   ampliado: Tesorería y Costos también tienen `view_dashboard`;
-   Contabilidad y Costos también `export_reports`. Ahora se evalúan de
-   verdad `export_reports` (botón "Exportar" de ventas), `import_settlements`
-   (botón "Importar" de conciliación), `manage_differences` ("Guardar
-   match") y `view_audit_log` (`/usuarios/auditoria` y su entrada del
-   buscador). "Reproceso de ventas" no tiene permiso propio: es
-   `AccessControlService.canReprocessSales` (roles ADMIN o CONTABILIDAD).
-   Se mantiene a propósito la desviación de "Asignación y cambio de rol"
-   (Altas conserva `manage_roles`; varios roles por usuario).
-2. **`AccessControlService.permissions` lee de `AuthUser.permissions`**
-   (fuente única, igual que en integración). En el mock,
-   `AuthService.login` llena ese campo con `defaultPermissionsForRoles` del
-   rol de la cuenta demo. Los permisos sembrados en `MOCK_USERS` se
-   actualizaron a la matriz nueva (en integración los sincroniza el
-   backend; aquí no hay quien lo haga).
-3. **Multi-subsidiaria/ubicación**: `AppUser.subsidiariaIds`/`.ubicacionIds`
-   (arreglos). Se eligen varias en el alta; en edición se muestran de solo
-   lectura porque el `PATCH /users/{id}` real no las modela — mismo
-   comportamiento en ambas ramas.
-4. **Supervisor en el alta** (`createManagerId`, select simple que reusa
-   `managerOptions()`); `CreateUserInput.managerId`.
-5. **Sin eliminar usuarios**: se quitaron los botones de eliminar y
-   `UserManagementService.deleteUser` (el DED pide desactivar).
-6. **Firmas con `Observable`**: `createUser`, `updateUserProfile`,
-   `setStatus` y `setEmailVerified` devuelven `Observable<AppUser>`
-   (resuelto al instante con `of(...)`), y los componentes muestran
-   "Guardando…" (`submittingCreate`, `savingProfile`) — así `user-detail` y
-   `user-list` quedan iguales a los de integración.
-7. **Ventas**: filtro "Empresa" (`Sale.subsidiariaId`, `SubsidiariaFilter`),
-   y en el drawer "Conciliación relacionada" (`Sale.reconciliation`) y
-   "Transacción NetSuite" (`Sale.netsuite`); valores solo en V-2001/2/3.
-8. **Sesión**: `SessionEndReason` suma `'invalid_token'` y `App`/`Login`
-   reaccionan a cualquier motivo no nulo; `AuthService.invalidateSession`
-   (antes `expireSession`, privado). En el mock solo se dispara por
-   inactividad. `auth-errors.ts` trae el catálogo completo de códigos de
-   error del backend (`ERROR_CODE_MESSAGES`), sin HTTP.
-9. **Docs**: `docs/avances/comparativa-DED-vs-portal-conciliacion_v3.pdf` y
-   la copia vigente en `docs/`.
-
-**No se trajo (conexión al backend):** `authTokenInterceptor` y
-`httpErrorAlertInterceptor`, `provideHttpClient`, los métodos HTTP de
-`AuthService` (`createUser`, `listUsers`, `updateUser`, `changeStatus`,
-`verifyEmail`, `me`, `getUserDetail`) y sus DTOs,
-`UserManagementService.syncFromBackend`/`findByBackendUserId`, la fusión del
-detalle real en `user-detail` (`mergeBackendDetail`), `backendUserId`, el
-desbloqueo contra el backend y la cuenta demo de login real.
-
-### Actualización: carga de extractos por origen + movimientos normalizados (DED CU5)
-
-1. **Modal "Importar movimientos bancarios"**: "Medio de pago" pasa a
-   **"Origen"** (los 4 del DED: Bancolombia Reporte Conciliar, Davivienda
-   datáfono, QR Caja Social BREB y liquidación Rappi — `IMPORT_ORIGINS` en
-   `data/bank-import.model.ts`) y "Cuenta bancaria" a **"Cuenta/lote"**: sus
-   opciones dependen del origen (cuentas del banco del origen, o lotes de
-   liquidación para Rappi — `importTargetsFor()` en
-   `data/bank-accounts.mock-data.ts`). Cambiar el origen limpia la
-   cuenta/lote.
-2. **El frontend ya no lee ni parsea el archivo**: el input acepta CSV,
-   Excel (`.xlsx`/`.xls`) o TXT (`IMPORT_FILE_ACCEPT`), valida solo la
-   extensión y envía el archivo tal cual. Se borró `bank-import.util.ts`
-   (parser y resumen del lado del front).
-3. **Envío al backend preparado y simulado** — `BankImportApi.upload()`
-   (`data/bank-import.api.ts`) arma el `FormData` definitivo
-   (`buildBankImportFormData`: `origin`, `targetKind`, `targetId`, `file`)
-   para `POST /bank-imports` (contrato actualizado en
-   `docs/api-endpoints.csv`) y hoy devuelve una respuesta simulada con esa
-   forma (`BankImportResponse` → incorporados/duplicados/con error), o un
-   rechazo `422 { code: STATEMENT_REJECTED, line, reason }` como error del
-   Observable (el segundo envío de la sesión y los archivos vacíos). Al
-   conectar el backend solo cambia el cuerpo de `upload()` por el
-   `http.post` (esta rama no tiene `HttpClient` a propósito).
-4. **`SettlementTransaction` normalizado**: `concept` (antes
-   `description`), `grossAmount` (antes `amount`), `commission`,
-   `withholdings` y `netAmount` (= bruto − comisión − retenciones). El cruce
-   contra la venta (cross-match, totales por día, "Gestión de diferencias")
-   usa el **bruto**, así que los estados de conciliación no cambiaron. El
-   mock deriva comisión y retenciones con tasas ilustrativas por medio de
-   pago (`shared/mock-data/settlement-deductions.ts`: Rappi/DiDi 6 % + 1 %,
-   BBVA 2,5 % + 1,5 %, efectivo 0).
-5. **"Transacciones bancarias candidatas"** (`difference-management`): cada
-   tarjeta muestra referencia, concepto (con fecha y lote) y una fila de
-   importes — bruto, comisiones, retenciones y neto (`.candidate-card__amounts`,
-   grid de 4 columnas que cae a 2×2 por debajo de 1200 px). El modal "Ver
-   detalles" de conciliación muestra "Concepto", "Bruto" y "Neto".
    orden que el menú). **Actualizado**: esta rama SÍ tiene ya una cuenta demo
    de Costos (`u0027`, Laura Pineda, sembrada también en el backend real —
    ver "Actualización: endpoints de administración de usuarios + manejo de
@@ -2599,7 +2474,7 @@ desbloqueo contra el backend y la cuenta demo de login real.
 
 Tras el pull de `coctel_midd` `feature/login` (commits "add feature login
 users lists" / "add close session feature, view first pwd..."): el backend
-implementó CU3 completo (alta/lista/edición/estado/verificación de correo de
+implementó CU6 completo (alta/lista/edición/estado/verificación de correo de
 usuarios) y expandió el contrato de errores. Ver también el mensaje de chat
 donde se listaron los endpoints nuevos — este bloque documenta lo que
 CAMBIÓ en el frontend a partir de ahí.
@@ -2702,8 +2577,8 @@ seed/lectura en tiempo de ejecución.
    real como `backendUserId`, los roles/permisos que confirma el backend y
    la `temporaryPassword` que devuelve. Errores (`EMAIL_ALREADY_REGISTERED`,
    `INVALID_ROLE`, `ROLE_ASSIGNMENT_FORBIDDEN`, etc.) los maneja el
-   `httpErrorAlertInterceptor` ya existente — `onCreateSubmit()` no duplica
-   ese manejo, solo apaga el spinner del botón (`submittingCreate`) si falla.
+   `httpErrorAlertInterceptor` ya existente — `UserCreateModal.onSubmit()` no duplica
+   ese manejo, solo apaga el spinner del botón (`submitting`) si falla.
 4. **`UserManagementService.syncFromBackend()` (nuevo)** — llama
    `AuthService.listUsers({ size: 100 })` (`GET /users`) y reconcilia cada
    usuario local que ya tiene `backendUserId` con los datos reales
@@ -2807,7 +2682,7 @@ archivo ni migración de `coctel_midd` se tocó.
    hasta que el backend responde, mismo patrón que ya usaba
    `onUnlockBackendClick`; "Guardar cambios" (perfil) tiene su propio
    `savingProfile` signal para el loading del botón, igual que
-   `submittingCreate` en la creación.
+   `submitting` (`UserCreateModal`) en la creación.
 6. **Verificado end-to-end en navegador** (login real como
    `admin@conciliacion.mx`): cambio de "Cargo o puesto" de Ana Martínez →
    `PATCH /users/7` 200 → persiste tras una recarga dura (no solo en el
@@ -3214,30 +3089,6 @@ backend). Detalle por endpoint:
 5. **VS Code.** `.vscode/tasks.json` suma "Backend: levantar pila DEV (Docker)", "Backend: probar endpoints" y
    "Front: ng serve Colombia"; F5 usa la configuración `ng serve` existente (puerto 4200).
 
-### Actualización: rama mock (`feature/ded-pantallas-faltantes`) — backend simulado con el mismo contrato
-
-Las tres actualizaciones anteriores (entorno/Gateway, roles-permisos-sesiones, reset/baja/bitácora) viven
-en la rama de integración. En la rama mock se trajeron **las mismas pantallas y servicios sin cambios**
-(`UserManagementService`, `AccessCatalogService`, `AuditLogService`, user-list/detail/audit, "Roles y
-permisos", login, cambio de contraseña), pero **sin HttpClient, interceptores, proxy ni `apiUrl`**:
-
-1. **`AuthService` con la misma API pública** (métodos, Observables, DTOs, `HttpErrorResponse` con
-   `{ error, code }`) respaldada por **`AuthMockBackend`** (`features/auth/data/auth-mock-backend.ts`), un
-   backend en memoria que replica la guía de endpoints: login por correo con bloqueo a los 5 intentos (423
-   con minutos), refresh de un solo uso + `SESSION_IDLE_TIMEOUT` a los 30 min sin actividad, `me`,
-   `change-password` (401/400), `GET/POST/PATCH /users`, `status`, `unlock`, `verify-email`, `roles`
-   (`ROLE_ASSIGNMENT_FORBIDDEN`, `INVALID_ROLE/PERMISSION`), `close-sessions`, `reset-password` (temporal =
-   NOMBRE + APELLIDO + año de alta), `DELETE` (baja lógica, `CANNOT_DELETE_SELF`), `GET /roles`,
-   `GET /permissions` y bitácora (`/audit-log`, `/users/{id}/audit-log`). Su estado se guarda en
-   `sessionStorage` (sobrevive a F5 en la misma pestaña). Semilla: `user-management-mock.data.ts` (cuentas y
-   `backendUserId`) + `auth-mock.data.ts` (contraseñas demo, matriz 7.16, catálogos).
-2. **Interceptores → `AuthService.request()`**: el 401 que invalida la sesión (`authTokenInterceptor`) y la
-   alerta genérica por código (`notifyBackendError`, `mock-http-error-alert.ts`, port de
-   `httpErrorAlertInterceptor`).
-3. **Quién debe cambiar la contraseña lo decide el backend** (también el simulado): la semilla local de
-   `AppUser` ya no fuerza `mustChangePassword`; antes revivía el cambio obligatorio tras un F5.
-4. **No se trajo**: `proxy.conf.js`, `scripts/set-api-url.mjs`, `src/environments/api-url.ts`, `dev-env/`,
-   `core/interceptors/` ni `provideHttpClient`. Despliegue (Vercel, incluido Colombia): ver README.
 ### Actualización: catálogos organizacionales del Core Service (`GET /catalogs/...`)
 
 Backend `coctel_midd` DEV (rama `feature/catalogs`, Guia_Integracion_Frontend §5.2, §5.4 y §7.1):
@@ -3335,54 +3186,183 @@ Backend `coctel_midd` DEV (rama `feature/catalogs`, Guia_Integracion_Frontend §
    tiene el rol (verificado contra la pila local), así que el botón Eliminar sigue deshabilitado en ese caso.
 6. `TenderMediaOption.dianCode?` (código DIAN del medio de pago, `null` si no está homologado).
 
-## Patrón: encabezado de página (`nz-page-header`) — regla general
+## Patrón: encabezado de página (en el header de la aplicación) — regla general
 
-**Toda pantalla del shell pone su título con `nz-page-header`** (`NzPageHeaderModule`,
-`ng-zorro-antd/page-header`), nunca con un `<h1>` propio ni con un título en el header global (el
-texto "Conciliación Bancaria" del `app-header` se eliminó: el header solo lleva búsqueda,
-notificaciones y el menú del avatar). Los estilos viven una sola vez en `styles.scss` (bloque
-"nz-page-header"): sin padding ni fondo, título en `--font-heading` 18/600, flecha circular con
-hover y breadcrumb en `--color-muted-foreground`. No se repiten reglas de título en el `.scss` de
-cada pantalla.
+**El título de toda pantalla lo pinta `app-header`**, que renderiza un `nz-page-header` a la izquierda de
+la búsqueda, las notificaciones y el avatar. Ninguna pantalla usa `nz-page-header`, ni `<h1>` propios, ni
+`NzPageHeaderModule`/`NzBreadCrumbModule` para su título. Los estilos del `nz-page-header` viven una sola
+vez en `styles.scss` (bloque "nz-page-header"): sin padding ni fondo, título en `--font-heading` 18/600,
+flecha circular con hover y breadcrumb en `--color-muted-foreground`. El header mide 72px como mínimo y,
+con breadcrumb, también cabe en 72px.
 
-1. **Pantalla de primer nivel** (Resumen de venta, Conciliación bancaria, Catálogos cargados,
-   Administración de usuarios, Perfil): solo el título. Las acciones de la pantalla (p. ej.
-   "Historial" y "Nuevo usuario") van en `nz-page-header-extra`; un texto de apoyo, en
-   `nz-page-header-content`.
+1. **Título y pantalla padre: en la ruta** (`app.routes.ts`, `data`). Una pantalla de primer nivel solo
+   declara `title`; una hija añade `parent: { label, path }`, y el header agrega solo la **flecha de
+   volver** (navega a `parent.path` con el `Router`, no `Location.back()`; así el `canDeactivate` de la
+   pantalla sigue aplicando) y el **breadcrumb** `padre › título`.
 
-   ```html
-   <nz-page-header class="page-header" nzTitle="Administración de usuarios">
-     <nz-page-header-extra> …botones… </nz-page-header-extra>
-   </nz-page-header>
+   ```ts
+   data: { permission: 'view_audit_log', title: 'Historial y auditoría de usuarios',
+           parent: { label: 'Administración de usuarios', path: '/usuarios' } }
    ```
 
-2. **Pantalla hija** (Gestión de diferencias, Historial y auditoría, Nuevo usuario y detalle de
-   usuario): estructura **flecha de volver + título**, más el recorrido de pantallas hasta la
-   actual con `nz-breadcrumb nz-page-header-breadcrumb` (padres como enlace, la actual como
-   texto). La flecha usa `[nzBackIcon]` con un `ng-template` con el SVG de siempre (el proyecto
-   no registra iconos de ng-zorro) y `(nzBack)` navega a la pantalla padre con el `Router` —
-   no `Location.back()`, para que no dependa del historial del navegador.
+2. **Lo dinámico, con `PageHeaderService.bind()`** (`core/layout/header/page-header.service.ts`), en el
+   constructor del componente: título que depende de datos (nombre del usuario, "Editar rol"/"Nuevo rol",
+   "Gestión de diferencias — Orden X"), `subtitle` (p. ej. "CON-0011 · tienda · periodo" del proceso de
+   conciliación) y `actions`. Lo que se pasa a `bind` sustituye lo de la ruta y se quita al destruir el
+   componente.
 
-   ```html
-   <nz-page-header class="page-header" nzTitle="Historial y auditoría de usuarios"
-                   [nzBackIcon]="backIcon" (nzBack)="onBack()">
-     <nz-breadcrumb nz-page-header-breadcrumb>
-       <nz-breadcrumb-item><a routerLink="/usuarios">Administración de usuarios</a></nz-breadcrumb-item>
-       <nz-breadcrumb-item>Historial y auditoría de usuarios</nz-breadcrumb-item>
-     </nz-breadcrumb>
-   </nz-page-header>
-   <ng-template #backIcon><svg …flecha izquierda…/></ng-template>
+3. **Botones de la pantalla (`actions`)**: se declaran en la propia pantalla como un
+   `<ng-template #headerActions>…</ng-template>` (con sus `(click)` y condiciones) y se entregan con
+   `viewChild`; el header los pinta a la derecha del título (donde antes iba `nz-page-header-extra`).
+
+   ```ts
+   private readonly headerActions = viewChild<TemplateRef<unknown>>('headerActions');
+   constructor() { this.pageHeader.bind(() => ({ actions: this.headerActions() ?? null })); }
    ```
 
-   Un hijo de un hijo suma un `nz-breadcrumb-item` más por nivel. El texto de cada item es el
-   **título** de esa pantalla (no el nombre del menú).
+4. **Un texto largo de apoyo no va al header**: se queda como un párrafo en el contenido de la pantalla
+   (p. ej. la nota de "Catálogos cargados"). El `subtitle` es una sola línea corta.
 
-Se retiró el link `.back-link` ("Volver a …") y su partial `_back-link.scss`: lo reemplaza la
-flecha del page-header. `/login` y `/cambiar-password` (fuera del shell) quedan como están.
+`/login` y `/cambiar-password` (fuera del shell) quedan como están.
+
+### Actualización: detalle de conciliación y varios reportes (DED, seguimiento v2.0)
+
+1. **Detalle de conciliación** (`/conciliacion/:runId`):
+   - arriba, la franja `.summary-strip` de 3 columnas con una línea de reportes ligados;
+   - en medio, los 3 KPI `.status-card` clicables;
+   - abajo, la tabla del paso 2 en `.table-card` **sin checkbox ni acciones**.
+   - Pie alineado a la derecha con "Continuar conciliación" si sigue pendiente. Estado vacío
+     centrado con el motivo y el mismo botón.
+2. **Paso 1 con varios reportes:** bajo la zona de carga, una lista (`.process-reports`, `role="list"`
+   porque es `flex` sin viñetas):
+   - cada reporte es una fila con borde de 1px y radio de 8px: banco en 14px y detalle en 12px
+     atenuado (archivo, registros, total);
+   - a la derecha, "Quitar" (`nzType="text"`, icono de papelera + label).
+
+   Los reportes ya ligados se listan en un `.process-notice` aparte.
+3. **"Resultado de la carga" oculta** por ahora (el componente sigue disponible).
+4. **Nota crédito en ventas:** bajo el folio, un `.cell-subtitle` en la fuente del cuerpo (la celda es
+   monoespaciada) con "Excluida — registro manual" y un tooltip. En el drawer, el campo
+   "Contabilización".
+
+### Actualización: alineación con el DED de observaciones (15-oct)
+
+1. **Estado de venta:** `ReconciliationStatusTag` suma "Con diferencia" (`orange`) y "Sin
+   coincidencia" (`volcano`). Un código desconocido usa la descripción del backend en gris
+   (`default`); ya no se muestra como "Por conciliar".
+2. **Reprocesar por rango (CU14):**
+   - El botón de la toolbar siempre está habilitado (con `capture_sales`) y abre un modal de 520px
+     con label 13px semibold + control a todo el ancho: rango, empresa y ubicación. Bajo los campos,
+     una pista con "N ubicaciones × M días = K capturas".
+   - Pie del modal: "Cancelar" + "Reprocesar" (icono + label).
+3. **Tarea en curso:** `CaptureJobCard` sobre la card de la tabla, con borde izquierdo de 4px
+   (primario mientras corre; éxito, advertencia o error al terminar).
+   - Mientras corre: un **`<progress>` nativo** con estilo mínimo (`accent-color`, `inline-size:
+     100%`).
+   - Al terminar: el resumen en `role="status"` (siempre en el DOM) y las capturas con problemas en
+     un `<details>` con fondo de advertencia. Botón "Cerrar" solo al terminar.
+4. **Resultado de la carga (CU8 paso 6):**
+   - Card propia en el paso 2 del proceso, sobre los KPI: título 16px bold, subtítulo con banco,
+     archivo y rango.
+   - 4 métricas en grid (leídos, incorporados, omitidos por duplicado, con error; esta en rojo si es
+     mayor que 0) y las líneas rechazadas en un `<details>` con fondo de error.
+5. **Enlace externo (consulta DIAN):** `<a target="_blank" rel="noopener noreferrer">` con icono de
+   "abrir fuera" de 14px, `inline-flex` + `gap: 4px`, y un `aria-label` que agrega "(se abre en una
+   pestaña nueva)" al texto visible.
+
+### Actualización: conciliación ligada a sus reportes (rama conciliations, 131475b)
+
+1. **Paso 1:** sobre la zona de carga, campo **"Banco o canal"** (label 13px semibold + `nz-select` de
+   máx. 320px, `nzLoading` mientras llega `GET /reconciliations/banks`). Varios reportes, uno por banco
+   (ver la actualización de "Detalle de conciliación y varios reportes").
+   Si la conciliación ya está confirmada, una nota `.process-notice` lo dice y el select queda
+   deshabilitado.
+2. **Paso 2:** el botón primario del pie dice **"Confirmar conciliación"** (icono de escudo) y usa
+   `nzLoading` mientras el backend confirma; con error se queda en el paso 2 con un `message.error`.
+3. **Paso 3:** bajo el banner de éxito, `.completion__note` con el código y cuántas ventas quedaron
+   conciliadas, con diferencia y sin coincidencia.
+4. Las conciliaciones se citan por su **código** `CON-0011` (subtítulo del encabezado, mensajes del
+   alta y de "Desconciliar").
+
+### Actualización: proceso con Bancolombia, detalle de venta y roles por permiso (DEV ef1b0de)
+
+1. **Proceso de conciliación** (`/conciliacion/:runId/proceso`) contra `/reconciliation/bank-reports`:
+   el paso 1 muestra la vista previa del back en el mismo card de resumen ("Reporte de Bancolombia
+   (.xlsx)"); el paso 2 carga, cruza y pinta el resultado del back. Si falla, el card del paso 2 muestra
+   el motivo centrado con "Volver a la carga" (default) y "Reintentar" (primary), ambos icono + label.
+   El subtítulo de cada línea es la franquicia del banco ("MASTERCARD DEBITO NACIONAL").
+2. **Drawer de la venta** (`GET /sales/{id}`): debajo del resumen, secciones con `.sale-drawer__heading`:
+   Cliente y Comprobante fiscal en `.info-fields`; Productos, Pagos, Descuentos y propinas e Impuestos
+   en `nz-table` `nzSize="small"` sin paginación (`nzScroll.x = max-content`, montos `.font-mono` a la
+   derecha). El CUFE parte la línea (`.sale-drawer__cufe`). Carga y error van como `.sale-drawer__note`.
+3. **Roles y permisos** se muestra con `manage_roles` (menú, buscador y ruta), sin exigir el rol ADMIN.
+
+### Actualización: "Conciliación bancaria" conectada a `GET` / `POST /reconciliations` (DEV 01197b1)
+
+1. **Tabla en el servidor:** filas de `GET /reconciliations`, paginación `nzFrontPagination=false`
+   (10/20/50/100), filtros de estatus y fecha de creación enviados al back. Columna nueva **"Ventas"**
+   (`salesCount`, `.font-mono` alineada a la derecha). Si falla la carga: `nzNoResult` "No se pudieron
+   cargar…" y botón "Reintentar" (icono + label) en el toolbar.
+2. **"Nueva conciliación"** se muestra con `create_reconciliation`. El modal pide Empresa, Tienda y Periodo
+   (el banco se elige en el paso 1 del proceso); "Iniciar conciliación" usa `nzLoading`
+   mientras responde y el modal no se cierra con error (aviso con `NzMessageService`: advertencia en 409).
+3. **Desconciliar** sigue solo en la sesión (sin endpoint); los textos citan la conciliación como `#id`.
+4. **Bitácora:** una entrada sin usuario afectado (p. ej. "Conciliación creada") muestra "—" en la
+   columna "Usuario".
+
+### Actualización: "Catálogos cargados" conectada a `GET /catalogs` y `GET /catalogs/items` (DEV fae5944)
+
+1. **Datos reales:** la tabla sale de `GET /catalogs` (35 catálogos: 6 NetSuite, 2 internos, 27 DIAN) y el
+   Drawer de `GET /catalogs/items`. Se retiraron `catalogs-mock.data.ts`, `country-catalogs.mx|co.ts` y
+   `catalog-filter.util.ts`.
+2. **Tipos del backend:** el filtro y la columna "Tipo" usan `DIAN` / `NETSUITE` / `INTERNAL` ("Catálogo fijo
+   DIAN", "Sincronizado desde NetSuite", "Interno del sistema"); "Origen" muestra `origin` tal cual. El select
+   lleva `[nzDropdownMatchSelectWidth]="false"` para que las opciones no se corten.
+3. **Búsqueda y paginación en el servidor:** la búsqueda de la lista y la del Drawer esperan 300 ms (borrarlas
+   aplica en el acto) y llevan `maxlength="100"` (límite del back). La tabla del Drawer pagina en el servidor
+   (`nzFrontPagination=false`, 10/20/50/100) con `nzScroll.x = max-content` porque cada catálogo trae sus
+   columnas; abrir otro catálogo limpia la búsqueda y vuelve a la página 1.
+4. **Formato por tipo de columna** (`catalog-value.util.ts`): `datetime` → `dd/MM/yyyy HH:mm`, `boolean` →
+   Sí/No, `number` tal cual (códigos e ids, con `.font-mono` y alineado a la derecha), vacío → "—".
+5. **Sin permiso propio:** como en el back, la pantalla la ve cualquier persona con sesión (ruta sin
+   `data.permission`, menú y buscador sin condición). `homeRoute()` cae en `/catalogos` si no hay otra pantalla.
+6. **Error de carga:** `nzNoResult` cambia a "No se pudieron cargar…" y aparece "Reintentar" (icono + label) en
+   el lugar del contador o junto a la búsqueda del Drawer.
+
+### Actualización: NetSuite en ventas, capturas del día y descripción del rol (DEV, seguimiento v4.0)
+
+1. **Estado de NetSuite** (`IntegrationStatusTag`, `shared/components`): `nz-tag` con el texto del back y
+   color por código: pendiente `default`, enviada `blue`, contabilizada `success`, con advertencia
+   `warning`, con error `error`, excluida `purple`. En "Resumen de venta" es la columna **"NetSuite"**
+   (la de conciliación pasa a llamarse **"Conciliación"**) y el campo "Contabilización" del drawer, para
+   toda venta. La nota crédito ya no lleva el subtítulo bajo el folio: lo dice su tag, con tooltip.
+2. **Filtro "NetSuite"**: `nz-select` con `[nzDropdownMatchSelectWidth]="false"` (los textos del back son
+   más largos que el control) y primera opción "NetSuite: todos".
+3. **Tabla de ventas sin scroll horizontal** (cabe desde 1024px): sin columna "Acciones" (la fila abre el
+   detalle con clic, Enter o Espacio), folio + fecha y hora en la celda principal (`.cell-title` +
+   `.cell-subtitle`), cliente truncado a 95px, texto 13px y `padding-inline` 4px (8px antes de cada
+   importe), y los tags de estado sin margen derecho, partiendo línea con máximo 120px.
+4. **Drawer "Integración con NetSuite"**: `.info-fields` (Cash Sale, contabilizada, código, tipo) y el
+   mensaje en un bloque `--color-muted` de radio 8px. Un valor que debe leerse completo (el tipo de error)
+   usa `.sale-drawer__wrap` en vez del `ellipsis` de `.info-field__value`.
+5. **"Capturas del día"**: botón de barra (icono de portapapeles + label) que abre un drawer al **60%**:
+   tienda y día (label 13px semibold + control), `nz-spin` "Consultando capturas…" en cada consulta
+   (con `aria-busy` y un `role="status"`), "No hay capturas el día dd/MM/yyyy" sin datos, un aviso ámbar con borde izquierdo de 4px (tokens
+   `--color-tag-warning-*`) y una `nz-table` `small` con filas expandibles (`nzExpand`). La serie de
+   folios va en un componente aparte (`FolioRanges`): **un `<thead>` dentro del contenido de `nz-table` se
+   toma como encabezado de la tabla externa** — gotcha encontrado al verificar.
+6. **`.chip--warning`** (`_chip.scss`): variante de aviso del chip de solo lectura con los tokens fijos de
+   tag (folios no recibidos > 0).
+7. **Descripción del rol**: `textarea` junto al nombre con contador "N / 300" y `field-sizing: content`
+   (2 a 6 líneas, `resize: vertical`). En "Roles y permisos" va como un `.cell-subtitle` más bajo el
+   código (máx. 320px).
+8. **Paginación**: el selector de tamaño dice **"10 líneas"** en toda la app (`NZ_LOCALE` en
+   `app.config.ts`, `Pagination.items_per_page`), en vez de "10 / página".
+9. **`color-scheme`** en `:root` (`light`) y `html.dark` (`dark`): las barras de scroll y los controles
+   nativos siguen el tema; antes salían claras en modo oscuro.
 
 ## Patrón: creación de roles (`/gestion-de-roles/nuevo`) + `nz-collapse` estándar
 
-`features/roles-permissions/role-create/` ("Nuevo rol", pantalla hija de
 `features/user-management/roles-permissions/role-create/` ("Nuevo rol", pantalla hija de
 "Roles y permisos" — flecha de volver + breadcrumb). Misma protección que su
 padre (`manage_roles` + rol ADMIN, ver la sección siguiente); el botón "Nuevo
@@ -3423,7 +3403,6 @@ rol" vive en el encabezado de "Roles y permisos" (ya no en `user-list`).
 
 ## Patrón: "Roles y permisos" (`/gestion-de-roles`) — pantalla exclusiva de un rol
 
-`features/roles-permissions/` — entrada propia en el menú lateral (escudo con
 `features/user-management/roles-permissions/` — entrada propia en el menú lateral (escudo con
 check, después de "Usuarios") y en el buscador del Header.
 
@@ -3457,7 +3436,6 @@ check, después de "Usuarios") y en el buscador del Header.
 ## Regla general: tablas (referencia: "Roles y permisos")
 
 Toda tabla nueva sigue estas características — se derivan de la tabla de
-`features/roles-permissions/` y complementan "Patrón: card de tabla". Las clases
 `features/user-management/roles-permissions/` y complementan "Patrón: card de tabla". Las clases
 de celda viven en `shared/styles/_data-table.scss` y el chip en
 `shared/styles/_chip.scss` (`@use` de ambos en el `.scss` de la pantalla).
@@ -3601,30 +3579,47 @@ totales por día. Una conciliación (`ReconciliationRun`, `data/reconciliation-r
        (Coincidencias / Diferencias / Sin coincidencias, en ese orden de semáforo) y `1,120 (90.1%)`.
      - **Tabla** (regla general de tablas: `.table-card` 24px, `nzSize="middle"`, 10 por página):
        checkbox (todos / indeterminado / por fila), Fecha, Referencias (referencia + medio de pago como
-       subtítulo), POS y Banco (`money`, "—" si ese lado no existe) y Estado (`ResultStatusTag`:
-       Coincide / Diferencia / Sin coincidencia = success / warning / error). Mapeo de estados:
+       subtítulo), POS y Banco (`money`; el banco es la suma de sus movimientos, con "N movimientos" y
+       " · ajustado" debajo, y "—" si no hay), Estado (`ResultStatusTag`: Coincide / Diferencia /
+       Sin coincidencia = success / warning / error) y Notas (comentario registrado o "—"). Mapeo de estados:
        `matched`→coincide, `amount_mismatch`→diferencia, `sale_only`/`settlement_only`→sin coincidencia.
      - **Marcado de líneas**: las `coincide` se marcan con su checkbox; las `diferencia` y
        `sin_coincidencia` tienen el checkbox deshabilitado hasta que se registre una acción en su
        detalle (que además las marca). El checkbox de cabecera marca solo las marcables. **"Siguiente"
        exige la respuesta del back y TODAS las líneas marcadas**; el pie muestra "N de M líneas
        marcadas".
+     - **Indicadores como botones**: cada card de KPI (los 3 de semáforo y "Por gestionar") es un botón
+       (`role="button"`, `aria-pressed`, `.status-card--clickable`). Al pulsarlo, sus líneas pasan a ser
+       las primeras de la tabla —las demás siguen después, cada grupo en su orden— y el KPI queda con un
+       anillo (`.status-card--active`); volver a pulsarlo quita el orden. Siempre vuelve a la página 1.
+       "Por gestionar" sigue a las líneas con el checkbox bloqueado, así que se reordena al ir
+       registrando acciones.
      - **Indicador "Por gestionar"**: cuarta card neutra (`.status-card-neutral`) en la fila de KPI
        con las líneas cuyo checkbox sigue bloqueado.
-     - **Click en una línea** abre un `nz-drawer` (80%) con `LineDetail`: dos `nz-card` (POS | Banco
-       (Movimientos)) con `.bank-badge` y, en columna, Referencia, Monto, Concepto y Método de pago
-       (los entrega el back por lado). Debajo, en la misma fila, la **diferencia** (un tercio: card de
-       semáforo con el valor grande y la etiqueta "Diferencia" debajo) y **"Notas"** (dos tercios), y
-       bajo ellas los botones. `coincide`: sin acciones y notas de solo lectura. `diferencia`/
+     - **Click en una línea** abre un `nz-drawer` (80%) con `LineDetail`: dos `nz-card` con `.bank-badge`,
+       **POS (1/3)** (en columna: Referencia, Monto, Concepto y Método de pago) y **Banco (Movimientos)
+       (2/3)**: una venta POS puede tener VARIOS movimientos bancarios (1 a muchos), así que el banco es
+       una `nz-table` (Fecha, Referencia + concepto como subtítulo, Monto; 3 filas visibles y scroll con encabezado fijo) con un chip
+       con el conteo ("3 movimientos"), "Total banco" debajo y una barra "Cubre el X% del monto del POS"
+       (color del semáforo, topada en 100%). Una columna ≤ 1000px. Debajo, en la misma fila, la **diferencia** (un tercio: card de
+       semáforo con el valor grande y la etiqueta "Diferencia" debajo) y **"Notas"** (dos tercios; patrón
+       `.info-field`: icono + "Notas" arriba y el texto abajo, que pasa a ser un input al elegir "Ajustar
+       monto" o "Reconciliar"), y bajo ellas los botones (al fondo de la columna, alineados con la card de diferencia;
+       "Confirmar ajuste" a la derecha de la fila). `coincide`: sin acciones y notas de solo lectura. `diferencia`/
        `sin_coincidencia`: "Marcar pendiente" (registra y cierra), "Ajustar monto" (muestra
-       "Transacciones bancarias candidatas"; con candidatos seleccionados el Monto del banco y la
-       Diferencia pasan a ser su suma, y "Confirmar ajuste") y "Reconciliar" (botón de carga igual al del
-       paso 1, mismo `.xlsx` y misma revisión, y "Confirmar reconciliación"). En los dos últimos las
+       "Transacciones bancarias candidatas"; con los movimientos actuales del banco ya seleccionados y 5 sugeridos
+       sin seleccionar; la tabla del banco lista lo seleccionado y la Diferencia pasa a ser POS − su suma, y "Confirmar ajuste" los guarda junto con la
+       nota: la tabla del paso y el detalle reabierto muestran lo ajustado, y las notas aparecen en la
+       columna "Notas") y "Reconciliar" (botón de carga igual al del
+       paso 1, mismo `.xlsx` y misma revisión; con archivo válido aparece "Confirmar reconciliación" bajo
+       el resumen y, al pulsarlo, resumen y botón se reemplazan por la pantalla de carga
+       `ProcessingIndicator` —engranes + barra, la misma del paso 2—). En los dos últimos las
        notas se activan y deben ser un motivo real (`validateNote`: mínimo 10 caracteres y dos
        palabras; un "." o una letra no habilitan el botón). Exigen `manage_differences`. Con la acción
-       ya registrada el detalle es de solo lectura.
+       ya registrada el detalle es de solo lectura, pero conserva la selección y la nota.
      - **"Descargar"** (pie, antes de "Siguiente", solo con resultado): CSV con BOM de TODAS las
-       líneas de la tabla (`buildResultCsv`: Fecha, Referencia, Medio de pago, POS, Banco, Estado),
+       líneas de la tabla (`buildResultCsv`: Fecha, Referencia, Medio de pago, POS, Banco, Movimientos banco, Estado, Notas;
+       refleja los ajustes),
        `conciliacion_<runId>_resultados.csv`.
    - **Salir con cambios**: `confirmLeaveGuard` (`canDeactivate` de la ruta) pide confirmación
      (`NzModalService.confirm`, "¿Salir de la conciliación?" — "Los cambios realizados se perderán

@@ -182,8 +182,30 @@
   }
 }
 
-.role-create__code {
+.role-create__code,
+.role-create__counter-hint {
   font-size: 12px;
+}
+
+.role-create__field--description {
+  flex-basis: 320px;
+}
+
+// Crece con el texto; sin `field-sizing` (mejora progresiva) queda en 2 líneas con scroll.
+.role-create__description {
+  field-sizing: content;
+  width: 100%;
+  height: auto;
+  min-block-size: 2lh;
+  max-block-size: 6lh;
+  resize: vertical;
+}
+
+.role-confirm__description {
+  margin: 4px 0 0;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+  overflow-wrap: anywhere;
 }
 
 .role-confirm__change,

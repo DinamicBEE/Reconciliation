@@ -10,7 +10,7 @@ interface FakeUser {
 }
 
 const ROLES: RoleDto[] = [
-  { code: 'ADMIN', name: 'Administrador', defaultPermissions: ['manage_users', 'manage_roles'] },
+  { code: 'ADMIN', name: 'Administrador', description: '  Acceso total  ', defaultPermissions: ['manage_users', 'manage_roles'] },
   { code: 'CONTABILIDAD', name: 'Contabilidad', defaultPermissions: ['view_dashboard', 'manage_users'] },
 ];
 
@@ -118,9 +118,10 @@ describe('AccessCatalogService', () => {
       const service = setup({ permissions: ['manage_users'] });
       await flushCatalogs();
 
+      // La descripción del rol se recorta y, ausente, queda en null.
       expect(service.roles()).toEqual([
-        { id: 'ADMIN', label: 'Administrador', defaultPermissions: ['manage_users', 'manage_roles'] },
-        { id: 'CONTABILIDAD', label: 'Contabilidad', defaultPermissions: ['view_dashboard', 'manage_users'] },
+        { id: 'ADMIN', label: 'Administrador', description: 'Acceso total', defaultPermissions: ['manage_users', 'manage_roles'] },
+        { id: 'CONTABILIDAD', label: 'Contabilidad', description: null, defaultPermissions: ['view_dashboard', 'manage_users'] },
       ]);
       expect(service.permissions()).toEqual([
         { key: 'manage_users', label: 'Gestionar usuarios', group: 'Administración' },
@@ -131,6 +132,19 @@ describe('AccessCatalogService', () => {
         { value: 'ADMIN', label: 'Administrador' },
         { value: 'CONTABILIDAD', label: 'Contabilidad' },
       ]);
+    });
+
+    it('una descripción vacía o solo con espacios del rol queda en null', async () => {
+      const service = setup({ permissions: ['manage_users'] });
+      const { roles, permissions } = expectCatalogRequests();
+      roles.flush([
+        { code: 'A', name: 'A', description: '   ', defaultPermissions: [] },
+        { code: 'B', name: 'B', description: null, defaultPermissions: [] },
+      ]);
+      permissions.flush(PERMISSIONS);
+      await settle();
+
+      expect(service.roles().map((role) => role.description)).toEqual([null, null]);
     });
 
     it('agrupa los permisos por módulo en orden de llegada', async () => {
@@ -227,7 +241,7 @@ describe('AccessCatalogService', () => {
       expect(service.loading()).toBe(false);
     });
 
-    it('al cerrar sesión con la carga en vuelo vuelve a vacío y descarta la respuesta tardía', async () => {
+    it('al cerrar sesión con la carga en vuelo vuelve a vacío y cancela las peticiones', async () => {
       const service = setup({ permissions: ['manage_users'] });
       const { roles, permissions } = expectCatalogRequests();
       expect(service.loading()).toBe(true);
@@ -237,10 +251,9 @@ describe('AccessCatalogService', () => {
       expect(service.loading()).toBe(false);
       expect(service.roles()).toEqual([]);
 
-      // Al pasar a reposo (`params` = undefined) Angular no aborta la carga en
-      // curso: la petición sigue en vuelo, pero su respuesta se descarta.
-      roles.flush(ROLES);
-      permissions.flush(PERMISSIONS);
+      // Desde Angular 22.3, al pasar a reposo (`params` = undefined) el recurso aborta la carga en curso.
+      expect(roles.cancelled).toBe(true);
+      expect(permissions.cancelled).toBe(true);
       await settle();
       expect(service.roles()).toEqual([]);
       expect(service.permissions()).toEqual([]);

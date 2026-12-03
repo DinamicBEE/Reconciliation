@@ -4,6 +4,8 @@
 // Ver docs/codigo/estilos.md#tokens
 
 :root {
+  // UI del navegador (scrollbars, controles nativos) en el tema activo.
+  color-scheme: light;
   // Marca
   --color-primary: #0f172a;
   --color-on-primary: #ffffff;
@@ -63,6 +65,7 @@
 }
 
 html.dark {
+  color-scheme: dark;
   --color-primary: #eab308;
   --color-on-primary: #0f172a;
   --color-secondary: #93c5fd;
@@ -137,6 +140,10 @@ html body .ant-page-header {
   background: transparent;
 }
 
+html body .ant-page-header.has-breadcrumb {
+  padding-top: 0;
+}
+
 html body .ant-page-header-heading {
   align-items: center;
 }
@@ -179,7 +186,7 @@ html body .ant-page-header-content {
 }
 
 html body .ant-page-header .ant-breadcrumb {
-  margin-bottom: 6px;
+  margin-bottom: 2px;
   font-size: 13px;
   color: var(--color-muted-foreground);
 

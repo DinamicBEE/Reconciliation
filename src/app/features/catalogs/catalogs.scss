@@ -54,7 +54,19 @@
   margin: 0;
 }
 
+.catalog-drawer__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+}
+
 .catalog-drawer__search {
   width: 100%;
   max-width: 320px;
+}
+
+.catalog-drawer__readonly {
+  font-size: 12px;
+  margin: 4px 0 0;
 }

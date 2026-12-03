@@ -62,3 +62,10 @@
   color: var(--color-tag-success-fg);
   border-color: var(--color-tag-success-border);
 }
+
+// Descripción del rol bajo el código: texto libre que puede ocupar varias líneas.
+.roles-table__description {
+  margin-top: 4px;
+  max-width: 320px;
+  overflow-wrap: anywhere;
+}

@@ -1,169 +1,148 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { describeCaptureError, describeCaptureResult } from './capture-result.util';
-import { CaptureBatchResult, CaptureStatus } from './sales-api.service';
+import { captureJobCounts, describeCaptureJob, describeCaptureJobError } from './capture-result.util';
+import { CaptureJob } from './sales-api.service';
 
-const PLACE = 'La tienda Centro del 2026-10-20';
-
-function result(
-  status: CaptureStatus,
-  overrides: Partial<CaptureBatchResult> = {},
-  errorMessage: string | null = null,
-): CaptureBatchResult {
-  const counts = { status, capturedCount: 5, insertedCount: 3, skippedCount: 2, failedCount: 0, capturedAmount: 1000 };
+function job(overrides: Partial<CaptureJob> = {}): CaptureJob {
   return {
-    ...counts,
-    dateFrom: '2026-10-20',
+    jobId: 'job-1',
+    status: 'OK',
+    dateFrom: '2026-10-19',
     dateTo: '2026-10-20',
-    locationsRequested: 1,
-    daysRequested: 1,
+    locationsRequested: 2,
+    daysRequested: 2,
+    capturesTotal: 4,
+    capturesDone: 4,
     declaredCount: 5,
-    locations: [
-      {
-        ...counts,
-        ubicacionId: 7,
-        dateFrom: '2026-10-20',
-        dateTo: '2026-10-20',
-        daysRequested: 1,
-        declaredCount: 5,
-        days: [
-          {
-            ...counts,
-            captureLogId: 1,
-            ubicacionId: 7,
-            businessDate: '2026-10-20',
-            declaredCount: 5,
-            pages: 1,
-            errorMessage,
-          },
-        ],
-      },
-    ],
+    capturedCount: 5,
+    insertedCount: 3,
+    skippedCount: 2,
+    failedCount: 0,
+    capturedAmount: 1000,
+    requestedBy: 'ana',
+    startedAt: '2026-10-21T10:00:00',
+    finishedAt: '2026-10-21T10:01:00',
+    problems: [],
     ...overrides,
   };
 }
 
 function httpError(status: number, error: unknown): HttpErrorResponse {
-  return new HttpErrorResponse({ status, error, url: '/sales/capture' });
+  return new HttpErrorResponse({ status, error, url: '/sales/capture/jobs' });
 }
 
-describe('describeCaptureResult', () => {
-  describe('OK', () => {
-    it('devuelve éxito con los conteos y pide recargar si hubo documentos nuevos', () => {
-      const msg = describeCaptureResult(result('OK'), PLACE);
-      expect(msg.level).toBe('success');
-      expect(msg.reload).toBe(true);
-      expect(msg.text).toContain(PLACE);
-      expect(msg.text).toContain('5 documentos recibidos: 3 nuevos, 2 ya existían.');
-    });
+describe('captureJobCounts', () => {
+  it('resume recibidos, nuevos y existentes', () => {
+    expect(captureJobCounts(job())).toBe('5 documentos recibidos: 3 nuevos, 2 ya existían.');
+  });
 
-    it('no pide recargar cuando no se insertó ningún documento', () => {
-      const msg = describeCaptureResult(result('OK', { capturedCount: 2, insertedCount: 0, skippedCount: 2 }), PLACE);
-      expect(msg.level).toBe('success');
-      expect(msg.reload).toBe(false);
-      expect(msg.text).toContain('2 documentos recibidos: 0 nuevos, 2 ya existían.');
-    });
+  it('agrega los fallidos cuando los hay', () => {
+    expect(captureJobCounts(job({ failedCount: 1 }))).toBe('5 documentos recibidos: 3 nuevos, 2 ya existían, 1 con error.');
+  });
 
-    it('usa el singular para un documento', () => {
-      const msg = describeCaptureResult(result('OK', { capturedCount: 1, insertedCount: 1, skippedCount: 0 }), PLACE);
-      expect(msg.text).toContain('1 documento recibidos');
+  it('usa el singular para un documento', () => {
+    expect(captureJobCounts(job({ capturedCount: 1, insertedCount: 1, skippedCount: 0 }))).toBe(
+      '1 documento recibido: 1 nuevo, 0 ya existían.',
+    );
+  });
+});
+
+describe('describeCaptureJob', () => {
+  it('RUNNING devuelve null (aún no hay aviso)', () => {
+    expect(describeCaptureJob(job({ status: 'RUNNING', finishedAt: null }))).toBeNull();
+  });
+
+  it('OK devuelve éxito con los conteos', () => {
+    expect(describeCaptureJob(job())).toEqual({
+      level: 'success',
+      text: 'El reproceso terminó correctamente. 5 documentos recibidos: 3 nuevos, 2 ya existían.',
     });
   });
 
-  describe('INCOMPLETE', () => {
-    it('devuelve advertencia con los fallidos y el errorMessage del primer día', () => {
-      const msg = describeCaptureResult(
-        result('INCOMPLETE', { failedCount: 1 }, 'Facturiza declaró 6 documentos y llegaron 5'),
-        PLACE,
-      );
-      expect(msg.level).toBe('warning');
-      expect(msg.reload).toBe(true);
-      expect(msg.text).toContain('incompleta');
-      expect(msg.text).toContain(', 1 con error.');
-      expect(msg.text).toContain('Detalle: Facturiza declaró 6 documentos y llegaron 5');
-    });
-
-    it('omite el detalle cuando el día no trae errorMessage', () => {
-      const msg = describeCaptureResult(result('INCOMPLETE', { insertedCount: 0 }), PLACE);
-      expect(msg.level).toBe('warning');
-      expect(msg.reload).toBe(false);
-      expect(msg.text).not.toContain('Detalle:');
-    });
+  it('INCOMPLETE devuelve advertencia con cuántas capturas tuvieron problemas', () => {
+    const problems = [
+      { ubicacionId: 7, businessDate: '2026-10-19', status: 'INCOMPLETE' as const, errorMessage: 'Faltan 2' },
+      { ubicacionId: 8, businessDate: '2026-10-20', status: 'ERROR' as const, errorMessage: null },
+    ];
+    const msg = describeCaptureJob(job({ status: 'INCOMPLETE', failedCount: 1, problems }))!;
+    expect(msg.level).toBe('warning');
+    expect(msg.text).toBe(
+      'El reproceso terminó incompleto: 2 capturas con problemas. 5 documentos recibidos: 3 nuevos, 2 ya existían, 1 con error.',
+    );
   });
 
-  describe('RUNNING', () => {
-    it('devuelve advertencia y nunca pide recargar', () => {
-      const msg = describeCaptureResult(result('RUNNING', { insertedCount: 4 }), PLACE);
-      expect(msg.level).toBe('warning');
-      expect(msg.reload).toBe(false);
-      expect(msg.text).toContain('ya se está capturando');
-    });
-  });
-
-  describe('ERROR', () => {
-    it('devuelve error con el errorMessage del primer día', () => {
-      const msg = describeCaptureResult(result('ERROR', { insertedCount: 0 }, 'Timeout al consultar Facturiza'), PLACE);
-      expect(msg.level).toBe('error');
-      expect(msg.reload).toBe(false);
-      expect(msg.text).toBe(`No se pudo reprocesar ${PLACE}. Timeout al consultar Facturiza`);
-    });
-
-    it('usa un texto de respaldo cuando errorMessage es null', () => {
-      const msg = describeCaptureResult(result('ERROR', { insertedCount: 0 }, null), PLACE);
-      expect(msg.level).toBe('error');
-      expect(msg.text).toBe(`No se pudo reprocesar ${PLACE}. Facturiza no respondió; inténtalo de nuevo.`);
-    });
-
-    it('usa el texto de respaldo cuando no hay tiendas en el resultado', () => {
-      const msg = describeCaptureResult(result('ERROR', { insertedCount: 0, locations: [] }), PLACE);
-      expect(msg.text).toContain('Facturiza no respondió');
+  it('ERROR devuelve error', () => {
+    expect(describeCaptureJob(job({ status: 'ERROR', insertedCount: 0 }))).toEqual({
+      level: 'error',
+      text: 'El reproceso no pudo capturar nada. Revisa el detalle de las capturas con problemas.',
     });
   });
 });
 
-describe('describeCaptureError', () => {
-  it('502 con un CaptureBatchResult en el cuerpo delega en describeCaptureResult', () => {
-    const body = result('ERROR', { insertedCount: 0 }, 'Facturiza no respondió (502)');
-    const msg = describeCaptureError(httpError(502, body), PLACE);
-    expect(msg).toEqual(describeCaptureResult(body, PLACE));
-    expect(msg.level).toBe('error');
-    expect(msg.text).toContain('Facturiza no respondió (502)');
+describe('describeCaptureJobError', () => {
+  describe('al iniciar', () => {
+    it('409 con ProblemDetail devuelve advertencia con el detail', () => {
+      expect(describeCaptureJobError(httpError(409, { detail: 'Ya hay una carga de ana' }))).toEqual({
+        level: 'warning',
+        text: 'Ya hay una carga de ana',
+      });
+    });
+
+    it('409 sin detail usa el texto por defecto', () => {
+      expect(describeCaptureJobError(httpError(409, null))).toEqual({
+        level: 'warning',
+        text: 'Ya hay otro reproceso en curso; espera a que termine.',
+      });
+    });
+
+    it('403 devuelve el mensaje de permiso aunque traiga detail', () => {
+      const msg = describeCaptureJobError(httpError(403, { detail: 'Forbidden' }));
+      expect(msg.level).toBe('error');
+      expect(msg.text).toContain('capture_sales');
+    });
+
+    it('status 0 devuelve el mensaje de conexión', () => {
+      expect(describeCaptureJobError(httpError(0, null))).toEqual({
+        level: 'error',
+        text: 'No se pudo conectar con el servidor. Intenta de nuevo.',
+      });
+    });
+
+    it.each([400, 404])('%i con ProblemDetail devuelve error con el detail', (status) => {
+      expect(describeCaptureJobError(httpError(status, { detail: `Detalle del ${status}` }))).toEqual({
+        level: 'error',
+        text: `Detalle del ${status}`,
+      });
+    });
+
+    it('un error HTTP sin detail usa el mensaje genérico de inicio', () => {
+      expect(describeCaptureJobError(httpError(500, 'Internal Server Error'))).toEqual({
+        level: 'error',
+        text: 'No se pudo iniciar el reproceso. Intenta de nuevo.',
+      });
+    });
+
+    it('un error que no es HTTP usa el mensaje genérico de inicio', () => {
+      expect(describeCaptureJobError(new Error('boom')).text).toBe('No se pudo iniciar el reproceso. Intenta de nuevo.');
+    });
   });
 
-  it('409 con ProblemDetail devuelve advertencia con el detail', () => {
-    const msg = describeCaptureError(httpError(409, { status: 409, detail: 'Captura en curso para la tienda 7' }), PLACE);
-    expect(msg).toEqual({ level: 'warning', text: 'Captura en curso para la tienda 7', reload: false });
-  });
+  describe('al seguir el avance', () => {
+    it('404 avisa que se perdió el seguimiento, aunque traiga detail', () => {
+      const msg = describeCaptureJobError(httpError(404, { detail: 'No existe' }), true);
+      expect(msg.level).toBe('warning');
+      expect(msg.text).toContain('Se perdió el seguimiento del reproceso');
+    });
 
-  it('409 sin detail usa el texto por defecto', () => {
-    const msg = describeCaptureError(httpError(409, null), PLACE);
-    expect(msg.level).toBe('warning');
-    expect(msg.text).toBe(`${PLACE} ya se está capturando; espera a que termine.`);
-  });
+    it('status 0 devuelve el mensaje de conexión', () => {
+      expect(describeCaptureJobError(httpError(0, null), true).text).toBe('No se pudo conectar con el servidor. Intenta de nuevo.');
+    });
 
-  it.each([404, 400])('%i con ProblemDetail devuelve error con el detail', (status) => {
-    const msg = describeCaptureError(httpError(status, { status, detail: `Detalle del ${status}` }), PLACE);
-    expect(msg).toEqual({ level: 'error', text: `Detalle del ${status}`, reload: false });
-  });
-
-  it('403 devuelve el mensaje de permiso', () => {
-    const msg = describeCaptureError(httpError(403, { detail: 'Forbidden' }), PLACE);
-    expect(msg.level).toBe('error');
-    expect(msg.reload).toBe(false);
-    expect(msg.text).toContain('capture_sales');
-  });
-
-  it('status 0 devuelve el mensaje de conexión', () => {
-    const msg = describeCaptureError(httpError(0, null), PLACE);
-    expect(msg).toEqual({ level: 'error', text: 'No se pudo conectar con el servidor. Intenta de nuevo.', reload: false });
-  });
-
-  it('un error HTTP sin detail usa el mensaje genérico', () => {
-    const msg = describeCaptureError(httpError(500, 'Internal Server Error'), PLACE);
-    expect(msg).toEqual({ level: 'error', text: `No se pudo reprocesar ${PLACE}. Intenta de nuevo.`, reload: false });
-  });
-
-  it('un error que no es HTTP devuelve el mensaje genérico', () => {
-    const msg = describeCaptureError(new Error('boom'), PLACE);
-    expect(msg).toEqual({ level: 'error', text: `No se pudo reprocesar ${PLACE}. Intenta de nuevo.`, reload: false });
+    it('un error sin detail usa el mensaje genérico de consulta', () => {
+      expect(describeCaptureJobError(httpError(500, null), true)).toEqual({
+        level: 'error',
+        text: 'No se pudo consultar el avance del reproceso.',
+      });
+      expect(describeCaptureJobError(new Error('boom'), true).text).toBe('No se pudo consultar el avance del reproceso.');
+    });
   });
 });

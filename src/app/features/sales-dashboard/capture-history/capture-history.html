@@ -1,0 +1,111 @@
+<nz-drawer [nzVisible]="open()" nzTitle="Capturas del día" nzWidth="60%" (nzOnClose)="close()">
+  <ng-container *nzDrawerContent>
+    <div class="capture-history">
+      <!-- Tienda y día consultados -->
+      <div class="capture-history__filters">
+        <div class="capture-history__field">
+          <label class="capture-history__label" for="capture-history-store">{{ country.vocabulary.location }}</label>
+          <nz-select
+            nzId="capture-history-store"
+            [ngModel]="storeId()"
+            (ngModelChange)="storeId.set($event)"
+            [nzPlaceHolder]="'Elige ' + country.vocabulary.location.toLowerCase()"
+          >
+            @for (opt of storeOptions(); track opt.value) {
+              <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+            }
+          </nz-select>
+        </div>
+        <div class="capture-history__field">
+          <label class="capture-history__label" for="capture-history-date">Día de negocio</label>
+          <nz-date-picker
+            nzId="capture-history-date"
+            nzFormat="dd/MM/yyyy"
+            nzPlaceHolder="Elige el día"
+            [ngModel]="date()"
+            (ngModelChange)="date.set($event)"
+          />
+        </div>
+      </div>
+
+      <p class="capture-history__notice" role="note">
+        Los folios no recibidos son un aviso de la numeración del facturador: su aclaración corresponde a SoftLogic y por sí solos no
+        indican que falte una venta.
+      </p>
+
+      @if (failed()) {
+        <p class="text-muted capture-history__error">
+          No se pudieron cargar las capturas.
+          <button nz-button nzType="link" type="button" (click)="reload()">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+            </svg>
+            Reintentar
+          </button>
+        </p>
+      }
+
+      <!-- Estado de la consulta para lectores de pantalla -->
+      <p class="visually-hidden" role="status">{{ statusText() }}</p>
+
+      <!-- Corridas del día, la más reciente primero; cada una despliega sus series de folios -->
+      <nz-spin [nzSpinning]="loading()" nzTip="Consultando capturas…" [attr.aria-busy]="loading()">
+      <nz-table
+        #runsTbl
+        [nzData]="runs()"
+        [nzFrontPagination]="false"
+        [nzShowPagination]="false"
+        nzSize="small"
+        [nzScroll]="{ x: 'max-content' }"
+        [nzNoResult]="loading() ? ' ' : emptyText()"
+      >
+        <thead>
+          <tr>
+            <th nzWidth="48px"><span class="visually-hidden">Detalle</span></th>
+            <th>Inicio</th>
+            <th>Origen</th>
+            <th>Resultado</th>
+            <th class="text-right">Declarados</th>
+            <th class="text-right">Recibidos</th>
+            <th class="text-right">Nuevos</th>
+            <th class="text-right">Con error</th>
+            <th class="text-right">Importe</th>
+            <th class="text-center">Folios no recibidos</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (run of runsTbl.data; track run.id) {
+            <tr>
+              <td [nzExpand]="expanded().has(run.id)" (nzExpandChange)="toggle(run.id, $event)"></td>
+              <td class="font-mono">{{ run.startedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+              <td>{{ originLabel(run.createdBy) }}</td>
+              <td><nz-tag [nzColor]="statusMeta[run.status].color">{{ statusMeta[run.status].label }}</nz-tag></td>
+              <td class="text-right font-mono">{{ run.declaredCount ?? '—' }}</td>
+              <td class="text-right font-mono">{{ run.capturedCount }}</td>
+              <td class="text-right font-mono">{{ run.insertedCount }}</td>
+              <td class="text-right font-mono">{{ run.failedCount }}</td>
+              <td class="text-right font-mono">{{ run.capturedAmount | money }}</td>
+              <td class="cell-indicator">
+                @let missing = missingFolios(run);
+                <span class="chip" [class.chip--warning]="missing !== null && missing > 0">{{ missing ?? '—' }}</span>
+              </td>
+            </tr>
+            <tr [nzExpand]="expanded().has(run.id)">
+              <div class="capture-history__detail">
+                @if (run.errorMessage) {
+                  <p class="capture-history__message">{{ run.errorMessage }}</p>
+                }
+                @if (run.folioRanges.length) {
+                  <app-folio-ranges [ranges]="run.folioRanges" />
+                } @else {
+                  <p class="text-muted capture-history__empty">La corrida no recibió documentos.</p>
+                }
+              </div>
+            </tr>
+          }
+        </tbody>
+      </nz-table>
+      </nz-spin>
+    </div>
+  </ng-container>
+</nz-drawer>

@@ -1,4 +1,5 @@
 @use '../../../shared/styles/summary-strip';
+@use '../../../shared/styles/status-card';
 @use '../../../shared/styles/data-table';
 
 .reconciliation-compare {
@@ -14,15 +15,68 @@
   border-left: none;
 }
 
-.compare-placeholder__body {
+.compare-files {
+  margin: 12px 0 0;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+// Los 3 KPI del cruce, como en el paso 2 del proceso.
+.result-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--grid-gap);
+
+  @media (max-width: 768px) {
+    grid-template-columns: 1fr;
+  }
+}
+
+.compare-empty {
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
   text-align: center;
   color: var(--color-muted-foreground);
 
   strong {
     color: var(--color-foreground);
   }
+}
+
+.compare-footer {
+  display: flex;
+  justify-content: flex-end;
+}
+
+.compare-footer {
+  gap: 8px;
+}
+
+.line-reopen {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+// Búsqueda por referencia sobre la tabla del cruce.
+.result-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+}
+
+.result-search__input {
+  width: 340px;
+  max-width: 100%;
+}
+
+.result-search__status {
+  font-size: 13px;
+  color: var(--color-muted-foreground);
 }

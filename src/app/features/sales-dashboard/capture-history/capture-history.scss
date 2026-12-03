@@ -1,0 +1,80 @@
+@use '../../../shared/styles/data-table';
+@use '../../../shared/styles/chip';
+
+.capture-history {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+// Tienda y día: label 13px semibold + control, como el modal de reproceso.
+.capture-history__filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+}
+
+.capture-history__field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+
+  nz-select,
+  nz-date-picker {
+    width: 100%;
+  }
+}
+
+.capture-history__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.capture-history__notice {
+  margin: 0;
+  padding: 8px 12px;
+  border-inline-start: 4px solid var(--color-tag-warning-fg);
+  border-radius: 8px;
+  background: var(--color-tag-warning-bg);
+  color: var(--color-foreground);
+  font-size: 13px;
+}
+
+.capture-history__error,
+.capture-history__empty {
+  margin: 0;
+  font-size: 12px;
+}
+
+// El giro del spinner se detiene con movimiento reducido; el texto "Consultando capturas…" sigue visible.
+@media (prefers-reduced-motion: reduce) {
+  :host ::ng-deep .ant-spin-dot {
+    animation: none;
+  }
+}
+
+.capture-history__detail {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.capture-history__message {
+  margin: 0;
+  color: var(--color-destructive);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}

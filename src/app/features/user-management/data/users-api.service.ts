@@ -70,7 +70,7 @@ export interface UserDetailDto {
 }
 
 /**
- * Cuerpo de `POST /users` (CU3 pasos 1-2).
+ * Cuerpo de `POST /users` (CU6 pasos 1-2).
  *
  * @remarks `roleIds` exige `manage_roles` en la sesión; si falta, 403 `ROLE_ASSIGNMENT_FORBIDDEN`.
  * @see docs/codigo/usuarios.md#alta-de-usuario
@@ -206,7 +206,7 @@ export class UsersApiService {
   private readonly apiUrl = environment.apiUrl;
 
   /**
-   * `PATCH /users/{id}/unlock` (CU3 paso 5), permiso `manage_users`.
+   * `PATCH /users/{id}/unlock` (CU6 paso 5), permiso `manage_users`.
    *
    * @returns Observable con el resumen actualizado; falla con 403 sin permiso o 401 con token inválido.
    */
@@ -220,7 +220,7 @@ export class UsersApiService {
   }
 
   /**
-   * `POST /users` (CU3 pasos 1-2).
+   * `POST /users` (CU6 pasos 1-2).
    *
    * @returns Observable con el alta y su contraseña temporal; falla con 409 `EMAIL_ALREADY_REGISTERED`, 400 `INVALID_ROLE`/`INVALID_USER_STATUS` o 403 `ROLE_ASSIGNMENT_FORBIDDEN`.
    * @see docs/codigo/usuarios.md#alta-de-usuario
@@ -267,7 +267,7 @@ export class UsersApiService {
   }
 
   /**
-   * `PATCH /users/{id}` (CU3 paso 3).
+   * `PATCH /users/{id}` (CU6 paso 4).
    *
    * @returns Observable con `UserSummaryDto`, que no repite los campos enviados; falla con 400 `INVALID_LOCATION`/`INVALID_CATALOG_ITEM`.
    * @see docs/codigo/usuarios.md#edicion-de-perfil
@@ -277,7 +277,7 @@ export class UsersApiService {
   }
 
   /**
-   * `PATCH /users/{id}/status` (CU3 paso 4); envía `status` en minúsculas, igual que {@link UserStatus}.
+   * `PATCH /users/{id}/status` (CU6 paso 4); envía `status` en minúsculas, igual que {@link UserStatus}.
    *
    * @returns Observable con `UserSummaryDto`, cuyo `status` llega en mayúsculas (ver `backendStatusToLocal`).
    */
@@ -285,7 +285,7 @@ export class UsersApiService {
     return this.http.patch<UserSummaryDto>(`${this.apiUrl}/users/${backendUserId}/status`, { status });
   }
 
-  /** `POST /users/{id}/verify-email` (CU3 paso 6): el backend marca el correo sin validar token. */
+  /** `POST /users/{id}/verify-email` (CU6): el backend marca el correo sin validar token. */
   verifyEmail(backendUserId: number): Observable<EmailVerificationResponse> {
     return this.http.post<EmailVerificationResponse>(`${this.apiUrl}/users/${backendUserId}/verify-email`, {});
   }

@@ -1,42 +1,40 @@
-import { NgTemplateOutlet } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject, input, output, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
+import { ChangeDetectionStrategy, Component, DestroyRef, computed, inject, input, output, signal } from '@angular/core';
+import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { NzInputModule } from 'ng-zorro-antd/input';
+import { NzTableModule } from 'ng-zorro-antd/table';
+import { interval, take } from 'rxjs';
 import { AccessControlService } from '../../../../core/auth/access-control.service';
 import { MoneyPipe } from '../../../../core/country/money.pipe';
-import { TENDER_MEDIA_LABEL } from '../../../../shared/models/reconciliation-item.model';
+import { SettlementTransaction } from '../../../../shared/models/reconciliation-item.model';
 import { CandidateList } from '../../../difference-management/components/candidate-list/candidate-list';
 import { DifferenceManagementService } from '../../../difference-management/data/difference-management.service';
 import { BankFileDropzone } from '../../components/bank-file-dropzone/bank-file-dropzone';
+import { ProcessingIndicator } from '../../components/processing-indicator/processing-indicator';
 import { StatementResult } from '../../components/statement-result/statement-result';
+import { BankMatchItem, BankReportApiService, ManualRelation, describeBankReportError } from '../../data/bank-report-api.service';
 import { BankStatementReader } from '../../data/bank-statement-reader.service';
 import { BankStatementResult } from '../../data/bank-statement.util';
-import { ReconciliationLineSide, ReconciliationResultRow, ReconciliationResultStatus } from '../../data/reconciliation-result.model';
+import { ReconciliationBankMovement, ReconciliationResultRow, ReconciliationResultStatus } from '../../data/reconciliation-result.model';
+import { bankTotal, movementFromSettlement, settlementFromMovement } from '../../data/reconciliation-result.util';
+import { LINE_ACTION_LABEL, LineResolution } from '../../data/line-resolution.model';
 import { validateNote } from './note.util';
+import { RelationCandidates } from './relation-candidates/relation-candidates';
 
-/** Acción con la que se resuelve una línea: marcarla pendiente, ajustar el monto o reconciliar con un archivo. */
-export type LineActionType = 'pendiente' | 'ajuste' | 'reconciliacion';
-
-/** Acción registrada sobre una línea y el motivo que escribió la persona. */
-export interface LineResolution {
-  rowId: string;
-  type: LineActionType;
-  comment: string;
-}
-
-/** Etiqueta visible de cada {@link LineActionType}. */
-export const LINE_ACTION_LABEL: Record<LineActionType, string> = {
-  pendiente: 'Marcada como pendiente',
-  ajuste: 'Monto ajustado',
-  reconciliacion: 'Reconciliada con archivo',
-};
+export { LINE_ACTION_LABEL } from '../../data/line-resolution.model';
+export type { LineActionType, LineResolution } from '../../data/line-resolution.model';
 
 const VARIANT: Record<ReconciliationResultStatus, string> = {
   coincide: 'success',
   diferencia: 'warning',
   sin_coincidencia: 'error',
 };
+
+// "Reconciliar": la espera simulada del back dura 10 ticks de 500 ms.
+const RECONCILE_TICK_MS = 500;
+const RECONCILE_TICKS = 10;
 
 function round2(value: number): number {
   return Math.round(value * 100) / 100;
@@ -51,14 +49,17 @@ function round2(value: number): number {
 @Component({
   selector: 'app-line-detail',
   imports: [
-    NgTemplateOutlet,
+    DatePipe,
     NzButtonModule,
     NzCardModule,
     NzInputModule,
+    NzTableModule,
     MoneyPipe,
     CandidateList,
     BankFileDropzone,
     StatementResult,
+    ProcessingIndicator,
+    RelationCandidates,
   ],
   providers: [DifferenceManagementService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,11 +70,20 @@ export class LineDetail {
   readonly row = input.required<ReconciliationResultRow>();
   /** Acción ya registrada: el detalle queda de solo lectura. */
   readonly resolution = input<LineResolution | null>(null);
+  /** Sin acciones: la conciliación ya no admite cambios (p. ej. confirmada). */
+  readonly readonly = input(false);
+  /** Conciliación del back: "Ajustar monto" relaciona a mano con candidatas reales y la relación se guarda allá. */
+  readonly reconciliationId = input<string | null>(null);
+  /** Ofrece "Marcar pendiente" (solo tiene sentido en el paso 2, donde marca la línea para avanzar). */
+  readonly showPending = input(true);
   readonly resolved = output<LineResolution>();
+  /** La relación manual se hizo o se deshizo en el back: quien aloja el detalle vuelve a pedir el resultado. */
+  readonly related = output<ManualRelation>();
 
   protected readonly service = inject(DifferenceManagementService);
   protected readonly access = inject(AccessControlService);
   private readonly reader = inject(BankStatementReader);
+  private readonly api = inject(BankReportApiService);
 
   protected readonly mode = signal<'none' | 'ajuste' | 'reconciliacion'>('none');
   protected readonly note = signal('');
@@ -84,31 +94,77 @@ export class LineDetail {
   protected readonly statement = signal<BankStatementResult | null>(null);
   protected readonly reading = signal(false);
   private readSeq = 0;
+  private readonly destroyRef = inject(DestroyRef);
+  protected readonly reconciling = signal(false);
+  protected readonly reconcileProgress = signal(0);
 
   protected readonly actionLabel = LINE_ACTION_LABEL;
   protected readonly isMatched = computed(() => this.row().status === 'coincide');
-  protected readonly canManage = computed(() => this.access.hasPermission('manage_differences'));
+  protected readonly canManage = computed(() => !this.readonly() && this.access.hasPermission('manage_differences'));
 
-  // Con candidatos seleccionados, el monto del banco y la diferencia salen de su suma.
-  private readonly selecting = computed(() => this.mode() === 'ajuste' && this.service.selectedCount() > 0);
+  // Relaciones manuales del back (`POST/DELETE .../relations`); piden `match_reconciliation`.
+  protected readonly backMode = computed(() => !!this.reconciliationId());
+  private readonly canWriteBack = computed(
+    () => this.backMode() && !this.readonly() && this.access.hasPermission('match_reconciliation'),
+  );
+  /** Solo una fila sin pareja y suelta (sin bloque) se puede relacionar. */
+  protected readonly canRelate = computed(
+    () => this.canWriteBack() && this.row().status === 'sin_coincidencia' && !this.row().group,
+  );
+  protected readonly canUndo = computed(() => this.canWriteBack() && !!this.row().manual && !!this.row().group);
+  protected readonly relationCandidates = signal<BankMatchItem[]>([]);
+  protected readonly relating = signal(false);
+  protected readonly relationError = signal<string | null>(null);
+  private readonly relatingBack = computed(() => this.backMode() && this.mode() === 'ajuste');
 
-  protected readonly bank = computed<ReconciliationLineSide | null>(() => {
-    const base = this.row().bank;
-    if (!this.selecting()) return base;
-    const amount = this.service.selectedSettledAmount();
-    const method = TENDER_MEDIA_LABEL[this.row().tenderMedia];
-    return base ? { ...base, amount } : { reference: '—', concept: '—', paymentMethod: method, amount };
-  });
+  // Al ajustar, el monto del banco y la diferencia salen de la suma de lo seleccionado (aunque sea nada).
+  private readonly selecting = computed(() => this.mode() === 'ajuste');
 
-  protected readonly difference = computed(() =>
-    this.selecting() ? round2((this.row().pos?.amount ?? 0) - this.service.selectedSettledAmount()) : this.row().difference,
+  private readonly selectedMovements = computed<ReconciliationBankMovement[]>(() =>
+    this.service
+      .candidates()
+      .filter((candidate) => this.service.isSelected(candidate.settlement.id))
+      .map((candidate) => movementFromSettlement(candidate.settlement)),
   );
 
-  protected readonly variant = computed(() => (this.difference() === 0 ? 'success' : VARIANT[this.row().status]));
+  // Movimientos del banco a la vista: los ajustados y guardados, los elegidos en vivo o los del back.
+  protected readonly movements = computed<readonly ReconciliationBankMovement[]>(() => {
+    const saved = this.resolution();
+    if (saved?.type === 'ajuste' && saved.movements) return saved.movements;
+    if (this.relatingBack()) return [...this.row().bank, ...this.relationCandidates().filter((c) => c.bank !== null).map(candidateMovement)];
+    return this.selecting() ? this.selectedMovements() : this.row().bank;
+  });
+  protected readonly bankAmount = computed(() => bankTotal(this.movements()));
+  // Al relacionar, las ventas elegidas del POS se suman al lado POS de la línea.
+  private readonly posAmount = computed(() => {
+    const extra = this.relatingBack() ? this.relationCandidates().reduce((sum, c) => sum + (c.pos ?? 0), 0) : 0;
+    return round2((this.row().pos?.amount ?? 0) + extra);
+  });
+  // En un bloque (Rappi o relación manual) la diferencia es la del bloque entero, como la manda el back.
+  protected readonly difference = computed(() =>
+    this.row().group && !this.relatingBack() && !this.resolution()
+      ? this.row().difference
+      : round2(this.posAmount() - this.bankAmount()),
+  );
+
+  // Qué parte del POS cubre el banco (0 sin POS); la barra se topa en 100.
+  protected readonly coverage = computed(() => {
+    const pos = this.posAmount();
+    return pos > 0 ? Math.round((this.bankAmount() / pos) * 1000) / 10 : 0;
+  });
+
+  // Una coincidencia con diferencia (bloque con residuo) va en amarillo, no en verde.
+  protected readonly variant = computed(() => {
+    if (this.difference() === 0) return 'success';
+    return this.row().status === 'coincide' ? 'warning' : VARIANT[this.row().status];
+  });
 
   // Solo se edita con una acción elegida y sin resolución previa.
-  protected readonly noteEnabled = computed(() => this.mode() !== 'none' && this.resolution() === null);
+  protected readonly noteEnabled = computed(
+    () => this.mode() !== 'none' && this.resolution() === null && !this.reconciling() && !this.relating(),
+  );
   protected readonly noteValue = computed(() => {
+    if (this.row().manual) return this.row().manualNote || this.row().comment;
     if (this.isMatched()) return this.row().comment;
     return this.resolution()?.comment ?? this.note();
   });
@@ -118,6 +174,9 @@ export class LineDetail {
   );
 
   protected readonly canConfirm = computed(() => {
+    if (this.relatingBack()) {
+      return this.canRelate() && this.noteError() === null && this.relationCandidates().length > 0 && !this.relating();
+    }
     if (this.noteError() !== null || !this.canManage()) return false;
     return this.mode() === 'ajuste' ? this.service.selectedCount() > 0 : this.statement()?.state === 'valid';
   });
@@ -127,6 +186,16 @@ export class LineDetail {
       computed(() => this.row().tenderMedia),
       computed(() => this.row().reference),
     );
+    // Sin medio de pago (cruce del banco) no hay liquidaciones simuladas que sembrar.
+    this.service.bindSeed(
+      computed(() => this.seedOf(this.row().bank)),
+      computed(() => this.seedOf(this.row().candidates)),
+    );
+  }
+
+  private seedOf(movements: readonly ReconciliationBankMovement[]): SettlementTransaction[] {
+    const tenderMedia = this.row().tenderMedia;
+    return tenderMedia ? movements.map((movement) => settlementFromMovement(movement, tenderMedia)) : [];
   }
 
   protected markPending(): void {
@@ -135,7 +204,55 @@ export class LineDetail {
   }
 
   protected choose(mode: 'ajuste' | 'reconciliacion'): void {
+    if (this.reconciling() || this.relating()) return;
     this.mode.set(mode);
+    this.relationError.set(null);
+  }
+
+  protected onCandidatesChange(items: BankMatchItem[]): void {
+    this.relationCandidates.set(items);
+  }
+
+  /**
+   * Relaciona la línea con las candidatas elegidas (`POST .../relations`) con la nota como motivo.
+   *
+   * @see docs/codigo/conciliacion.md#relaciones-manuales
+   */
+  private relate(): void {
+    const id = this.reconciliationId();
+    if (!id || !this.canConfirm()) return;
+    this.relating.set(true);
+    this.relationError.set(null);
+    const itemIds = [this.row().id, ...this.relationCandidates().map((c) => String(c.id))];
+    this.api.relate(id, itemIds, this.note().trim()).subscribe({
+      next: (relation) => {
+        this.relating.set(false);
+        this.related.emit(relation);
+      },
+      error: (err: unknown) => {
+        this.relating.set(false);
+        this.relationError.set(describeBankReportError(err));
+      },
+    });
+  }
+
+  /** Deshace la relación manual de la línea (`DELETE .../relations/{group}`). */
+  protected undoRelation(): void {
+    const id = this.reconciliationId();
+    const group = this.row().group;
+    if (!id || !group || !this.canUndo() || this.relating()) return;
+    this.relating.set(true);
+    this.relationError.set(null);
+    this.api.undoRelation(id, group).subscribe({
+      next: (relation) => {
+        this.relating.set(false);
+        this.related.emit(relation);
+      },
+      error: (err: unknown) => {
+        this.relating.set(false);
+        this.relationError.set(describeBankReportError(err));
+      },
+    });
   }
 
   protected async onFileSelected(file: File): Promise<void> {
@@ -153,10 +270,39 @@ export class LineDetail {
     const mode = this.mode();
     if (mode === 'none' || !this.canConfirm()) return;
     const comment = this.note().trim();
+    if (mode === 'ajuste' && this.backMode()) {
+      this.relate();
+      return;
+    }
     if (mode === 'ajuste') {
+      const movements = this.selectedMovements();
       this.service.setNote(comment);
       if (!this.service.save()) return;
+      this.resolved.emit({ rowId: this.row().id, type: mode, comment, movements });
+      return;
     }
-    this.resolved.emit({ rowId: this.row().id, type: mode, comment });
+    this.startReconciliation(comment);
   }
+
+  // Simula la espera del back y, al terminar, registra la reconciliación.
+  private startReconciliation(comment: string): void {
+    if (this.reconciling()) return;
+    this.reconcileProgress.set(0);
+    this.reconciling.set(true);
+    interval(RECONCILE_TICK_MS)
+      .pipe(take(RECONCILE_TICKS), takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (tick) => this.reconcileProgress.set(((tick + 1) * 100) / RECONCILE_TICKS),
+        complete: () => {
+          this.reconciling.set(false);
+          this.resolved.emit({ rowId: this.row().id, type: 'reconciliacion', comment });
+        },
+      });
+  }
+}
+
+// Movimiento del banco elegido como candidata, para la tabla del banco mientras se relaciona.
+function candidateMovement(item: BankMatchItem): ReconciliationBankMovement {
+  const concept = item.description ?? '';
+  return { id: `banco-${item.id}`, date: item.date, reference: item.reference, amount: item.bank ?? 0, concept, paymentMethod: concept };
 }

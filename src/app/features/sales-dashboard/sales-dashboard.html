@@ -1,5 +1,8 @@
 <div class="sales-dashboard">
-  <nz-page-header class="page-header" nzTitle="Resumen de venta" />
+  <!-- Reproceso en segundo plano: avance y resultado -->
+  @if (captureJobs.job()) {
+    <app-capture-job-card />
+  }
 
   <!-- Filtros + tabla: MASTER.md "Patrón: card de tabla" -->
   <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
@@ -11,23 +14,24 @@
         nzFormat="dd/MM/yyyy"
       />
 
-      <!-- Filtro "Empresa": deshabilitado, GET /sales no filtra por subsidiaria -->
-      <span nz-tooltip nzTooltipTitle="El filtro por empresa estará disponible cuando el listado de ventas lo soporte">
-        <nz-select
-          class="toolbar__filter"
-          [ngModel]="service.subsidiariaFilter()"
-          (ngModelChange)="onSubsidiariaFilterChange($event)"
-          [nzDisabled]="true"
-        >
-          @for (opt of subsidiariaOptions(); track opt.value) {
-            <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
-          }
-        </nz-select>
-      </span>
+      <!-- Filtro "Empresa": viaja como subsidiary y acota las tiendas -->
+      <nz-select
+        class="toolbar__filter"
+        aria-label="Empresa"
+        [ngModel]="service.subsidiariaFilter()"
+        (ngModelChange)="onSubsidiariaFilterChange($event)"
+      >
+        @for (opt of subsidiariaOptions(); track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
 
       <nz-select
         class="toolbar__filter"
-        [ngModel]="service.storeFilter()"
+        [attr.aria-label]="country.vocabulary.location"
+        [ngModel]="service.effectiveStore()"
+        [nzDisabled]="service.subsidiariaFilter() === 'all'"
+        [nzLoading]="service.subsidiariaFilter() !== 'all' && service.storesLoading()"
         (ngModelChange)="onStoreFilterChange($event)"
       >
         @for (opt of storeOptions(); track opt.value) {
@@ -42,6 +46,20 @@
         [nzLoading]="salesCatalog.loading()"
       >
         @for (opt of statusOptions(); track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
+
+      <!-- Estado con NetSuite (CU7 paso 2) -->
+      <nz-select
+        class="toolbar__filter"
+        aria-label="Estado de NetSuite"
+        [nzDropdownMatchSelectWidth]="false"
+        [ngModel]="service.integrationFilter()"
+        (ngModelChange)="onIntegrationFilterChange($event)"
+        [nzLoading]="salesCatalog.integrationLoading()"
+      >
+        @for (opt of integrationOptions(); track opt.value) {
           <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
         }
       </nz-select>
@@ -68,25 +86,38 @@
 
       <span class="toolbar__spacer"></span>
 
-      <!-- Reprocesar: el tooltip va en el <span> porque un botón disabled no dispara hover -->
+      <!-- Corridas de captura y folios de una tienda y un día (DED 3.2 y 7.29) -->
+      <button
+        nz-button
+        type="button"
+        (click)="openCaptureHistory()"
+        nz-tooltip
+        nzTooltipTitle="Corridas de captura de una tienda y un día, con sus rangos de folios"
+      >
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z" />
+          <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2" />
+          <path stroke-linecap="round" d="M9 11h6M9 15h4" />
+        </svg>
+        Capturas del día
+      </button>
+
+      <!-- Reprocesar (CU14): rango, empresa y ubicación en un modal; corre en segundo plano -->
       @if (access.canReprocessSales()) {
-        <span
+        <button
+          nz-button
+          type="button"
+          (click)="openReprocess()"
           nz-tooltip
-          [nzTooltipTitle]="
-            service.reprocessTarget()
-              ? 'Volver a traer de Facturiza las ventas de ese día y esa tienda'
-              : 'Selecciona una fecha específica (un solo día) y una tienda para habilitar el reproceso'
-          "
+          nzTooltipTitle="Volver a traer de Facturiza las ventas de un rango de fechas"
         >
-          <button nz-button type="button" [disabled]="!service.reprocessTarget()" (click)="onReprocessClick()">
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M20 20v-5h-5" />
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4.6 15a8 8 0 0 0 14.4 3.4M19.4 9A8 8 0 0 0 5 5.6" />
-            </svg>
-            Reprocesar
-          </button>
-        </span>
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h5" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M20 20v-5h-5" />
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4.6 15a8 8 0 0 0 14.4 3.4M19.4 9A8 8 0 0 0 5 5.6" />
+          </svg>
+          Reprocesar
+        </button>
       }
 
       <!-- Exportar: permiso propio export_reports (matriz 7.16 del DED) -->
@@ -124,64 +155,61 @@
         (nzPageIndexChange)="onPageIndexChange($event)"
         (nzPageSizeChange)="onPageSizeChange($event)"
         nzSize="middle"
+        class="sales-table"
         [nzNoResult]="service.loadFailed() ? 'No se pudieron cargar las ventas.' : 'Ninguna venta coincide con los filtros aplicados.'"
       >
         <thead>
           <tr>
-            <th>Folio</th>
-            <th>Fecha</th>
+            <th>Folio y fecha</th>
             <th>{{ country.vocabulary.location }}</th>
-            <th class="col-truncate" style="--col-max-width: 200px">Cliente</th>
+            <th class="col-truncate" style="--col-max-width: 95px">Cliente</th>
             <th>Medio de pago</th>
-            <th>Estado</th>
+            <th>Conciliación</th>
+            <th>NetSuite</th>
             <th class="text-right">Subtotal</th>
             <th class="text-right">Impuestos</th>
             <th class="text-right">Total</th>
-            <th class="text-center">Acciones</th>
           </tr>
         </thead>
         <tbody>
           @for (sale of tbl.data; track sale.id) {
-            <tr class="clickable-row" (click)="onRowClick(sale)">
-              <td class="font-mono">
-                {{ sale.folio }}
+            <!-- La fila abre el detalle: clic, Enter o Espacio -->
+            <tr
+              class="clickable-row"
+              tabindex="0"
+              (click)="onRowClick(sale)"
+              (keydown.enter)="onRowClick(sale)"
+              (keydown.space)="onRowClick(sale); $event.preventDefault()"
+            >
+              <!-- Celda principal: folio + fecha y hora de negocio (MASTER.md "Regla general: tablas") -->
+              <td>
+                <span class="cell-title font-mono">{{ sale.folio }}</span>
+                <span class="cell-subtitle font-mono">{{ sale.date | date: 'dd/MM/yyyy' }} {{ sale.time ?? '' }}</span>
                 @if (sale.documentType === 'CREDIT_NOTE') {
-                  <nz-tag nzColor="orange">Nota crédito</nz-tag>
-                }
-              </td>
-              <td class="font-mono">
-                {{ sale.date | date: 'dd/MM/yyyy' }}
-                @if (sale.time) {
-                  <span class="text-muted">{{ sale.time }}</span>
+                  <nz-tag nzColor="orange" class="sales-table__doc-tag">Nota crédito</nz-tag>
                 }
               </td>
               <td>{{ sale.store.name }}</td>
-              <td class="col-truncate" style="--col-max-width: 200px" [attr.title]="sale.customer?.name ?? ''">
+              <td class="col-truncate" style="--col-max-width: 95px" [attr.title]="sale.customer?.name ?? ''">
                 {{ sale.customer?.name ?? 'Sin cliente' }}
               </td>
               <td>{{ tenderMediaText(sale) }}</td>
-              <td><app-reconciliation-status-tag [status]="statusOf(sale)" /></td>
+              <td><app-reconciliation-status-tag [status]="sale.reconciliationStatus.code" [fallbackLabel]="sale.reconciliationStatus.description" /></td>
+              <td>
+                @if (integrationOf(sale); as integration) {
+                  <app-integration-status-tag
+                    [code]="integration.code"
+                    [description]="integration.description"
+                    nz-tooltip
+                    [nzTooltipTitle]="sale.documentType === 'CREDIT_NOTE' ? creditNoteHint : null"
+                  />
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
               <td class="text-right font-mono">{{ sale.subtotal | money }}</td>
               <td class="text-right font-mono">{{ sale.taxes | money }}</td>
               <td class="text-right font-mono">{{ sale.total | money }}</td>
-              <td class="text-center" (click)="$event.stopPropagation()">
-                <div class="row-actions">
-                  <button
-                    nz-button
-                    nzType="text"
-                    type="button"
-                    (click)="onRowClick(sale)"
-                    nz-tooltip
-                    nzTooltipTitle="Ver detalles"
-                    aria-label="Ver detalles"
-                  >
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M2 12c1.3-3.6 5-7 10-7s8.7 3.4 10 7c-1.3 3.6-5 7-10 7s-8.7-3.4-10-7Z" />
-                      <circle cx="12" cy="12" r="3" />
-                    </svg>
-                  </button>
-                </div>
-              </td>
             </tr>
           }
         </tbody>
@@ -190,7 +218,13 @@
   </nz-card>
 </div>
 
-<!-- Drawer de detalle (con los datos de la fila; ver docs/codigo/ventas.md#resumen-de-venta) -->
+<app-capture-history [(open)]="historyOpen" [initialStoreId]="reprocessStoreId()" [initialDate]="historyDate()" />
+
+@if (access.canReprocessSales()) {
+  <app-reprocess-modal [(open)]="reprocessOpen" [initialRange]="service.dateRange()" [initialStoreId]="reprocessStoreId()" />
+}
+
+<!-- Drawer de detalle: resumen de la fila + GET /sales/{id} (docs/codigo/ventas.md#detalle-de-venta) -->
 <nz-drawer
   [nzVisible]="service.selectedSale() !== null"
   [nzTitle]="service.selectedSale() ? 'Venta ' + service.selectedSale()!.folio : ''"
@@ -224,6 +258,26 @@
               </span>
               <span class="info-field__value">{{ sale.documentType === 'CREDIT_NOTE' ? 'Nota crédito' : 'Factura' }}</span>
             </div>
+
+            <!-- Contabilización en NetSuite; la nota crédito queda excluida (CU4 paso 5, 7.29) -->
+            @if (integrationOf(sale); as integration) {
+              <div class="info-field">
+                <span class="info-field__head">
+                  <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h11M4 7l3-3M4 7l3 3M20 17H9m11 0-3-3m3 3-3 3" />
+                  </svg>
+                  <span class="info-field__label">Contabilización</span>
+                </span>
+                <div class="info-field__value-row">
+                  <app-integration-status-tag
+                    [code]="integration.code"
+                    [description]="integration.description"
+                    nz-tooltip
+                    [nzTooltipTitle]="sale.documentType === 'CREDIT_NOTE' ? creditNoteHint : null"
+                  />
+                </div>
+              </div>
+            }
 
             <div class="info-field">
               <span class="info-field__head">
@@ -299,32 +353,312 @@
                 <span class="info-field__label">Estado de conciliación</span>
               </span>
               <div class="info-field__value-row">
-                <app-reconciliation-status-tag [status]="statusOf(sale)" />
+                <app-reconciliation-status-tag [status]="sale.reconciliationStatus.code" [fallbackLabel]="sale.reconciliationStatus.description" />
               </div>
             </div>
           </div>
         </section>
 
+        <!-- Detalle completo (GET /sales/{id}) -->
+        @if (service.saleDetail(); as detail) {
+          @if (detail.customer; as customer) {
+            <section class="sale-drawer__section">
+              <h3 class="sale-drawer__heading">Cliente</h3>
+              <div class="info-fields">
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Nombre</span></span>
+                  <span class="info-field__value">{{ customer.name }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Documento</span></span>
+                  <span class="info-field__value font-mono">{{ customerDocument(customer) }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Tipo de persona</span></span>
+                  <span class="info-field__value">{{ customer.personType?.description ?? '—' }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Régimen fiscal</span></span>
+                  <span class="info-field__value">{{ customer.taxRegime?.description ?? '—' }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Correo</span></span>
+                  <span class="info-field__value">{{ customer.email ?? '—' }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Teléfono</span></span>
+                  <span class="info-field__value">{{ customer.mobilePhone ?? customer.phone ?? '—' }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Dirección</span></span>
+                  <span class="info-field__value">{{ customer.address ?? '—' }}</span>
+                </div>
+              </div>
+            </section>
+          }
+
+          @if (detail.fiscal; as fiscal) {
+            <section class="sale-drawer__section">
+              <h3 class="sale-drawer__heading">Comprobante fiscal</h3>
+              <div class="info-fields">
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Número</span></span>
+                  <span class="info-field__value font-mono">{{ (fiscal.prefix ?? '') + (fiscal.number ?? '') || '—' }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Facturada</span></span>
+                  <span class="info-field__value font-mono">
+                    {{ fiscal.billedAt ? (fiscal.billedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}
+                  </span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Resolución DIAN</span></span>
+                  <span class="info-field__value font-mono">{{ fiscal.resolutionNumber ?? '—' }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">Medios de pago DIAN</span></span>
+                  <span class="info-field__value">{{ dianCodesLabel(fiscal.dianPaymentMethods) }}</span>
+                </div>
+                <div class="info-field">
+                  <span class="info-field__head"><span class="info-field__label">CUFE</span></span>
+                  <span class="info-field__value font-mono sale-drawer__cufe" [attr.title]="fiscal.cufe">{{ fiscal.cufe ?? '—' }}</span>
+                </div>
+                <!-- Consulta pública del documento (CU7 paso 4); abre en otra pestaña -->
+                @if (fiscal.cufe) {
+                  <div class="info-field">
+                    <span class="info-field__head"><span class="info-field__label">{{ country.invoice.queryLabel }}</span></span>
+                    <a
+                      class="info-field__value sale-drawer__external"
+                      [href]="country.invoice.queryUrl(fiscal.cufe)"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      [attr.aria-label]="country.invoice.queryLinkText + ' (se abre en una pestaña nueva)'"
+                    >
+                      {{ country.invoice.queryLinkText }}
+                      <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+                      </svg>
+                    </a>
+                  </div>
+                }
+              </div>
+            </section>
+          }
+
+          <!-- Resultado de NetSuite (CU7 paso 5): transacción y motivo del error o advertencia -->
+          @if (detail.integration; as integration) {
+            @if (integration.netsuiteTransaction || integration.resultCode || integration.message) {
+              <section class="sale-drawer__section">
+                <h3 class="sale-drawer__heading">Integración con NetSuite</h3>
+                <div class="info-fields">
+                  <div class="info-field">
+                    <span class="info-field__head"><span class="info-field__label">Transacción (Cash Sale)</span></span>
+                    <span class="info-field__value font-mono">{{ integration.netsuiteTransaction ?? '—' }}</span>
+                  </div>
+                  <div class="info-field">
+                    <span class="info-field__head"><span class="info-field__label">Contabilizada</span></span>
+                    <span class="info-field__value font-mono">
+                      {{ integration.postedAt ? (integration.postedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}
+                    </span>
+                  </div>
+                  <div class="info-field">
+                    <span class="info-field__head"><span class="info-field__label">Código</span></span>
+                    <span class="info-field__value font-mono" [attr.title]="integration.resultCode">{{ integration.resultCode ?? '—' }}</span>
+                  </div>
+                  <div class="info-field">
+                    <span class="info-field__head"><span class="info-field__label">Tipo</span></span>
+                    @let type = resultTypeLabel(integration.resultType);
+                    <span class="info-field__value sale-drawer__wrap" [attr.title]="type">{{ type ?? '—' }}</span>
+                  </div>
+                </div>
+                @if (integration.message) {
+                  <p class="sale-drawer__integration-message">{{ integration.message }}</p>
+                }
+              </section>
+            }
+          }
+
+          <section class="sale-drawer__section">
+            <h3 class="sale-drawer__heading">Productos</h3>
+            <nz-table
+              #linesTbl
+              [nzData]="detail.lines"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              nzSize="small"
+              [nzScroll]="{ x: 'max-content' }"
+              nzNoResult="Los productos de esta venta aún no se capturaron."
+            >
+              <thead>
+                <tr>
+                  <th>Producto</th>
+                  <th class="text-right">Cantidad</th>
+                  <th class="text-right">Precio unitario</th>
+                  <th class="text-right">Impuesto</th>
+                  <th class="text-right">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (line of linesTbl.data; track line.seq) {
+                  <tr>
+                    <td>
+                      {{ line.description }}
+                      @if (line.productCode) {
+                        <span class="text-muted font-mono">({{ line.productCode }})</span>
+                      }
+                    </td>
+                    <td class="text-right font-mono">{{ line.quantity | number: '1.0-3' }}</td>
+                    <td class="text-right font-mono">{{ line.unitPrice | money }}</td>
+                    <td class="text-right font-mono">{{ line.taxAmount === null ? '—' : (line.taxAmount | money) }}</td>
+                    <td class="text-right font-mono">{{ line.amount | money }}</td>
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+          </section>
+
+          <section class="sale-drawer__section">
+            <h3 class="sale-drawer__heading">Pagos</h3>
+            <nz-table
+              #paymentsTbl
+              [nzData]="detail.payments"
+              [nzFrontPagination]="false"
+              [nzShowPagination]="false"
+              nzSize="small"
+              [nzScroll]="{ x: 'max-content' }"
+              nzNoResult="La venta no tiene pagos."
+            >
+              <thead>
+                <tr>
+                  <th>Medio de pago</th>
+                  <th>Franquicia / adquirente</th>
+                  <th>Aprobación</th>
+                  <th>Fecha del pago</th>
+                  <th class="text-right">Importe</th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (payment of paymentsTbl.data; track payment.seq) {
+                  <tr>
+                    <td>
+                      {{ payment.tenderMedia?.description ?? '—' }}
+                      @if (payment.dianPaymentMethod) {
+                        <span class="text-muted">· DIAN {{ payment.dianPaymentMethod.code }}</span>
+                      }
+                    </td>
+                    <td>{{ cardLabel(payment.cardNetwork, payment.acquirer) }}</td>
+                    <td class="font-mono">{{ payment.approvalCode ?? '—' }}</td>
+                    <td class="font-mono">{{ payment.paidAt ? (payment.paidAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</td>
+                    <td class="text-right font-mono">{{ payment.amount | money }}</td>
+                  </tr>
+                }
+              </tbody>
+            </nz-table>
+          </section>
+
+          @if (detail.adjustments?.items?.length) {
+            <section class="sale-drawer__section">
+              <h3 class="sale-drawer__heading">Descuentos y propinas</h3>
+              <nz-table
+                #adjTbl
+                [nzData]="detail.adjustments!.items"
+                [nzFrontPagination]="false"
+                [nzShowPagination]="false"
+                nzSize="small"
+              >
+                <thead>
+                  <tr>
+                    <th>Tipo</th>
+                    <th>Motivo</th>
+                    <th class="text-right">Porcentaje</th>
+                    <th class="text-right">Importe</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (item of adjTbl.data; track item.seq) {
+                    <tr>
+                      <td>{{ item.kind === 'DISCOUNT' ? 'Descuento' : 'Propina / recargo' }}</td>
+                      <td>{{ item.reason ?? '—' }}</td>
+                      <td class="text-right font-mono">
+                        {{ item.percentage === null ? '—' : (item.percentage | number: '1.0-2') + ' %' }}
+                      </td>
+                      <td class="text-right font-mono">{{ item.amount | money }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            </section>
+          }
+
+          @if (detail.taxes.length) {
+            <section class="sale-drawer__section">
+              <h3 class="sale-drawer__heading">Impuestos</h3>
+              <nz-table #taxTbl [nzData]="detail.taxes" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="small">
+                <thead>
+                  <tr>
+                    <th>Tributo</th>
+                    <th class="text-right">Tasa</th>
+                    <th class="text-right">Base</th>
+                    <th class="text-right">Impuesto</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (tax of taxTbl.data; track $index) {
+                    <tr>
+                      <td>{{ taxLabel(tax.code) }}</td>
+                      <td class="text-right font-mono">{{ tax.rate | number: '1.0-2' }}{{ tax.code === '22' ? '' : ' %' }}</td>
+                      <td class="text-right font-mono">{{ tax.base | money }}</td>
+                      <td class="text-right font-mono">{{ tax.amount | money }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </nz-table>
+            </section>
+          }
+        }
+
         <section class="sale-drawer__section">
           <h3 class="sale-drawer__heading">Importes</h3>
+          @let breakdown = service.saleDetail()?.breakdown;
           <div class="info-fields">
             <div class="info-field">
               <span class="info-field__head"><span class="info-field__label">Subtotal</span></span>
-              <span class="info-field__value font-mono">{{ sale.subtotal | money }}</span>
+              <span class="info-field__value font-mono">{{ (breakdown?.subtotal ?? sale.subtotal) | money }}</span>
             </div>
             <div class="info-field">
               <span class="info-field__head"><span class="info-field__label">Impuestos</span></span>
-              <span class="info-field__value font-mono">{{ sale.taxes | money }}</span>
+              <span class="info-field__value font-mono">{{ (breakdown?.taxes ?? sale.taxes) | money }}</span>
             </div>
+            @if (breakdown) {
+              <div class="info-field">
+                <span class="info-field__head"><span class="info-field__label">Propinas y recargos</span></span>
+                <span class="info-field__value font-mono">{{ breakdown.charges | money }}</span>
+              </div>
+            }
             <div class="info-field">
               <span class="info-field__head"><span class="info-field__label">Total</span></span>
-              <span class="info-field__value font-mono">{{ sale.total | money }}</span>
+              <span class="info-field__value font-mono">{{ (breakdown?.total ?? sale.total) | money }}</span>
             </div>
+            @if (breakdown) {
+              <div class="info-field">
+                <span class="info-field__head"><span class="info-field__label">Total pagado</span></span>
+                <span class="info-field__value font-mono">{{ breakdown.totalPaid | money }}</span>
+              </div>
+            }
           </div>
-          <p class="text-muted sale-drawer__note">
-            El detalle completo (productos, impuestos por línea, pagos y datos fiscales) estará disponible cuando el backend
-            publique el detalle de la venta.
-          </p>
+          @if (service.saleDetailLoading()) {
+            <p class="text-muted sale-drawer__note">Cargando el detalle de la venta…</p>
+          } @else if (service.saleDetailFailed()) {
+            <p class="text-muted sale-drawer__note">
+              No se pudo cargar el detalle de la venta.
+              <button nz-button nzType="link" type="button" (click)="service.reloadSaleDetail()">
+                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+                </svg>
+                Reintentar
+              </button>
+            </p>
+          }
         </section>
       </div>
     }

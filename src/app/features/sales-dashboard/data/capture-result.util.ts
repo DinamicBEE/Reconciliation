@@ -1,86 +1,80 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { CaptureBatchResult, CaptureDayResult } from './sales-api.service';
+import { CaptureJob } from './sales-api.service';
 
 /** Nivel del aviso de "Reprocesar" (tipo de `NzMessageService`). */
-export type CaptureMessageLevel = 'success' | 'warning' | 'error';
+export type CaptureMessageLevel = 'success' | 'warning' | 'error' | 'info';
 
-/** Aviso para la persona tras `POST /sales/capture`. */
+/** Aviso para la persona sobre el reproceso. */
 export interface CaptureMessage {
   level: CaptureMessageLevel;
   text: string;
-  /** `true` si se guardaron documentos nuevos y conviene recargar la tabla. */
-  reload: boolean;
 }
 
-function firstDay(result: CaptureBatchResult): CaptureDayResult | undefined {
-  return result.locations[0]?.days[0];
-}
-
-function isCaptureBatchResult(value: unknown): value is CaptureBatchResult {
-  return !!value && typeof value === 'object' && 'status' in value && Array.isArray((value as CaptureBatchResult).locations);
-}
-
-function summary(result: CaptureBatchResult): string {
-  const docs = result.capturedCount === 1 ? 'documento' : 'documentos';
-  return `${result.capturedCount} ${docs} recibidos: ${result.insertedCount} nuevos, ${result.skippedCount} ya existían${
-    result.failedCount ? `, ${result.failedCount} con error` : ''
-  }.`;
+/** "N documentos recibidos: X nuevos, Y ya existían, Z con error." */
+export function captureJobCounts(job: CaptureJob): string {
+  const docs = job.capturedCount === 1 ? 'documento recibido' : 'documentos recibidos';
+  const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
+  return `${job.capturedCount} ${docs}: ${plural(job.insertedCount, 'nuevo', 'nuevos')}, ${plural(
+    job.skippedCount,
+    'ya existía',
+    'ya existían',
+  )}${job.failedCount ? `, ${job.failedCount} con error` : ''}.`;
 }
 
 /**
- * Traduce el cuerpo de `POST /sales/capture` (200 OK, 207 parcial o 502 con cuerpo) a un aviso.
+ * Aviso al terminar la carga en segundo plano; `null` mientras sigue en curso.
  *
- * @param place - Lugar y fecha reprocesados, ya redactados para el texto.
  * @see docs/codigo/ventas.md#reprocesar
  */
-export function describeCaptureResult(result: CaptureBatchResult, place: string): CaptureMessage {
-  const reload = result.insertedCount > 0;
-  const detail = firstDay(result)?.errorMessage;
-  switch (result.status) {
+export function describeCaptureJob(job: CaptureJob): CaptureMessage | null {
+  switch (job.status) {
+    case 'RUNNING':
+      return null;
     case 'OK':
-      return { level: 'success', text: `${place} se reprocesó correctamente. ${summary(result)}`, reload };
+      return { level: 'success', text: `El reproceso terminó correctamente. ${captureJobCounts(job)}` };
     case 'INCOMPLETE':
       return {
         level: 'warning',
-        text: `${place} se reprocesó de forma incompleta. ${summary(result)}${detail ? ` Detalle: ${detail}` : ''}`,
-        reload,
+        text: `El reproceso terminó incompleto: ${job.problems.length} ${
+          job.problems.length === 1 ? 'captura' : 'capturas'
+        } con problemas. ${captureJobCounts(job)}`,
       };
-    case 'RUNNING':
-      return { level: 'warning', text: `${place} ya se está capturando. Espera a que termine e inténtalo de nuevo.`, reload: false };
     case 'ERROR':
     default:
-      return {
-        level: 'error',
-        text: `No se pudo reprocesar ${place}.${detail ? ` ${detail}` : ' Facturiza no respondió; inténtalo de nuevo.'}`,
-        reload,
-      };
+      return { level: 'error', text: 'El reproceso no pudo capturar nada. Revisa el detalle de las capturas con problemas.' };
   }
 }
 
 /**
- * Traduce un error de `POST /sales/capture` (502 con resultado, 409, 403, 0 o `ProblemDetail`) a un aviso.
+ * Traduce un error al iniciar o seguir la carga (400, 403, 404, 409, 0 o `ProblemDetail`).
  *
+ * @param following - `true` si falló la consulta de avance, no el arranque.
  * @see docs/codigo/ventas.md#reprocesar
  */
-export function describeCaptureError(err: unknown, place: string): CaptureMessage {
+export function describeCaptureJobError(err: unknown, following = false): CaptureMessage {
   if (err instanceof HttpErrorResponse) {
-    // 502: Facturiza no respondió en ninguna captura — trae el resultado completo.
-    if (isCaptureBatchResult(err.error)) {
-      return describeCaptureResult(err.error, place);
-    }
     const detail = typeof err.error?.detail === 'string' ? err.error.detail : null;
+    if (following && err.status === 404) {
+      return {
+        level: 'warning',
+        text: 'Se perdió el seguimiento del reproceso (el servicio se reinició). Revisa las ventas o vuelve a reprocesar.',
+      };
+    }
     if (err.status === 409) {
-      return { level: 'warning', text: detail ?? `${place} ya se está capturando; espera a que termine.`, reload: false };
+      return { level: 'warning', text: detail ?? 'Ya hay otro reproceso en curso; espera a que termine.' };
     }
     if (err.status === 403) {
-      return { level: 'error', text: 'Tu cuenta no tiene el permiso para capturar ventas (capture_sales).', reload: false };
+      return { level: 'error', text: 'Tu cuenta no tiene el permiso para reprocesar ventas (capture_sales).' };
     }
     if (err.status === 0) {
-      return { level: 'error', text: 'No se pudo conectar con el servidor. Intenta de nuevo.', reload: false };
+      return { level: 'error', text: 'No se pudo conectar con el servidor. Intenta de nuevo.' };
     }
     if (detail) {
-      return { level: 'error', text: detail, reload: false };
+      return { level: 'error', text: detail };
     }
   }
-  return { level: 'error', text: `No se pudo reprocesar ${place}. Intenta de nuevo.`, reload: false };
+  return {
+    level: 'error',
+    text: following ? 'No se pudo consultar el avance del reproceso.' : 'No se pudo iniciar el reproceso. Intenta de nuevo.',
+  };
 }

@@ -223,10 +223,83 @@ describe('OrganizationCatalogService', () => {
       expect(service.ubicacionesFor([3])).toEqual([]);
     });
 
-    it('sin subsidiarias elegidas devuelve todas', async () => {
+    it('sin subsidiarias elegidas no devuelve ninguna', async () => {
       const service = setup();
       await loadAll(service);
-      expect(service.ubicacionesFor([])).toEqual(UBICACIONES);
+      expect(service.ubicacionesFor([])).toEqual([]);
+    });
+  });
+
+  describe('relación ubicación → subsidiaria', () => {
+    const SESSION_STORES = [
+      { id: 200, nombre: 'Tienda C' },
+      { id: 100, nombre: 'Tienda A' },
+      { id: 999, nombre: 'Fuera de la relación' },
+    ];
+
+    it('ubicacionesReady y ubicacionesLoading siguen el estado del catálogo de ubicaciones', async () => {
+      const service = setup();
+      expect(service.ubicacionesReady()).toBe(false);
+      expect(service.ubicacionesLoading()).toBe(false);
+
+      service.ensureLoaded();
+      TestBed.tick();
+      expect(service.ubicacionesReady()).toBe(false);
+      expect(service.ubicacionesLoading()).toBe(true);
+
+      await flushAll();
+      expect(service.ubicacionesReady()).toBe(true);
+      expect(service.ubicacionesLoading()).toBe(false);
+    });
+
+    it('una relación que llega vacía cuenta como lista', async () => {
+      const service = setup();
+      service.ensureLoaded();
+      TestBed.tick();
+      await flushAll({ ubicaciones: [] });
+      expect(service.ubicacionesReady()).toBe(true);
+      expect(service.storesOfCompany(1, SESSION_STORES)).toEqual([]);
+    });
+
+    it('si la relación falla no está lista', async () => {
+      const service = setup();
+      service.ensureLoaded();
+      TestBed.tick();
+      await flushAll({ ubicaciones: 'error' });
+      expect(service.ubicacionesReady()).toBe(false);
+      expect(service.storesOfCompany(1, SESSION_STORES)).toEqual([]);
+    });
+
+    it('storesOfCompany filtra las tiendas dadas por la empresa, en su orden', async () => {
+      const service = setup();
+      await loadAll(service);
+      expect(service.storesOfCompany(1, SESSION_STORES)).toEqual([{ id: 100, nombre: 'Tienda A' }]);
+      expect(service.storesOfCompany(2, SESSION_STORES)).toEqual([{ id: 200, nombre: 'Tienda C' }]);
+      expect(service.storesOfCompany(3, SESSION_STORES)).toEqual([]);
+    });
+
+    it('storesOfCompany sin empresa no devuelve ninguna', async () => {
+      const service = setup();
+      await loadAll(service);
+      expect(service.storesOfCompany(null, SESSION_STORES)).toEqual([]);
+    });
+
+    it('storesOfCompany mientras la relación carga no devuelve ninguna (nunca otras empresas)', () => {
+      const service = setup();
+      service.ensureLoaded();
+      TestBed.tick();
+      expect(service.storesOfCompany(1, SESSION_STORES)).toEqual([]);
+      // Se dejan las peticiones resueltas para `verify`.
+      for (const kind of ORGANIZATION_CATALOG_KINDS) expectGet(kind).flush(RESPONSES[kind]);
+    });
+
+    it('companyOf da la subsidiaria de la ubicación o null', async () => {
+      const service = setup();
+      expect(service.companyOf(100)).toBeNull();
+      await loadAll(service);
+      expect(service.companyOf(100)).toBe(1);
+      expect(service.companyOf(200)).toBe(2);
+      expect(service.companyOf(999)).toBeNull();
     });
   });
 
@@ -243,15 +316,16 @@ describe('OrganizationCatalogService', () => {
       expect(service.pruneUbicaciones([100, 999, 200], [2])).toEqual([999, 200]);
     });
 
-    it('sin subsidiarias elegidas no toca nada', async () => {
+    it('sin subsidiarias elegidas quita todas', async () => {
       const service = setup();
       await loadAll(service);
-      expect(service.pruneUbicaciones([100, 200], [])).toEqual([100, 200]);
+      expect(service.pruneUbicaciones([100, 200], [])).toEqual([]);
     });
 
     it('sin catálogo cargado no toca nada', () => {
       const service = setup();
       expect(service.pruneUbicaciones([100, 200], [1])).toEqual([100, 200]);
+      expect(service.pruneUbicaciones([100, 200], [])).toEqual([100, 200]);
     });
   });
 
@@ -269,7 +343,7 @@ describe('OrganizationCatalogService', () => {
       expect(service.loadFailed()).toBe(false);
     });
 
-    it('al cerrar sesión con la carga en vuelo descarta las respuestas tardías', async () => {
+    it('al cerrar sesión con la carga en vuelo cancela las peticiones y queda vacío', async () => {
       const service = setup();
       service.ensureLoaded();
       TestBed.tick();
@@ -279,7 +353,8 @@ describe('OrganizationCatalogService', () => {
       TestBed.tick();
       expect(service.loading()).toBe(false);
 
-      for (const [kind, req] of pending) req.flush(RESPONSES[kind]);
+      // Desde Angular 22.3 el recurso aborta la carga en curso al quedar sin `params`.
+      for (const [, req] of pending) expect(req.cancelled).toBe(true);
       await settle();
       for (const kind of ORGANIZATION_CATALOG_KINDS) expect(service.options(kind)).toEqual([]);
     });

@@ -10,6 +10,8 @@ import { AuthService } from './auth.service';
 export interface RoleDto {
   code: string;
   name: string;
+  /** Texto libre opcional (DED CU6 paso 6); ausente en backends anteriores. */
+  description?: string | null;
   defaultPermissions: string[];
 }
 
@@ -119,7 +121,12 @@ export class AccessCatalogService {
 }
 
 function toRoleDef(dto: RoleDto): RoleDef {
-  return { id: dto.code as RoleId, label: dto.name, defaultPermissions: dto.defaultPermissions as PermissionKey[] };
+  return {
+    id: dto.code as RoleId,
+    label: dto.name,
+    description: dto.description?.trim() || null,
+    defaultPermissions: dto.defaultPermissions as PermissionKey[],
+  };
 }
 
 function toPermissionDef(dto: PermissionDto): PermissionDef {

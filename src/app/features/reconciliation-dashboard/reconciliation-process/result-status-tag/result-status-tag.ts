@@ -18,7 +18,11 @@ const COLOR: Record<ReconciliationResultStatus, string> = {
 })
 export class ResultStatusTag {
   readonly status = input.required<ReconciliationResultStatus>();
+  /** Coincidencia de una conciliación ya confirmada: dice "Conciliado" en vez de "Coincide". */
+  readonly reconciled = input(false);
 
   protected readonly color = computed(() => COLOR[this.status()]);
-  protected readonly label = computed(() => RECONCILIATION_RESULT_STATUS_LABEL[this.status()]);
+  protected readonly label = computed(() =>
+    this.reconciled() && this.status() === 'coincide' ? 'Conciliado' : RECONCILIATION_RESULT_STATUS_LABEL[this.status()],
+  );
 }

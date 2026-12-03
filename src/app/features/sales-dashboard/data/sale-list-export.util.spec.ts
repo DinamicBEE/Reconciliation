@@ -2,7 +2,7 @@ import { buildSaleListCsv } from './sale-list-export.util';
 import { SaleListItem } from './sales-api.service';
 
 const HEADER =
-  'Folio,Tipo,Fecha,Hora,Sucursal,Cliente,Documento del cliente,Medio de pago,Pagos,Estado,Subtotal,Impuestos,Total';
+  'Folio,Tipo,Fecha,Hora,Sucursal,Cliente,Documento del cliente,Medio de pago,Pagos,Estado,NetSuite,Subtotal,Impuestos,Total';
 
 function row(overrides: Partial<SaleListItem> = {}): SaleListItem {
   return {
@@ -15,6 +15,7 @@ function row(overrides: Partial<SaleListItem> = {}): SaleListItem {
     customer: { id: 3, document: 'XAXX010101000', name: 'Público en general', finalConsumer: true },
     tenderMedia: { id: 1, code: 'EF', description: 'Efectivo', mixed: false, paymentCount: 1 },
     reconciliationStatus: { id: 10, code: 'por_conciliar', description: 'Por conciliar' },
+    integrationStatus: { code: 'POSTED', description: 'Contabilizada' },
     subtotal: 100,
     taxes: 16,
     total: 116,
@@ -44,8 +45,8 @@ describe('buildSaleListCsv', () => {
     expect(csv).toBe(
       [
         HEADER,
-        'A-100,Factura,2026-10-20,14:05,Centro,Público en general,XAXX010101000,Efectivo,1,Por conciliar,100.00,16.00,116.00',
-        `A-101,Factura,2026-10-20,14:05,Centro,Público en general,XAXX010101000,Efectivo,1,Por conciliar,10.50,1.68,${(12.175).toFixed(2)}`,
+        'A-100,Factura,2026-10-20,14:05,Centro,Público en general,XAXX010101000,Efectivo,1,Por conciliar,Contabilizada,100.00,16.00,116.00',
+        `A-101,Factura,2026-10-20,14:05,Centro,Público en general,XAXX010101000,Efectivo,1,Por conciliar,Contabilizada,10.50,1.68,${(12.175).toFixed(2)}`,
       ].join('\n'),
     );
   });
@@ -62,7 +63,15 @@ describe('buildSaleListCsv', () => {
 
   it('deja vacíos hora, cliente y medio de pago ausentes, y 0 pagos', () => {
     const csv = buildSaleListCsv([row({ time: null, customer: null, tenderMedia: null })], { location: 'Sucursal' });
-    expect(dataLines(csv)[0]).toBe('A-100,Factura,2026-10-20,,Centro,,,,0,Por conciliar,100.00,16.00,116.00');
+    expect(dataLines(csv)[0]).toBe('A-100,Factura,2026-10-20,,Centro,,,,0,Por conciliar,Contabilizada,100.00,16.00,116.00');
+  });
+
+  it('la columna NetSuite va tras Estado y queda vacía si la fila no trae estado de integración', () => {
+    const csv = buildSaleListCsv([row(), row({ integrationStatus: undefined })], { location: 'Sucursal' });
+    const [withStatus, without] = dataLines(csv).map((line) => line.split(','));
+    expect(HEADER.split(',').slice(9, 11)).toEqual(['Estado', 'NetSuite']);
+    expect(withStatus[10]).toBe('Contabilizada');
+    expect(without[10]).toBe('');
   });
 
   it('reporta el número de pagos del medio principal', () => {

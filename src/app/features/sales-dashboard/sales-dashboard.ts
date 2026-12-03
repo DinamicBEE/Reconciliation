@@ -1,9 +1,7 @@
-import { firstValueFrom } from 'rxjs';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, signal, untracked } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { NzCardModule } from 'ng-zorro-antd/card';
-import { NzPageHeaderModule } from 'ng-zorro-antd/page-header';
 import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzDatePickerModule } from 'ng-zorro-antd/date-picker';
@@ -12,15 +10,15 @@ import { NzDrawerModule } from 'ng-zorro-antd/drawer';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzTagModule } from 'ng-zorro-antd/tag';
-import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ReconciliationStatusTag } from '../../shared/components/reconciliation-status-tag/reconciliation-status-tag';
-import { ReconciliationStatus } from '../../shared/models/reconciliation-item.model';
+import { IntegrationStatusTag } from '../../shared/components/integration-status-tag/integration-status-tag';
 import { COUNTRY_PROFILE } from '../../core/country/active-country';
 import { CatalogService } from '../../core/services/catalog.service';
 import { AccessControlService } from '../../core/auth/access-control.service';
 import {
   DateRangeFilter,
+  IntegrationFilter,
   SALES_PAGE_SIZE_OPTIONS,
   SalesDashboardService,
   StatusFilter,
@@ -28,24 +26,25 @@ import {
   SubsidiariaFilter,
   TenderMediaFilter,
 } from './data/sales-dashboard.service';
-import { SaleListItem } from './data/sales-api.service';
+import { IntegrationStatus, SaleListItem } from './data/sales-api.service';
 import { buildSaleListCsv } from './data/sale-list-export.util';
+import { cardLabel, customerDocumentLabel, dianCodesLabel, resultTypeLabel, taxLabel } from './data/sale-detail.util';
 import { MoneyPipe } from '../../core/country/money.pipe';
 import { SalesCatalogService } from './data/sales-catalog.service';
-import { CaptureMessage, describeCaptureError, describeCaptureResult } from './data/capture-result.util';
-
-const RECONCILIATION_STATUSES = new Set<string>(['conciliado', 'desconciliado', 'por_conciliar']);
+import { CaptureJobService } from './data/capture-job.service';
+import { ReprocessModal } from './reprocess-modal/reprocess-modal';
+import { CaptureJobCard } from './capture-job-card/capture-job-card';
+import { CaptureHistory } from './capture-history/capture-history';
 
 /**
- * "Resumen de venta": tabla de `GET /sales` con filtros, exportación y "Reprocesar".
+ * "Resumen de venta": tabla de `GET /sales` con filtros, exportación y "Reprocesar" por rango.
  *
- * @remarks Sin `GET /sales/{id}`, el Drawer muestra lo que trae la fila del listado.
+ * @remarks El Drawer muestra la fila al instante y completa con `GET /sales/{id}` al llegar.
  * @see docs/codigo/ventas.md#resumen-de-venta
  */
 @Component({
   selector: 'app-sales-dashboard',
   imports: [
-    NzPageHeaderModule,
     CommonModule,
     MoneyPipe,
     FormsModule,
@@ -58,8 +57,11 @@ const RECONCILIATION_STATUSES = new Set<string>(['conciliado', 'desconciliado', 
     NzButtonModule,
     NzTooltipModule,
     NzTagModule,
-    NzModalModule,
     ReconciliationStatusTag,
+    IntegrationStatusTag,
+    ReprocessModal,
+    CaptureJobCard,
+    CaptureHistory,
   ],
   providers: [SalesDashboardService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -69,22 +71,25 @@ const RECONCILIATION_STATUSES = new Set<string>(['conciliado', 'desconciliado', 
 export class SalesDashboard {
   protected readonly service = inject(SalesDashboardService);
   private readonly catalog = inject(CatalogService);
-  private readonly modal = inject(NzModalService);
   private readonly message = inject(NzMessageService);
   protected readonly access = inject(AccessControlService);
   // Vocabulario del país activo (`environment.country`): nombre del punto de venta.
   protected readonly country = inject(COUNTRY_PROFILE);
   protected readonly pageSizeOptions = SALES_PAGE_SIZE_OPTIONS;
+  // Las notas crédito no se envían a NetSuite: el área contable las registra a mano.
+  protected readonly creditNoteHint = 'Las notas crédito no se envían a NetSuite: el área contable las registra a mano.';
   protected readonly exporting = signal(false);
 
-  // Ubicaciones del login (`CatalogService`); su id es el `store` de `GET /sales`.
+  // Ubicaciones del login en la empresa elegida; su id es el `store` de `GET /sales`.
+  // Sin empresa el select queda bloqueado en "Todas"; con empresa, "Todas" son las de esa empresa.
   protected readonly storeOptions = computed<{ value: StoreFilter; label: string }[]>(() => [
-    { value: 'all', label: this.country.vocabulary.allLocations },
-    ...this.catalog.ubicaciones().map((u) => ({ value: u.id, label: u.nombre })),
+    { value: 'all' as const, label: this.country.vocabulary.allLocations },
+    ...(this.service.subsidiariaFilter() === 'all'
+      ? []
+      : this.service.companyStores().map((u) => ({ value: u.id, label: u.nombre }))),
   ]);
 
-  // Subsidiarias del login; el select va deshabilitado porque `GET /sales` no filtra
-  // por subsidiaria (ver docs/codigo/ventas.md#resumen-de-venta).
+  // Subsidiarias del login; la elegida viaja a `GET /sales` como `subsidiary`.
   protected readonly subsidiariaOptions = computed<{ value: SubsidiariaFilter; label: string }[]>(() => [
     { value: 'all', label: 'Todas las empresas' },
     ...this.catalog.subsidiarias().map((s) => ({ value: s.id, label: s.nombre })),
@@ -98,6 +103,11 @@ export class SalesDashboard {
     ...this.salesCatalog.reconciliationStatuses().map((s) => ({ value: s.id, label: s.description })),
   ]);
 
+  protected readonly integrationOptions = computed<{ value: IntegrationFilter; label: string }[]>(() => [
+    { value: 'all', label: 'NetSuite: todos' },
+    ...this.salesCatalog.integrationStatuses().map((s) => ({ value: s.code, label: s.description })),
+  ]);
+
   // `pendingReview`: código del POS que llegó en una venta sin estar sembrado.
   protected readonly tenderMediaOptions = computed<{ value: TenderMediaFilter; label: string }[]>(() => [
     { value: 'all', label: 'Todos los medios' },
@@ -106,8 +116,15 @@ export class SalesDashboard {
       .map((m) => ({ value: m.id, label: m.pendingReview ? `${m.description} (por revisar)` : m.description })),
   ]);
 
+  protected readonly captureJobs = inject(CaptureJobService);
+
   constructor() {
     this.salesCatalog.ensureLoaded();
+    // Un reproceso que trajo documentos nuevos recarga la tabla; no los de antes de abrir la pantalla.
+    const seenTick = this.captureJobs.newSalesTick();
+    effect(() => {
+      if (this.captureJobs.newSalesTick() > seenTick) untracked(() => this.service.reload());
+    });
   }
 
   protected onDateRangeChange(value: [Date, Date] | null): void {
@@ -124,6 +141,10 @@ export class SalesDashboard {
 
   protected onStatusFilterChange(value: StatusFilter): void {
     this.service.setStatusFilter(value);
+  }
+
+  protected onIntegrationFilterChange(value: IntegrationFilter): void {
+    this.service.setIntegrationFilter(value);
   }
 
   protected onTenderMediaFilterChange(value: TenderMediaFilter): void {
@@ -146,11 +167,17 @@ export class SalesDashboard {
     this.service.openSale(sale);
   }
 
-  // `ReconciliationStatusTag` pinta los 3 estados del portal; el `code` del
-  // backend es el mismo valor. Un código nuevo cae a "por conciliar".
-  protected statusOf(sale: SaleListItem): ReconciliationStatus {
-    const code = sale.reconciliationStatus.code;
-    return (RECONCILIATION_STATUSES.has(code) ? code : 'por_conciliar') as ReconciliationStatus;
+  // Formato del detalle (`GET /sales/{id}`).
+  protected readonly customerDocument = customerDocumentLabel;
+  protected readonly dianCodesLabel = dianCodesLabel;
+  protected readonly cardLabel = cardLabel;
+  protected readonly taxLabel = taxLabel;
+  protected readonly resultTypeLabel = resultTypeLabel;
+
+  // Un backend anterior no trae el estado: la nota crédito sigue siendo excluida.
+  protected integrationOf(sale: SaleListItem): IntegrationStatus | null {
+    if (sale.integrationStatus) return sale.integrationStatus;
+    return sale.documentType === 'CREDIT_NOTE' ? { code: 'EXCLUDED', description: 'Excluida — registro manual' } : null;
   }
 
   protected tenderMediaText(sale: SaleListItem): string {
@@ -188,38 +215,28 @@ export class SalesDashboard {
     });
   }
 
-  // `nzOnOk` como Promise deja "Reprocesar" en carga mientras dura la captura síncrona.
-  // Ver docs/codigo/ventas.md#reprocesar.
-  protected onReprocessClick(): void {
+  // Reproceso por rango (CU14): el modal inicia la carga y la tarjeta muestra su avance.
+  protected readonly reprocessOpen = signal(false);
+
+  protected openReprocess(): void {
     // Defensa en profundidad: el botón ya se oculta sin `capture_sales`.
-    if (!this.access.canReprocessSales()) return;
-    const target = this.service.reprocessTarget();
-    if (!target) return;
-
-    const dateLabel = this.formatDate(target.date);
-    const storeLabel = this.catalog.findUbicacion(target.storeId)?.nombre ?? `#${target.storeId}`;
-    const place = `${storeLabel} del ${dateLabel}`;
-
-    this.modal.confirm({
-      nzTitle: 'Reprocesar día',
-      nzContent: `Se volverán a traer de Facturiza las ventas del <b>${dateLabel}</b> de <b>${storeLabel}</b>. Las que ya existen no se duplican. Puede tardar unos segundos.`,
-      nzOkText: 'Reprocesar',
-      nzCancelText: 'Cancelar',
-      nzOnOk: async () => {
-        let result: CaptureMessage;
-        try {
-          result = describeCaptureResult(await firstValueFrom(this.service.reprocessDay(target)), place);
-        } catch (err) {
-          result = describeCaptureError(err, place);
-        }
-        this.message.create(result.level, result.text, { nzDuration: result.level === 'success' ? 4500 : 8000 });
-        if (result.reload) this.service.reload();
-      },
-    });
+    if (this.access.canReprocessSales()) this.reprocessOpen.set(true);
   }
 
-  private formatDate(date: Date): string {
-    const pad = (n: number) => String(n).padStart(2, '0');
-    return `${pad(date.getDate())}/${pad(date.getMonth() + 1)}/${date.getFullYear()}`;
+  // "Capturas del día" abre con la tienda filtrada y el último día del rango (o ayer).
+  protected readonly historyOpen = signal(false);
+  protected readonly historyDate = signal<Date | null>(null);
+
+  protected openCaptureHistory(): void {
+    const range = this.service.dateRange();
+    const yesterday = new Date();
+    yesterday.setDate(yesterday.getDate() - 1);
+    this.historyDate.set(range ? range[1] : yesterday);
+    this.historyOpen.set(true);
+  }
+
+  protected reprocessStoreId(): number | null {
+    const store = this.service.effectiveStore();
+    return store === 'all' ? null : store;
   }
 }

@@ -1,0 +1,37 @@
+.reprocess__intro {
+  margin: 0 0 16px;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.reprocess__form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.reprocess__field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.reprocess__label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--color-foreground);
+}
+
+.reprocess__control {
+  width: 100%;
+}
+
+.reprocess__hint {
+  margin: 16px 0 0;
+  font-size: 13px;
+  color: var(--color-muted-foreground);
+}
+
+.reprocess__hint--warning {
+  color: var(--color-tag-warning-fg);
+}

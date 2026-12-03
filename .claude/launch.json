@@ -19,6 +19,12 @@
       "port": 4200
     },
     {
+      "name": "conciliation-dev-node",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["node_modules/@angular/cli/bin/ng.js", "serve", "--port", "4200"],
+      "port": 4200
+    },
+    {
       "name": "conciliation-dev-co",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [
