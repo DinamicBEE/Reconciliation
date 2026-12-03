@@ -44,10 +44,16 @@ __screenshots__/
 Thumbs.db
 
 # Variables locales de la pila del backend (dev-env/levantar-backend.ps1)
+/dev-env
 /dev-env/.env
 
 # Documentos de seguimiento
+/docs
 /docs/avances
 /docs/fuentes
-/docs/implementaciones
+/docs/architecture
+/docs/codigo
 
+/scripts
+
+/.claude
