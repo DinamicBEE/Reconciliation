@@ -11,7 +11,6 @@ import {
   UserStatus,
   fullName,
 } from './user-management.model';
-import { MOCK_USERS } from './user-management-mock.data';
 
 const BACKEND_STATUS_TO_LOCAL: Record<string, UserStatus> = {
   ACTIVE: 'active',
@@ -112,15 +111,11 @@ export interface UpdateUserProfileInput {
   ubicacionIds: number[];
 }
 
-// El siguiente id debe ser mayor al de cualquier id 'uN' ya usado en MOCK_USERS.
-function maxSeq(ids: string[]): number {
-  return ids.reduce((max, id) => {
-    const match = /^u(\d+)$/.exec(id);
-    return match ? Math.max(max, Number(match[1])) : max;
-  }, 0);
+// Siguiente id local `uNNNN` (mínimo 4 dígitos): uno más que el mayor de la lista.
+function nextLocalId(users: readonly AppUser[]): string {
+  const max = users.reduce((acc, u) => Math.max(acc, Number(/^u(\d+)$/.exec(u.id)?.[1] ?? 0)), 0);
+  return `u${String(max + 1).padStart(4, '0')}`;
 }
-
-let nextUserSeq = maxSeq(MOCK_USERS.map((u) => u.id)) + 1;
 
 /**
  * Registro de usuarios, filtros y selección de la lista, y mutaciones contra `/users/**`.
@@ -133,7 +128,7 @@ export class UserManagementService {
   private readonly auth = inject(AuthService);
   private readonly usersApi = inject(UsersApiService);
 
-  private readonly usersSignal = signal<AppUser[]>(MOCK_USERS);
+  private readonly usersSignal = signal<AppUser[]>([]);
 
   readonly allUsers = this.usersSignal.asReadonly();
 
@@ -286,8 +281,7 @@ export class UserManagementService {
     return this.usersApi.createUser(request).pipe(
       map((result) => {
         const user: AppUser = {
-          // Id local de mínimo 4 dígitos (regla de negocio); `maxSeq` lee el número sin padding.
-          id: `u${String(nextUserSeq++).padStart(4, '0')}`,
+          id: nextLocalId(this.usersSignal()),
           firstName: input.firstName.trim(),
           lastName: input.lastName.trim(),
           email: result.email,
@@ -396,7 +390,7 @@ export class UserManagementService {
     const managerId = detail.manager ? (this.findByBackendUserId(detail.manager.id)?.id ?? null) : null;
 
     return {
-      id: `u${String(nextUserSeq++).padStart(4, '0')}`,
+      id: nextLocalId(this.usersSignal()),
       firstName: detail.firstName,
       lastName: detail.lastName,
       email: detail.email,

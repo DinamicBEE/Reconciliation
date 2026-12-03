@@ -1,4 +1,4 @@
-import { AppUser, AppUserAddress } from './user-management.model';
+import { AppUser, AppUserAddress } from '../../app/features/user-management/data/user-management.model';
 
 // Semilla sin los campos que se derivan o se fijan al construir `MOCK_USERS`.
 // Ver docs/codigo/usuarios.md#datos-mock.

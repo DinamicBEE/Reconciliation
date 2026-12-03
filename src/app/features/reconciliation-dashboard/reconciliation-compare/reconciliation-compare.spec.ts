@@ -24,7 +24,7 @@ import {
   ReconciliationHeader,
   ResultsFilter,
 } from '../data/bank-report-api.service';
-import { MOCK_RECONCILIATION_RUNS } from '../data/reconciliation-runs.mock-data';
+import { MOCK_RECONCILIATION_RUNS } from '../../../../testing/fixtures/reconciliation-runs.fixture';
 import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
 import { UnreconcileService } from '../data/unreconcile.service';
 import { LineDetail } from '../reconciliation-process/line-detail/line-detail';
@@ -192,7 +192,7 @@ describe('ReconciliationCompare', () => {
     fixture.detectChanges();
   }
 
-  const money = (value: number) => TestBed.runInInjectionContext(() => new MoneyPipe().transform(value))!;
+  const money = (value: number) => norm(TestBed.runInInjectionContext(() => new MoneyPipe().transform(value)));
   const pageHeader = () => TestBed.inject(PageHeaderService).header();
   const strip = () =>
     Array.from(el.querySelectorAll<HTMLElement>('.summary-strip__item')).map((item) => ({

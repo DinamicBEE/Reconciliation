@@ -15,9 +15,9 @@
       "problemMatcher": []
     },
     {
-      "label": "Front: ng serve Colombia",
+      "label": "Front: ng serve México",
       "type": "npm",
-      "script": "start:co",
+      "script": "start:mx",
       "isBackground": true,
       "problemMatcher": []
     },

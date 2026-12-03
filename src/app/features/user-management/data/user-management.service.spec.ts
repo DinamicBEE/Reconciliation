@@ -2,7 +2,7 @@ import { signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
-import { MOCK_USERS } from './user-management-mock.data';
+import { MOCK_USERS } from '../../../../testing/fixtures/users.fixture';
 import { AppUser, MANAGER_PERMISSION, RoleId } from './user-management.model';
 import { CreateUserInput, UserManagementService } from './user-management.service';
 import { NewUserResult, UsersApiService } from './users-api.service';
@@ -48,6 +48,8 @@ describe('UserManagementService · candidatos a responsable', () => {
       ],
     });
     service = TestBed.inject(UserManagementService);
+    // El servicio arranca vacío: se siembra el registro con los usuarios de prueba.
+    service['usersSignal'].set([...MOCK_USERS]);
   });
 
   const ids = (users: readonly AppUser[]) => users.map((u) => u.id);
@@ -84,7 +86,7 @@ describe('UserManagementService · candidatos a responsable', () => {
     service.createUser(input(['ADMIN'])).subscribe((u) => (created = u));
 
     expect(created!.roleIds).toEqual(['ADMIN']);
-    expect(ids(service.managerCandidates())).not.toContain(created!.id);
+    expect(service.managerCandidates()).not.toContain(created);
   });
 
   it('un usuario nuevo con manage_users y un rol cualquiera se vuelve candidato', () => {
@@ -93,6 +95,6 @@ describe('UserManagementService · candidatos a responsable', () => {
     let created: AppUser | undefined;
     service.createUser(input(['TESORERIA'])).subscribe((u) => (created = u));
 
-    expect(service.managerCandidates()[0].id).toBe(created!.id);
+    expect(service.managerCandidates()[0]).toBe(created);
   });
 });

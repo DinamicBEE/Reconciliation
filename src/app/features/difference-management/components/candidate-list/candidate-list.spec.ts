@@ -5,9 +5,21 @@ import { SettlementTransaction, TenderMedia } from '../../../../shared/models/re
 import { DifferenceManagementService } from '../../data/difference-management.service';
 import { CandidateList } from './candidate-list';
 
-// Orden `amount_mismatch` real del mock de efectivo.
 const TENDER_MEDIA: TenderMedia = 'efectivo';
 const ORDER_ID = 'CORTE-0827-02';
+
+const settlement = (id: string, orderId: string, amount: number): SettlementTransaction => ({
+  id,
+  date: '2026-09-10',
+  orderId,
+  tenderMedia: TENDER_MEDIA,
+  amount,
+  batchId: `LOTE-${id}`,
+  description: `Movimiento ${id}`,
+});
+// Una vinculada por el back y dos sugeridas, como las siembra el detalle de la línea.
+const SELECTED = [settlement('S1', 'CORTE-0827-02', 500)];
+const SUGGESTED = [settlement('S2', 'CORTE-0827-03', 120), settlement('S3', 'DEP-7781', 80)];
 
 @Component({
   selector: 'app-host',
@@ -22,9 +34,13 @@ describe('CandidateList', () => {
   let el: HTMLElement;
   let service: DifferenceManagementService;
   const orderId = signal<string | null>(ORDER_ID);
+  const selected = signal<SettlementTransaction[]>(SELECTED);
+  const suggested = signal<SettlementTransaction[]>(SUGGESTED);
 
   beforeEach(async () => {
     orderId.set(ORDER_ID);
+    selected.set(SELECTED);
+    suggested.set(SUGGESTED);
     await TestBed.configureTestingModule({
       imports: [Host],
       providers: [provideCountry(ACTIVE_COUNTRY)],
@@ -34,6 +50,7 @@ describe('CandidateList', () => {
     el = fixture.nativeElement as HTMLElement;
     service = fixture.debugElement.injector.get(DifferenceManagementService);
     service.bindOrder(signal<TenderMedia | null>(TENDER_MEDIA), orderId);
+    service.bindSeed(selected, suggested);
     await settle();
   });
 
@@ -66,8 +83,8 @@ describe('CandidateList', () => {
 
   it('lista las liquidaciones candidatas de la orden con referencia, descripción y monto', () => {
     expect(el.querySelector('.candidates-section__title')!.textContent).toContain('Transacciones bancarias candidatas');
-    expect(cards().length).toBeGreaterThan(0);
-    expect(cards()).toHaveLength(service.candidates().length);
+    expect(cards()).toHaveLength(3);
+    expect(refs()).toEqual(['CORTE-0827-02', 'CORTE-0827-03', 'DEP-7781']);
     expect(cards()[0].textContent).toContain('Referencia');
     expect(cards()[0].textContent).toContain('Descripción');
     expect(cards()[0].textContent).toContain('Monto');
@@ -83,12 +100,9 @@ describe('CandidateList', () => {
 
   describe('filtro por referencia', () => {
     it('filtra sin distinguir mayúsculas y recorta espacios', async () => {
-      const [first] = refs();
+      await type('  corte-0827  ');
 
-      await type(`  ${first.toLowerCase()}  `);
-
-      expect(refs()).toContain(first);
-      expect(refs().every((r) => r.toLowerCase().includes(first.toLowerCase()))).toBe(true);
+      expect(refs()).toEqual(['CORTE-0827-02', 'CORTE-0827-03']);
     });
 
     it('sin coincidencias muestra el mensaje de filtro vacío', async () => {
@@ -169,13 +183,14 @@ describe('CandidateList', () => {
       service.importSettlements([imported(1)]);
       await settle();
 
-      expect(cards().length).toBeGreaterThanOrEqual(Math.min(total + 1, 20));
+      expect(cards()).toHaveLength(total + 1);
       await type('ZZ-IMP-1');
       expect(refs()).toEqual(['ZZ-IMP-1']);
     });
 
     it('una orden sin candidatos muestra el mensaje de lista vacía', async () => {
-      orderId.set('NO-EXISTE');
+      selected.set([]);
+      suggested.set([]);
       await settle();
 
       expect(cards()).toHaveLength(0);

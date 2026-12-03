@@ -2373,10 +2373,10 @@ lectura también en modo edición, con botón de copiar).
 
 ## Patrón: país de trabajo (`environment.country`)
 
-`src/environments/environment.ts` define `country: 'MX' | 'CO'` (México por
-defecto). La configuración de build `co` lo reemplaza por
-`environment.co.ts` (`fileReplacements` en `angular.json`): `pnpm start:co` /
-`pnpm build:co` (= `ng build -c production,co`). Agregar un país = un
+`src/environments/environment.ts` define `country: 'MX' | 'CO'` (Colombia por
+defecto en `main`). La configuración de build `mx` lo reemplaza por
+`environment.mx.ts` (`fileReplacements` en `angular.json`): `pnpm start:mx` /
+`pnpm build:mx` (= `ng build -c production,mx`). Agregar un país = un
 `CountryProfile` más en `core/country/country-profiles.ts`, su
 `environment.<país>.ts` y su configuración de build.
 
@@ -3689,3 +3689,19 @@ totales por día. Una conciliación (`ReconciliationRun`, `data/reconciliation-r
    `user-management` persista entre recargas sin backend real, la solución
    es la misma que ya usa `AuthService`: `sessionStorage`/`localStorage`,
    no cambiar cómo se inicializan los signals.
+
+### Actualización: `main` sin datos mock y Colombia por defecto
+
+1. **`main` = DEV + limpieza.** `main` dejó de ser la rama con backend simulado: recibe DEV tal cual
+   y encima quita los datos falsos y fija Colombia. DEV conserva su configuración.
+2. **Sin datos mock en la app.** `UserManagementService` arranca vacío y se llena con `GET /users`;
+   el login ya no lista cuentas de desarrollo (están en `dev-env/seed-demo-users.sql`); la ruta
+   `conciliacion/:tenderMedia/diferencias/:orderId` y su pantalla se quitaron (solo funcionaban con
+   ventas y liquidaciones mock). La resolución de diferencias sigue dentro del detalle de línea, con
+   los movimientos que trae el back más el CSV.
+3. **Fixtures solo de pruebas** en `src/testing/fixtures/` (excluidos del build por
+   `tsconfig.app.json`). Las secciones anteriores que citan `*-mock.data.ts` o `shared/mock-data/`
+   describen la historia; esos archivos ya no existen en `src/app`.
+4. **País por defecto: Colombia** (`environment.ts`). México: `environment.mx.ts`, configuración
+   `mx` (`pnpm start:mx`, `pnpm build:mx`). El punto 4 de "Vercel + país" queda invertido: un proyecto
+   de Vercel sin cambios compila Colombia y el de México usa `pnpm run build:mx`.

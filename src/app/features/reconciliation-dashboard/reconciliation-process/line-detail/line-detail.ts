@@ -186,7 +186,7 @@ export class LineDetail {
       computed(() => this.row().tenderMedia),
       computed(() => this.row().reference),
     );
-    // Sin medio de pago (cruce del banco) no hay liquidaciones simuladas que sembrar.
+    // Sin medio de pago (cruce del banco) no hay liquidaciones que sembrar.
     this.service.bindSeed(
       computed(() => this.seedOf(this.row().bank)),
       computed(() => this.seedOf(this.row().candidates)),

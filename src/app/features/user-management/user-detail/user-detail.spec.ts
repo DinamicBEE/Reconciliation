@@ -18,7 +18,7 @@ import {
 } from '../../../core/services/organization-catalog.service';
 import { CatalogEntry } from '../../../shared/models/catalog-entry.model';
 import { AuditLogService } from '../data/audit-log.service';
-import { MOCK_USERS } from '../data/user-management-mock.data';
+import { MOCK_USERS } from '../../../../testing/fixtures/users.fixture';
 import { AppUser } from '../data/user-management.model';
 import { UserManagementService } from '../data/user-management.service';
 import { UsersApiService } from '../data/users-api.service';

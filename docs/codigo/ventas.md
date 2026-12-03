@@ -1,7 +1,7 @@
-# Ventas ("Resumen de venta") y mocks compartidos
+# Ventas ("Resumen de venta") y fixtures de pruebas
 
 Porqué del modelo de venta, de la pantalla "Resumen de venta" sobre `GET /sales`, de "Reprocesar"
-(`POST /sales/capture`) y de los mocks de ventas y liquidaciones que también usa conciliación. Lo
+(`POST /sales/capture`) y de los fixtures de ventas y liquidaciones que usan las pruebas. Lo
 visual (drawer, filtros, tabla) está en [MASTER.md](../../design-system/conciliation/MASTER.md),
 "Patrón: Drawer de detalle", "Patrón: filtros de tabla" e "Invariantes del mock de ventas
 (`sales-mock.data.ts`)". El ejemplo de arquitectura de esta pantalla está en el §13 de
@@ -296,7 +296,7 @@ están en MASTER.md, "Invariantes del mock de ventas (`sales-mock.data.ts`)". Ad
 - `withPayment()` respeta `payments` explícito (V-2007: tarjeta cubre cuenta + IVA, efectivo la
   propina) y, si no, reparte el total 80/20 con `SECONDARY_TENDER`.
 
-Código: `src/app/features/sales-dashboard/data/sales-mock.data.ts`.
+Código: `src/testing/fixtures/sales.fixture.ts` (solo pruebas; la app lee `GET /sales`).
 
 <a id="liquidaciones-mock"></a>
 ## Mock de liquidaciones derivado de ventas
@@ -305,8 +305,6 @@ El detalle (fuente única, derivación por `reconciliationStatus`, abonos de V-2
 en MASTER.md, "Fuente única: `sales-settlements.mock-data.ts` deriva de `sales-dashboard`". Lo que
 el código asume:
 
-- `shared/mock-data` importa de `features/sales-dashboard`: es la única excepción documentada a
-  "shared no importa de features"; queda pendiente mover el mock de ventas a `shared/`.
 - `orderId = sale.reference`, la referencia visible en "Resumen de venta", para mantener la
   trazabilidad entre pantallas.
 - Ninguna venta se excluye por `cancelada`: V-2005 es la única `amount_mismatch` del mock.
@@ -315,15 +313,5 @@ el código asume:
 - Las liquidaciones sin venta están el 16 y 23 de agosto (únicos días sin ventas) para producir un
   grupo "Sin venta" limpio en vez de mezclarse con ventas de ese día+medio. Sus referencias nunca
   coinciden con un `sale.reference`.
-- 14 liquidaciones Rappi sueltas más `L-ORPHAN-RAPPI-01` dan 15 candidatas el 23 de agosto para la
-  demo de "Gestión de diferencias" (ver [`diferencias.md#candidatos`](diferencias.md#candidatos)).
 
-Código: `src/app/shared/mock-data/sales-settlements.mock-data.ts`.
-
-<a id="mock-salud-por-medio-de-pago"></a>
-## Mock de salud de conciliación por medio de pago
-
-`MOCK_TENDER_MEDIA_STATUS` alimenta el KPI "Medios de pago" de "Conciliación" (solo lectura, sin
-navegación). Se mantiene en `shared/mock-data` para que otra pantalla pueda reutilizarlo.
-
-Código: `src/app/shared/mock-data/tender-media-status.mock-data.ts`.
+Código: `src/testing/fixtures/sales-settlements.fixture.ts` (solo pruebas).

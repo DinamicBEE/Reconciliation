@@ -35,7 +35,7 @@ liquidaciones están en [`ventas.md`](ventas.md#liquidaciones-mock). Convención
   una corrida desconciliada en el front sigue saliendo con el filtro "Conciliado".
 - El CSV de "Descargar" lleva los datos generales de la corrida y su número de ventas. La fecha de
   creación llega como instante ISO; `createdDay` la pasa al día local.
-- `MOCK_RECONCILIATION_RUNS` ya solo lo usan las pruebas (para sembrar el store).
+- `MOCK_RECONCILIATION_RUNS` (`src/testing/fixtures/reconciliation-runs.fixture.ts`) solo lo usan las pruebas, para sembrar el store.
 
 Código: `src/app/features/reconciliation-dashboard/data/reconciliation-run.model.ts`,
 `reconciliation-run.util.ts`, `reconciliation-runs.store.ts`, `run-status-tag/run-status-tag.ts`.
@@ -285,13 +285,12 @@ Código: `data/bank-report-api.service.ts`, `components/netsuite-request/**`,
 ## Resultado: modelo y datos de ejemplo
 
 - El resultado real llega de los reportes del banco ([#reportes-del-banco](#reportes-del-banco)).
-  `MOCK_RECONCILIATION_RESULT` solo lo usan las pruebas y el resto de esta sección lo describe.
+  `MOCK_RECONCILIATION_RESULT` (`src/testing/fixtures/`) solo lo usan las pruebas y el resto de esta sección lo describe.
 - El front solo muestra el resultado: conteos, porcentajes (0 a 100, un decimal) y el estado de
   cada línea (`coincide`, `diferencia`, `sin_coincidencia`) llegan calculados. Las pruebas usan KPI
   que no cuadran con las líneas a propósito.
-- El mock usa `crossMatchTransactions` sobre las mismas ventas y liquidaciones de la app, para que
-  cada referencia exista también en "Gestión de diferencias". `sale_only` y `settlement_only` dan
-  `sin_coincidencia`.
+- El fixture usa `crossMatchTransactions` sobre los fixtures de ventas y liquidaciones.
+  `sale_only` y `settlement_only` dan `sin_coincidencia`.
 - Relación 1 a muchos: `bank` es una lista de `ReconciliationBankMovement` (vacía si no hay
   movimientos) y `difference` = POS − suma de `bank` (`bankTotal`). Las primeras 10 líneas siguen el
   plan `ONE_TO_MANY` (una venta POS repartida en 2 a 4 abonos) y cubren los tres estados:
@@ -307,7 +306,7 @@ Código: `data/bank-report-api.service.ts`, `components/netsuite-request/**`,
   Excel), deja vacío el banco sin movimientos y refleja los ajustes y notas (`buildResultCsv`).
 
 Código: `data/reconciliation-result.model.ts`,
-`reconciliation-result.util.ts`, `reconciliation-result.mock-data.ts`,
+`reconciliation-result.util.ts`, `src/testing/fixtures/reconciliation-result.fixture.ts`,
 `reconciliation-process/result-status-tag/**`.
 
 <a id="detalle-de-linea"></a>
@@ -495,12 +494,7 @@ Código: `data/unreconcile.service.ts`, `data/reconciliation-runs.store.ts`,
 `components/unreconcile-modal/**`, `reconciliation-compare/**`.
 
 <a id="datos-mock"></a>
-## Mocks propios de conciliación (cuentas bancarias, series de KPI)
+## Sin datos mock en la app
 
-- `BANK_ACCOUNTS` usa bancos de Colombia, donde se usará la app. Es un catálogo independiente de
-  `TenderMedia`: uno es cómo se cobró la venta y el otro a qué cuenta propia se importa el estado
-  de cuenta; cualquier cuenta puede recibir liquidaciones de cualquier medio.
-- Las series de 7 días de los KPI son ilustrativas; los movimientos salen de los mocks compartidos
-  de ventas y liquidaciones.
-
-Código: `data/bank-accounts.mock-data.ts`, `data/reconciliation-mock.data.ts`.
+Conciliación no trae cuentas bancarias, series de KPI ni movimientos de ejemplo: todo sale del back.
+Los fixtures que siguen existiendo están en `src/testing/fixtures/` y solo los importan las pruebas.

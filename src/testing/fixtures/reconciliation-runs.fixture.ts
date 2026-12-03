@@ -1,4 +1,4 @@
-import { ReconciliationRun } from './reconciliation-run.model';
+import { ReconciliationRun } from '../../app/features/reconciliation-dashboard/data/reconciliation-run.model';
 
 /**
  * Corridas de ejemplo para las pruebas: la app las lee de `GET /reconciliations`.

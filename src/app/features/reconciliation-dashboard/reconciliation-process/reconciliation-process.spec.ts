@@ -34,7 +34,7 @@ import {
   toResultRow,
 } from '../data/bank-report-api.service';
 import { ReconciliationBankMovement, ReconciliationResult, ReconciliationResultRow } from '../data/reconciliation-result.model';
-import { MOCK_RECONCILIATION_RUNS } from '../data/reconciliation-runs.mock-data';
+import { MOCK_RECONCILIATION_RUNS } from '../../../../testing/fixtures/reconciliation-runs.fixture';
 import { ReconciliationRunsStore } from '../data/reconciliation-runs.store';
 import { LINE_ACTION_LABEL, LineResolution } from './line-detail/line-detail';
 import { ReconciliationProcess } from './reconciliation-process';

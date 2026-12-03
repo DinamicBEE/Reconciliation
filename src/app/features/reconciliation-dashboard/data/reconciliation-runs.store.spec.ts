@@ -1,7 +1,7 @@
 import { TestBed } from '@angular/core/testing';
 import { NetsuiteRequest } from './bank-report-api.service';
 import { LineResolution } from './line-resolution.model';
-import { MOCK_RECONCILIATION_RUNS } from './reconciliation-runs.mock-data';
+import { MOCK_RECONCILIATION_RUNS } from '../../../../testing/fixtures/reconciliation-runs.fixture';
 import { ReconciliationRunsStore } from './reconciliation-runs.store';
 
 // `localStorage` en memoria: aísla el store (en Node 26 el global puede no funcionar).

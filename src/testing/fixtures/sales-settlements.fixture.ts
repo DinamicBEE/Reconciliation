@@ -1,9 +1,9 @@
-import { SaleTransaction, SettlementTransaction, TenderMedia } from '../models/reconciliation-item.model';
-import { Sale } from '../models/sale.model';
+import { SaleTransaction, SettlementTransaction, TenderMedia } from '../../app/shared/models/reconciliation-item.model';
+import { Sale } from '../../app/shared/models/sale.model';
 // Excepción documentada a "shared no importa de features": la fuente es el mock del POS.
 // Ver docs/codigo/ventas.md#liquidaciones-mock.
-import { MOCK_SALES as POS_SALES } from '../../features/sales-dashboard/data/sales-mock.data';
-import { saleTotal } from '../../features/sales-dashboard/data/sale.util';
+import { MOCK_SALES as POS_SALES } from './sales.fixture';
+import { saleTotal } from '../../app/features/sales-dashboard/data/sale.util';
 
 // Ventas y liquidaciones mock por medio de pago; el cruce por `orderId` lo hace
 // `shared/utils/cross-match.util.ts`.

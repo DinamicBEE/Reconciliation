@@ -5,6 +5,7 @@ import { es_ES, provideNzI18n } from 'ng-zorro-antd/i18n';
 import { NzOptionComponent, NzSelectComponent } from 'ng-zorro-antd/select';
 import { Observable, Subject, of, throwError } from 'rxjs';
 import { ACTIVE_COUNTRY, provideCountry } from '../../../core/country/active-country';
+import { MoneyPipe } from '../../../core/country/money.pipe';
 import { CatalogService } from '../../../core/services/catalog.service';
 import { CaptureRun, FolioRange, SalesApiService } from '../data/sales-api.service';
 import { CaptureHistory } from './capture-history';
@@ -54,6 +55,7 @@ describe('CaptureHistory', () => {
   let api: { captures: ReturnType<typeof vi.fn<(store: number, date: string) => Observable<CaptureRun[]>>> };
 
   const norm = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const money = (value: number) => norm(TestBed.runInInjectionContext(() => new MoneyPipe().transform(value)));
   // El drawer se pinta en el overlay del documento, fuera del host.
   const drawer = () => document.querySelector<HTMLElement>('.capture-history');
   const runRows = () => Array.from(drawer()!.querySelectorAll<HTMLTableRowElement>('tbody tr.ant-table-row'));
@@ -168,7 +170,7 @@ describe('CaptureHistory', () => {
       await setup();
       const [latest, older] = runRows().map(cellTexts);
 
-      expect(latest.slice(1, 9)).toEqual(['21/10/2026 02:00', 'Manual (usuario 15)', 'Completa', '11', '11', '4', '0', expect.stringContaining('1,100.00')]);
+      expect(latest.slice(1, 9)).toEqual(['21/10/2026 02:00', 'Manual (usuario 15)', 'Completa', '11', '11', '4', '0', money(1100)]);
       expect(older[2]).toBe('Captura nocturna');
     });
 

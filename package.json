@@ -4,9 +4,9 @@
   "scripts": {
     "ng": "ng",
     "start": "ng serve",
-    "start:co": "ng serve --configuration co",
+    "start:mx": "ng serve --configuration mx",
     "build": "ng build",
-    "build:co": "ng build --configuration production,co",
+    "build:mx": "ng build --configuration production,mx",
     "watch": "ng build --watch --configuration development",
     "test": "ng test",
     "test:ci": "ng test --watch=false",

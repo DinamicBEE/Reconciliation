@@ -335,9 +335,9 @@ describe('SalesDashboard', () => {
       expect(status).toBe('Conciliado');
       // Factura de un backend sin estado de integración.
       expect(netsuite).toBe('—');
-      expect(subtotal).toContain('100.00');
-      expect(taxes).toContain('16.00');
-      expect(total).toContain('116.00');
+      const money = (value: number) =>
+        (TestBed.runInInjectionContext(() => new MoneyPipe().transform(value)) ?? '').replace(/\s+/g, ' ').trim();
+      expect([subtotal, taxes, total]).toEqual([money(100), money(16), money(116)]);
     });
 
     it('marca las notas crédito y cubre los datos ausentes', async () => {

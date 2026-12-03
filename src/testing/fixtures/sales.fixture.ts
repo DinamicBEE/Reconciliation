@@ -1,8 +1,8 @@
-import { MatchStatus, TenderMedia } from '../../../shared/models/reconciliation-item.model';
-import { ACTIVE_COUNTRY } from '../../../core/country/active-country';
-import { CountryProfile } from '../../../core/country/country.model';
-import { ElectronicInvoice, Sale, SaleCustomer, Store } from '../../../shared/models/sale.model';
-import { saleTotal } from './sale.util';
+import { MatchStatus, TenderMedia } from '../../app/shared/models/reconciliation-item.model';
+import { ACTIVE_COUNTRY } from '../../app/core/country/active-country';
+import { CountryProfile } from '../../app/core/country/country.model';
+import { ElectronicInvoice, Sale, SaleCustomer, Store } from '../../app/shared/models/sale.model';
+import { saleTotal } from '../../app/features/sales-dashboard/data/sale.util';
 
 // Id 1: única subsidiaria sembrada en el backend; todas las ventas del mock le pertenecen.
 const DEFAULT_SUBSIDIARIA_ID = 1;

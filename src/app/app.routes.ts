@@ -61,13 +61,6 @@ export const routes: Routes = [
           ),
       },
       {
-        path: 'conciliacion/:tenderMedia/diferencias/:orderId',
-        canActivate: [permissionGuard],
-        data: { permission: 'view_reconciliation', title: 'Gestión de diferencias', parent: { label: 'Conciliación bancaria', path: '/conciliacion' } },
-        loadComponent: () =>
-          import('./features/difference-management/difference-management').then((m) => m.DifferenceManagement),
-      },
-      {
         // Sin `data.permission`: solo lectura para cualquier usuario autenticado (CU2 del DED; el back no pide permiso).
         path: 'catalogos',
         loadComponent: () => import('./features/catalogs/catalogs').then((m) => m.Catalogs),

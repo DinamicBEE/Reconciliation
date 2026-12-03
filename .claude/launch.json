@@ -25,14 +25,14 @@
       "port": 4200
     },
     {
-      "name": "conciliation-dev-co",
+      "name": "conciliation-dev-mx",
       "runtimeExecutable": "pnpm",
       "runtimeArgs": [
         "exec",
         "ng",
         "serve",
         "--configuration",
-        "co",
+        "mx",
         "--port",
         "4202"
       ],

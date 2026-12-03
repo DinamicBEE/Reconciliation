@@ -93,7 +93,7 @@ Código: `user-management.model.ts` (`MANAGER_PERMISSION`, campos de organizaci�
   proveedor por componente perdería el estado al navegar entre ellas. Los servicios de un solo
   árbol de pantalla (`SalesDashboardService`, `ReconciliationService`) sí se proveen en el
   componente.
-- **Estado.** El registro (`usersSignal`) arranca de `MOCK_USERS` y se reconcilia con el backend
+- **Estado.** El registro (`usersSignal`) arranca vacío y se llena con el backend
   (ver [#sincronizacion-con-backend](#sincronizacion-con-backend)). Búsqueda, filtros y selección
   son estado de la pantalla de lista y solo se escriben con métodos (ADR-0002, punto 4).
 - **Sesión.** `currentAppUser` vincula la sesión con el registro por correo (`AuthUser.username`),
@@ -131,7 +131,7 @@ Código: `user-management.service.ts` (`syncFromBackend`, `fetchAndInsertUser`,
 
 `POST /users` (CU6 pasos 1-2). El backend genera `id`, roles y permisos efectivos (copia de los
 defaults de los roles) y `temporaryPassword`; el front no genera nada salvo el id local `uXXXX`
-(mínimo 4 dígitos, mayor que cualquiera de `MOCK_USERS`).
+(4 dígitos, consecutivo desde `u0001` en el orden en que llegan las cuentas).
 
 - `roleIds` solo se respeta si quien da de alta tiene `manage_roles` (claim `permissions` del JWT,
   no por rol); si no, 403 `ROLE_ASSIGNMENT_FORBIDDEN`.
@@ -275,27 +275,11 @@ Código: `src/app/features/user-management/data/audit-log.service.ts`,
 `user-management.model.ts` (`AuditAction`, `AuditLogEntry`, `auditActionLabel`).
 
 <a id="datos-mock"></a>
-## Mock de usuarios: semilla, cuentas demo y puente a ids del backend
+## Sin usuarios mock (fixture solo de pruebas)
 
-`MOCK_USERS` es el punto de partida del registro local; la sincronización con el backend lo
-corrige (ver [#sincronizacion-con-backend](#sincronizacion-con-backend)). Invariantes:
+La app no trae usuarios de ejemplo: la lista y el detalle muestran solo lo que devuelve `/users`.
+`MOCK_USERS` (26 cuentas) se conserva solo para las pruebas
+unitarias, fuera del bundle (`tsconfig.app.json` excluye `src/testing/**`). Las cuentas de
+desarrollo del back local están en `dev-env/seed-demo-users.sql`; el login ya no las muestra.
 
-- **26 cuentas** (`u0001`–`u0008`, `u0010`–`u0027`; `u0009` no existe), todas sembradas también en
-  el backend. `BACKEND_USER_ID` es el puente a su `app_user.id`; si se re-siembra el backend, hay
-  que actualizarlo. Un usuario creado después recibe su `backendUserId` en la respuesta del alta.
-- **Cuentas demo** de login: `u0001`, `u0006`, `u0011`, `u0018` y `u0027` (Costos, el único con ese
-  rol). Su `email` es el puente hacia la sesión (`findUserByEmail`), así que debe coincidir con lo
-  sembrado en coctel-del-mar.
-- **Variedad deliberada**: roles, estados, último acceso (incluido "nunca") y campos de seguridad.
-  `u0005`, `u0007`, `u0022` y `u0027` no tienen foto (caso iniciales + color). Desde `u0010` son relleno para probar
-  paginación de la lista (`nzPageSize=10`, 3 páginas con la última parcial).
-- **`mustChangePassword`** es `false` salvo en `u0018`, para probar el primer inicio de sesión con
-  una sola cuenta demo.
-- **Campos derivados**: datos personales adicionales, ID de empleado y fechas de contrato salen de
-  `extraProfileFields` por índice (determinista, no `Math.random`, para que no cambien entre
-  recargas). La contratación coincide con la fecha de alta; uno de cada siete tiene fin de contrato.
-- **Sin valores mock**: organización (subsidiarias, ubicaciones y catálogos del Core) y
-  `temporaryPassword`. Las subsidiarias y ubicaciones llegan con `GET /users`; el resto con
-  `GET /users/{id}` en el detalle. `lockedUntil` es siempre `null`.
-
-Código: `src/app/features/user-management/data/user-management-mock.data.ts`.
+Código: `src/testing/fixtures/users.fixture.ts`.

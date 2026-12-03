@@ -2,7 +2,7 @@ import { Injectable, WritableSignal, signal } from '@angular/core';
 import { TestBed } from '@angular/core/testing';
 import { Observable, Subject, throwError } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
-import { MOCK_RECONCILIATION_RUNS } from './reconciliation-runs.mock-data';
+import { MOCK_RECONCILIATION_RUNS } from '../../../../testing/fixtures/reconciliation-runs.fixture';
 import { ReconciliationRunsStore } from './reconciliation-runs.store';
 import { REVERSAL_DELAY_MS, UnreconcileService } from './unreconcile.service';
 

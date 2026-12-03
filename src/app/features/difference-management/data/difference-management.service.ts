@@ -1,9 +1,6 @@
 import { Injectable, Signal, computed, inject, linkedSignal, signal, untracked } from '@angular/core';
-import { SettlementTransaction, TenderMedia, TransactionMatch } from '../../../shared/models/reconciliation-item.model';
-import { MOCK_SALES, MOCK_SETTLEMENTS } from '../../../shared/mock-data/sales-settlements.mock-data';
-import { crossMatchTransactions } from '../../../shared/utils/cross-match.util';
+import { SettlementTransaction, TenderMedia } from '../../../shared/models/reconciliation-item.model';
 import { ResolvedMatchesStore } from '../../../shared/data/resolved-matches.store';
-import { findMatchCandidates } from './candidate-match.util';
 import { MatchCandidate, MatchOrigin } from './difference-management.model';
 
 /** Payload que se enviaría al backend al confirmar el match de una orden. */
@@ -19,23 +16,23 @@ function round2(value: number): number {
 }
 
 /**
- * Estado de la resolución manual de una orden: candidatos, selección, nota y guardado.
+ * Estado de la resolución manual de una línea: candidatos, selección, nota y guardado.
  *
- * @remarks Se provee en el componente; el estado se reinicia al cambiar de orden.
+ * @remarks Se provee en el componente; los candidatos salen del back (`bindSeed`) y del CSV importado.
  * @see docs/codigo/diferencias.md#pantalla
  */
 @Injectable()
 export class DifferenceManagementService {
   private readonly resolvedMatches = inject(ResolvedMatchesStore);
 
-  // Signals de la ruta entregados una vez por `bindOrder`; todo se deriva de ellos (ADR-0002, punto 6).
+  // Signals de la línea entregados una vez por `bindOrder`; todo se deriva de ellos (ADR-0002, punto 6).
   private readonly source = signal<{ tenderMedia: Signal<TenderMedia | null>; orderId: Signal<string | null> } | null>(null);
   private readonly tenderMediaSignal = computed(() => this.source()?.tenderMedia() ?? null);
   private readonly orderIdSignal = computed(() => this.source()?.orderId() ?? null);
   // Cambia solo al pasar a otra orden: reinicia la sesión de resolución.
   private readonly orderKey = computed(() => `${this.tenderMediaSignal() ?? ''}|${this.orderIdSignal() ?? ''}`);
 
-  // Liquidaciones que la pantalla trae ya elegidas y las sugeridas aparte (`bindSeed`): reemplazan al pool.
+  // Movimientos que el back trae ya vinculados (`selected`) y los sugeridos aparte (`suggested`).
   private readonly seed = signal<{ selected: Signal<SettlementTransaction[]>; suggested: Signal<SettlementTransaction[]> } | null>(null);
   private readonly seeded = computed(() => this.seed()?.selected() ?? []);
   private readonly selectionKey = computed(() => `${this.orderKey()}|${this.seeded().map((s) => s.id).join(',')}`);
@@ -45,19 +42,10 @@ export class DifferenceManagementService {
     computation: () => [],
   });
 
-  // settlement.id -> origen; solo guarda las seleccionadas. Con `amount_mismatch`
-  // arranca con la liquidación sugerida por el motor.
+  // settlement.id -> origen; solo guarda las seleccionadas. Arranca con lo que el back ya vinculó.
   private readonly selection = linkedSignal<string, Map<string, MatchOrigin>>({
     source: this.selectionKey,
-    computation: () => {
-      const seeded = untracked(() => this.seeded());
-      if (seeded.length > 0) return new Map(seeded.map((s) => [s.id, 'backend' as MatchOrigin]));
-      const tenderMedia = this.tenderMediaSignal();
-      const orderId = this.orderIdSignal();
-      const order = tenderMedia && orderId ? (this.crossMatchFor(tenderMedia).find((m) => m.orderId === orderId) ?? null) : null;
-      const suggestedId = order?.status === 'amount_mismatch' ? (order.settlement?.id ?? null) : null;
-      return suggestedId ? new Map([[suggestedId, 'backend']]) : new Map();
-    },
+    computation: () => new Map(untracked(() => this.seeded()).map((s) => [s.id, 'backend' as MatchOrigin])),
   });
 
   private readonly noteState = linkedSignal<string, string>({ source: this.orderKey, computation: () => '' });
@@ -69,58 +57,25 @@ export class DifferenceManagementService {
   /** Liquidaciones importadas por CSV en esta sesión. */
   readonly importedCount = computed(() => this.importedSettlements().length);
 
-  /**
-   * Orden en pantalla, calculada con el mismo motor de cruce que "Detalle por tender media".
-   *
-   * @see docs/codigo/conciliacion.md#cruce-de-transacciones
-   */
-  readonly order = computed<TransactionMatch | null>(() => {
-    const tenderMedia = this.tenderMediaSignal();
-    const orderId = this.orderIdSignal();
-    if (!tenderMedia || !orderId) return null;
-    return this.crossMatchFor(tenderMedia).find((m) => m.orderId === orderId) ?? null;
-  });
-
-  // Liquidaciones del tender, sin las de órdenes ya cruzadas limpiamente, más las importadas por CSV.
-  // Ver docs/codigo/diferencias.md#candidatos
-  private readonly candidatePool = computed<SettlementTransaction[]>(() => {
-    const tenderMedia = this.tenderMediaSignal();
-    if (!tenderMedia) return [];
-
-    // Por `orderId`: una orden puede liquidarse en varios depósitos y todos quedan fuera.
-    const cleanlyMatchedOrderIds = new Set(
-      this.crossMatchFor(tenderMedia)
-        .filter((m) => m.status === 'matched')
-        .map((m) => m.orderId),
-    );
-
-    return [
-      ...MOCK_SETTLEMENTS[tenderMedia].filter((s) => !cleanlyMatchedOrderIds.has(s.orderId)),
-      ...this.importedSettlements(),
-    ];
-  });
-
+  /** Vinculadas por el back primero, luego las sugeridas y al final las importadas por CSV, sin repetir. */
   readonly candidates = computed<MatchCandidate[]>(() => {
-    const seed = this.seed();
-    if (seed) {
-      const selectedIds = new Set(this.seeded().map((s) => s.id));
-      return [
-        ...this.seeded().map((settlement) => ({ settlement, suggestedByBackend: true })),
-        ...seed
-          .suggested()
-          .filter((s) => !selectedIds.has(s.id))
-          .map((settlement) => ({ settlement, suggestedByBackend: false })),
-      ];
-    }
-    const order = this.order();
-    if (!order?.sale) return [];
-    return findMatchCandidates(order.sale, this.candidatePool(), order.settlement?.id ?? null);
+    const seen = new Set<string>();
+    const result: MatchCandidate[] = [];
+    const push = (settlement: SettlementTransaction, suggestedByBackend: boolean) => {
+      if (seen.has(settlement.id)) return;
+      seen.add(settlement.id);
+      result.push({ settlement, suggestedByBackend });
+    };
+    this.seeded().forEach((s) => push(s, true));
+    (this.seed()?.suggested() ?? []).forEach((s) => push(s, false));
+    this.importedSettlements().forEach((s) => push(s, false));
+    return result;
   });
 
   readonly selectedCount = computed(() => this.selection().size);
   readonly canSave = computed(() => this.selectedCount() > 0 && this.note().trim().length > 0);
 
-  /** Suma en vivo de las liquidaciones seleccionadas (no el `settlement` original de la orden). */
+  /** Suma en vivo de las liquidaciones seleccionadas. */
   readonly selectedSettledAmount = computed(() => {
     const selectedIds = this.selection();
     let sum = 0;
@@ -130,14 +85,8 @@ export class DifferenceManagementService {
     return round2(sum);
   });
 
-  readonly selectedDifference = computed(() => round2((this.order()?.sale?.amount ?? 0) - this.selectedSettledAmount()));
-
-  private crossMatchFor(tenderMedia: TenderMedia): TransactionMatch[] {
-    return crossMatchTransactions(MOCK_SALES[tenderMedia], MOCK_SETTLEMENTS[tenderMedia]);
-  }
-
   /**
-   * Conecta el servicio a los signals de la ruta; el componente lo llama una vez en su constructor.
+   * Conecta el servicio a los signals de la línea; el componente lo llama una vez en su constructor.
    *
    * @remarks Al cambiar de orden, importados, nota y selección se reinician (`linkedSignal` sobre la orden).
    */
@@ -186,22 +135,22 @@ export class DifferenceManagementService {
   /**
    * Arma el payload del match y lo registra en {@link ResolvedMatchesStore}; no llama al backend.
    *
-   * @returns El payload, o `null` si no hay orden o `canSave` es falso.
+   * @returns El payload, o `null` si falta la orden o `canSave` es falso.
    * @see docs/codigo/diferencias.md#guardado
    */
   save(): SaveResult | null {
-    const order = this.order();
+    const orderId = this.orderIdSignal();
     const tenderMedia = this.tenderMediaSignal();
-    if (!order || !tenderMedia || !this.canSave()) return null;
+    if (!orderId || !tenderMedia || !this.canSave()) return null;
 
     const result: SaveResult = {
-      orderId: order.orderId,
+      orderId,
       matchedSettlementIds: [...this.selection().keys()],
       settledAmount: this.selectedSettledAmount(),
       note: this.note().trim(),
     };
 
-    this.resolvedMatches.resolve(tenderMedia, order.orderId, {
+    this.resolvedMatches.resolve(tenderMedia, orderId, {
       settledAmount: result.settledAmount,
       matchedSettlementIds: result.matchedSettlementIds,
       note: result.note,

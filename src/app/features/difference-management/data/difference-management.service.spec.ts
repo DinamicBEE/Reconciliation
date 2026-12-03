@@ -2,7 +2,6 @@ import { TestBed } from '@angular/core/testing';
 import { signal } from '@angular/core';
 import { SettlementTransaction, TenderMedia } from '../../../shared/models/reconciliation-item.model';
 import { ResolvedMatchesStore } from '../../../shared/data/resolved-matches.store';
-import { MOCK_SETTLEMENTS } from '../../../shared/mock-data/sales-settlements.mock-data';
 import { DifferenceManagementService } from './difference-management.service';
 
 const imported = (n: number): SettlementTransaction => ({
@@ -31,14 +30,43 @@ describe('DifferenceManagementService (importación y errores)', () => {
     expect(service.importErrors()).toEqual([]);
   });
 
-  it('importSettlements acumula las filas y suma al contador y a los candidatos', () => {
-    const before = service.candidates().length;
+  it('sin semilla no hay candidatos ni selección', () => {
+    expect(service.candidates()).toEqual([]);
+    expect(service.selectedCount()).toBe(0);
+    expect(service.selectedSettledAmount()).toBe(0);
+  });
 
+  it('importSettlements acumula las filas como candidatos sin seleccionar', () => {
     service.importSettlements([imported(1), imported(2)]);
     service.importSettlements([imported(3)]);
 
     expect(service.importedCount()).toBe(3);
-    expect(service.candidates().length).toBe(before + 3);
+    expect(service.candidates().map((c) => [c.settlement.id, c.suggestedByBackend])).toEqual([
+      ['IMP-1', false],
+      ['IMP-2', false],
+      ['IMP-3', false],
+    ]);
+    expect(service.selectedCount()).toBe(0);
+  });
+
+  it('una importada seleccionada queda como "manual" y suma su monto', () => {
+    service.importSettlements([imported(1), imported(2)]);
+    service.toggleCandidate('IMP-2');
+
+    expect(service.originOf('IMP-2')).toBe('manual');
+    expect(service.selectedSettledAmount()).toBe(200);
+  });
+
+  it('save devuelve null mientras canSave sea falso', () => {
+    service.importSettlements([imported(1)]);
+    service.setNote('Pago verificado');
+    expect(service.canSave()).toBe(false);
+    expect(service.save()).toBeNull();
+
+    service.toggleCandidate('IMP-1');
+    service.setNote('   ');
+    expect(service.canSave()).toBe(false);
+    expect(service.save()).toBeNull();
   });
 
   it('setImportErrors reemplaza los errores de la última importación', () => {
@@ -75,7 +103,6 @@ describe('DifferenceManagementService (con semilla: bindSeed)', () => {
   });
   const SELECTED = [seeded('B1', 300), seeded('B2', 200)];
   const SUGGESTED = [seeded('C1', 50), seeded('C2', 25.5), seeded('C3', 10)];
-  const poolIds = new Set(MOCK_SETTLEMENTS['efectivo'].map((s) => s.id));
 
   let service: DifferenceManagementService;
   let orderId: ReturnType<typeof signal<string | null>>;
@@ -102,15 +129,9 @@ describe('DifferenceManagementService (con semilla: bindSeed)', () => {
     ]);
   });
 
-  it('no usa el pool de liquidaciones: solo aparecen las sembradas', () => {
-    expect(service.candidates().every((c) => !poolIds.has(c.settlement.id))).toBe(true);
-    expect(service.candidates()).toHaveLength(5);
-  });
-
-  it('no exige una venta: con una orden inexistente la lista sembrada igual aparece', () => {
+  it('con cualquier referencia de orden la lista sembrada igual aparece', () => {
     orderId.set('NO-EXISTE');
 
-    expect(service.order()).toBeNull();
     expect(service.candidates()).toHaveLength(5);
   });
 
@@ -126,11 +147,8 @@ describe('DifferenceManagementService (con semilla: bindSeed)', () => {
     }
   });
 
-  it('selectedSettledAmount es la suma de las seleccionadas y selectedDifference parte del monto de la venta', () => {
-    const sale = service.order()!.sale!.amount;
-
+  it('selectedSettledAmount es la suma de las seleccionadas', () => {
     expect(service.selectedSettledAmount()).toBe(500);
-    expect(service.selectedDifference()).toBe(Math.round((sale - 500) * 100) / 100);
   });
 
   it('agregar una sugerida la selecciona como "manual" y suma su monto', () => {
@@ -253,10 +271,36 @@ describe('DifferenceManagementService (con semilla: bindSeed)', () => {
     expect(bare.selectedSettledAmount()).toBe(0);
   });
 
-  it('la importación por CSV no agrega candidatos mientras haya semilla', () => {
-    service.importSettlements([imported(1)]);
+  it('las importadas por CSV van al final, sin repetir ids ya sembrados', () => {
+    service.importSettlements([imported(1), SELECTED[0], SUGGESTED[1]]);
 
-    expect(service.importedCount()).toBe(1);
-    expect(service.candidates()).toHaveLength(5);
+    expect(service.importedCount()).toBe(3);
+    expect(service.candidates().map((c) => [c.settlement.id, c.suggestedByBackend])).toEqual([
+      ['B1', true],
+      ['B2', true],
+      ['C1', false],
+      ['C2', false],
+      ['C3', false],
+      ['IMP-1', false],
+    ]);
+    expect(service.selectedCount()).toBe(2);
+  });
+
+  it('save registra el match bajo el medio de pago y la orden enlazados', () => {
+    const store = TestBed.inject(ResolvedMatchesStore);
+    orderId.set('CORTE-0816-099');
+    service.setNote('Pago verificado');
+
+    expect(service.save()?.orderId).toBe('CORTE-0816-099');
+    expect(store.get('efectivo', 'CORTE-0816-099')?.settledAmount).toBe(500);
+    expect(store.get('efectivo', 'CORTE-0827-02')).toBeNull();
+  });
+
+  it('sin orden o sin medio de pago enlazados save devuelve null', () => {
+    orderId.set(null);
+    service.setNote('Pago verificado');
+
+    expect(service.canSave()).toBe(true);
+    expect(service.save()).toBeNull();
   });
 });

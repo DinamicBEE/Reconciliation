@@ -1,7 +1,7 @@
-import { MOCK_SALES, MOCK_SETTLEMENTS } from '../../../shared/mock-data/sales-settlements.mock-data';
-import { MatchStatus, TENDER_MEDIA_LABEL, TenderMedia, TransactionMatch } from '../../../shared/models/reconciliation-item.model';
-import { crossMatchTransactions } from '../../../shared/utils/cross-match.util';
-import { bankTotal } from './reconciliation-result.util';
+import { MOCK_SALES, MOCK_SETTLEMENTS } from './sales-settlements.fixture';
+import { MatchStatus, TENDER_MEDIA_LABEL, TenderMedia, TransactionMatch } from '../../app/shared/models/reconciliation-item.model';
+import { crossMatchTransactions } from '../../app/shared/utils/cross-match.util';
+import { bankTotal } from '../../app/features/reconciliation-dashboard/data/reconciliation-result.util';
 import {
   ReconciliationBankMovement,
   ReconciliationLineSide,
@@ -9,7 +9,7 @@ import {
   ReconciliationResultKpi,
   ReconciliationResultRow,
   ReconciliationResultStatus,
-} from './reconciliation-result.model';
+} from '../../app/features/reconciliation-dashboard/data/reconciliation-result.model';
 
 // Respuesta simulada del backend, armada con las mismas ventas y liquidaciones mock de la app.
 // Ver docs/codigo/conciliacion.md#envio-y-resultado

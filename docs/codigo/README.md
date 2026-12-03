@@ -238,7 +238,7 @@ ancla existente y lo que se movió no repite MASTER.md.
 | [`usuarios.md`](usuarios.md) | `features/user-management/data/**` (salvo roles), `status-chip/**` |
 | [`usuarios-pantallas.md`](usuarios-pantallas.md) | `user-list/**`, `user-detail/**`, `profile/**`, `user-audit/**` |
 | [`roles-y-permisos.md`](roles-y-permisos.md) | `roles-permissions/**`, `roles-api.service.ts`, `role-code.util.ts`, `shared/models/access.model.ts` |
-| [`ventas.md`](ventas.md) | `features/sales-dashboard/**`, `shared/models/sale.model.ts`, `shared/mock-data/**`, `sale-status-tag` |
+| [`ventas.md`](ventas.md) | `features/sales-dashboard/**`, `shared/models/sale.model.ts`, `src/testing/fixtures/**`, `sale-status-tag` |
 | [`catalogos.md`](catalogos.md) | `features/catalogs/**`, `core/services/catalog.service.ts`, `organization-catalog.service.ts`, `catalog-entry.model.ts` |
 | [`conciliacion.md`](conciliacion.md) | `features/reconciliation-dashboard/**`, `shared/data/**`, `cross-match.util.ts`, `reconciliation-item.model.ts`, tags de estado de cruce |
 | [`diferencias.md`](diferencias.md) | `features/difference-management/**` |

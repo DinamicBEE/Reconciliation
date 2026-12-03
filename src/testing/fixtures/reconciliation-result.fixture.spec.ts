@@ -1,7 +1,7 @@
-import { TENDER_MEDIA_LABEL } from '../../../shared/models/reconciliation-item.model';
-import { bankTotal } from './reconciliation-result.util';
-import { MOCK_RECONCILIATION_RESULT } from './reconciliation-result.mock-data';
-import { ReconciliationResultStatus } from './reconciliation-result.model';
+import { TENDER_MEDIA_LABEL } from '../../app/shared/models/reconciliation-item.model';
+import { bankTotal } from '../../app/features/reconciliation-dashboard/data/reconciliation-result.util';
+import { MOCK_RECONCILIATION_RESULT } from './reconciliation-result.fixture';
+import { ReconciliationResultStatus } from '../../app/features/reconciliation-dashboard/data/reconciliation-result.model';
 
 const { total, totals, kpis, rows } = MOCK_RECONCILIATION_RESULT;
 

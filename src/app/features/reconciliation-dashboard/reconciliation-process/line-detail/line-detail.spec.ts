@@ -8,6 +8,7 @@ import { ACTIVE_COUNTRY, provideCountry } from '../../../../core/country/active-
 import { MoneyPipe } from '../../../../core/country/money.pipe';
 import { PermissionKey } from '../../../../shared/models/access.model';
 import { SettlementTransaction } from '../../../../shared/models/reconciliation-item.model';
+import { ResolvedMatchesStore } from '../../../../shared/data/resolved-matches.store';
 import { DifferenceManagementService } from '../../../difference-management/data/difference-management.service';
 import {
   BankMatchCandidates,
@@ -19,7 +20,7 @@ import {
 } from '../../data/bank-report-api.service';
 import { BankStatementReader } from '../../data/bank-statement-reader.service';
 import { BankStatementResult } from '../../data/bank-statement.util';
-import { MOCK_RECONCILIATION_RESULT } from '../../data/reconciliation-result.mock-data';
+import { MOCK_RECONCILIATION_RESULT } from '../../../../../testing/fixtures/reconciliation-result.fixture';
 import { ReconciliationBankMovement, ReconciliationResultRow } from '../../data/reconciliation-result.model';
 import { bankTotal, movementFromSettlement } from '../../data/reconciliation-result.util';
 import { LINE_ACTION_LABEL, LineDetail, LineResolution } from './line-detail';
@@ -630,8 +631,10 @@ describe('LineDetail', () => {
     it('se enlaza a la orden de la línea (medio de pago y referencia)', async () => {
       await render(MISMATCH);
 
-      expect(service().order()?.orderId).toBe('CORTE-0827-02');
-      expect(service().order()?.tenderMedia).toBe('efectivo');
+      service().setNote(NOTE);
+
+      expect(service().save()?.orderId).toBe('CORTE-0827-02');
+      expect(TestBed.inject(ResolvedMatchesStore).get('efectivo', 'CORTE-0827-02')).not.toBeNull();
     });
 
     it('provee su propio servicio: no comparte el de otro detalle', async () => {
@@ -641,7 +644,8 @@ describe('LineDetail', () => {
       other.detectChanges();
 
       expect(other.debugElement.injector.get(DifferenceManagementService)).not.toBe(service());
-      expect(other.debugElement.injector.get(DifferenceManagementService).order()?.orderId).toBe('DIDI-041');
+      const otherIds = other.debugElement.injector.get(DifferenceManagementService).candidates().map((c) => c.settlement.id);
+      expect(otherIds).toEqual([...new Set([...SALE_ONLY.bank, ...SALE_ONLY.candidates].map((m) => m.id))]);
     });
 
     it('sin permiso "Confirmar ajuste" no se habilita aunque haya candidato y nota válida', async () => {
@@ -682,7 +686,8 @@ describe('LineDetail', () => {
     it('no se enlaza a ninguna orden simulada ni siembra liquidaciones', async () => {
       await render(BANK_ROW);
 
-      expect(service().order()).toBeNull();
+      service().setNote(NOTE);
+      expect(service().save()).toBeNull();
       expect(service().candidates()).toEqual([]);
       expect(service().selectedCount()).toBe(0);
     });

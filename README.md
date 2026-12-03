@@ -24,7 +24,7 @@ Para levantar la pila (sin tocar el repo del backend) y sembrar las 26 cuentas d
 powershell -ExecutionPolicy Bypass -File dev-env/levantar-backend.ps1
 ```
 
-Detalle en `dev-env/` (`.env.example`, `seed-demo-users.sql`). Cuentas de desarrollo: ver la pantalla de login.
+Detalle en `dev-env/` (`.env.example`, `seed-demo-users.sql`). Las cuentas de desarrollo están en `dev-env/seed-demo-users.sql` (no se muestran en el login).
 
 ## Despliegue en Vercel
 
@@ -32,7 +32,7 @@ En Vercel el portal y el Gateway son orígenes distintos, así que el portal nec
 Gateway y el Gateway debe autorizar el dominio del portal por CORS:
 
 1. Variable de entorno del proyecto en Vercel: `API_URL=https://<gateway>` (sin `/` final).
-2. Build Command: `node scripts/set-api-url.mjs && pnpm build` (Colombia: `... && pnpm build:co`).
+2. Build Command: `node scripts/set-api-url.mjs && pnpm build` (Colombia, por defecto; México: `... && pnpm build:mx`).
 3. En el Gateway: `CORS_ALLOWED_ORIGINS=https://<tu-proyecto>.vercel.app` (solo el dominio del portal).
 
 Sin `API_URL` el portal queda con rutas relativas y las llamadas a `/auth/...` caerían en el rewrite a `index.html`

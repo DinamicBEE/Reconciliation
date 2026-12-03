@@ -38,12 +38,12 @@ Código: `src/app/app.config.ts`, `src/main.ts`, `src/index.html`, `src/app/app.
     de entorno `API_URL` antes de compilar y reescribe `api-url.ts` en la copia del build (README
     del repo, "Despliegue en Vercel"). El dominio del portal debe estar en
     `CORS_ALLOWED_ORIGINS` del Gateway.
-- `environment.country` es el país de trabajo (`'MX' | 'CO'`). `environment.ts` es México (por
-  defecto); la configuración de build `co` de `angular.json` lo reemplaza por
-  `environment.co.ts` (`pnpm start:co`, `pnpm build:co`). Ambos usan el mismo `apiUrl`: el Gateway
-  es el mismo y solo cambia el país.
+- `environment.country` es el país de trabajo (`'MX' | 'CO'`). `environment.ts` es Colombia (por
+  defecto: `pnpm start`, `pnpm build`); la configuración de build `mx` de `angular.json` lo reemplaza
+  por `environment.mx.ts` (`pnpm start:mx`, `pnpm build:mx`). Ambos usan el mismo `apiUrl`: el
+  Gateway es el mismo y solo cambia el país.
 
-Código: `src/environments/environment.ts`, `environment.co.ts`, `api-url.ts`
+Código: `src/environments/environment.ts`, `environment.mx.ts`, `api-url.ts`
 (lo escribe `scripts/set-api-url.mjs` en el despliegue).
 
 <a id="rutas"></a>
@@ -62,7 +62,6 @@ Código: `src/environments/environment.ts`, `environment.co.ts`, `api-url.ts`
 | `conciliacion` | `view_reconciliation` | |
 | `conciliacion/:runId` | `view_reconciliation` | Comparativa POS vs. banco de una conciliación (id `CON-0001`, ver `ReconciliationRunsStore`) |
 | `conciliacion/:runId/proceso` | `import_settlements` + `match_reconciliation` | Proceso en 3 pasos; `confirmLeaveGuard` pide confirmar al salir con un archivo cargado |
-| `conciliacion/:tenderMedia/diferencias/:orderId` | `view_reconciliation` | Cuatro segmentos: no choca con las de dos y tres |
 | `catalogos` | — | Solo lectura para cualquier usuario autenticado (CU2 del DED); el backend no pide permiso ([catalogos.md](catalogos.md#pantalla-catalogos-cargados)) |
 | `perfil` | — | Abierta a cualquier usuario autenticado |
 | `gestion-de-roles`, `/nuevo`, `/:code` | `manage_roles` | Por permiso, no por rol: un DEV limpio no tiene roles y el backend pide `manage_roles` para administrarlos. |
@@ -83,7 +82,7 @@ Código: `src/app/app.routes.ts`.
   error que detiene el arranque con un mensaje claro, en vez de dejar la app a medias con textos o
   impuestos de otro país.
 - Dos accesos al mismo objeto: `ACTIVE_COUNTRY` para funciones puras y datos mock sin DI (p. ej.
-  `saleTaxAmount`, comprobantes de `sales-mock.data.ts`) y el token `COUNTRY_PROFILE` para
+  `saleTaxAmount`, fixtures de `src/testing/`) y el token `COUNTRY_PROFILE` para
   componentes y servicios.
 - `provideCountry()` registra el locale, provee `COUNTRY_PROFILE`, `LOCALE_ID` y
   `DEFAULT_CURRENCY_CODE`, y marca `<html lang>` con el locale activo.

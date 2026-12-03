@@ -49,8 +49,8 @@ backend en el login y en `GET /auth/me`.
   y no se hacen migraciones masivas sin petición explícita.
 - Es una SPA servida como estáticos (Vercel, `vercel.json` con rewrite a `index.html`). **No hay
   SSR** y no se requiere: es un portal autenticado e interno, sin necesidad de SEO.
-- Dos países con el mismo código: `environment.country` (`MX` | `CO`) elegido en build
-  (`build:co` / `start:co`).
+- Dos países con el mismo código: `environment.country` (`MX` | `CO`) elegido en build. Colombia
+  es el país por defecto (`build` / `start`); México usa `build:mx` / `start:mx`.
 
 **Objetivos de la arquitectura:** terminar la transición de mocks a endpoints reales sin romper
 pantallas; mantener límites claros entre sesión/acceso, features y piezas compartidas; pruebas de
@@ -94,7 +94,6 @@ src/app/
 └── shared/
     ├── components/     # tags de estado, sparkline, radial-progress
     ├── data/           # ResolvedMatchesStore, ReconciliationOverridesStore (root, en memoria)
-    ├── mock-data/      # datasets mock usados por 2+ features
     ├── models/ utils/ styles/
 ```
 
@@ -106,13 +105,13 @@ completa con reglas de dependencias (§4).
 | Feature / pieza | Fuente de datos (observado) | Notas |
 |---|---|---|
 | `auth` | **Real**: `/auth/login`, `/auth/refresh`, `/auth/logout`, `/auth/me`, cambio de contraseña | Sesión (tokens incluidos) en `sessionStorage` (`auth.service.ts`) |
-| `user-management` | **Mixto**: `/users/**` y `/audit-log` reales (vía `UsersApiService` y `AuditLogService`), pero `UserManagementService` arranca de `MOCK_USERS`; `UserManagementService.currentAppUser` vincula la sesión a ese registro por email | Recarga dura pierde los cambios locales (MASTER, deuda #7) |
+| `user-management` | **Mixto**: `/users/**` y `/audit-log` reales (vía `UsersApiService` y `AuditLogService`), y `UserManagementService` arranca vacío y se llena con `GET /users`; `currentAppUser` vincula la sesión a ese registro por email | Recarga dura pierde los cambios locales (MASTER, deuda #7) |
 | `user-management/roles-permissions` | **Real**: `POST/GET/PATCH/DELETE /roles` (`RolesApiService`); `GET /roles` y `GET /permissions` vía `core/auth/access-catalog.service.ts` | Último commit (`bb0551e`) |
 | `core/services/organization-catalog.service.ts` | **Real**: `/catalogs/{subsidiarias,ubicaciones,cargos,puestos,departamentos,areas}` | |
-| `sales-dashboard` | **Real**: `GET /sales` (paginación en servidor) + catálogos de medio de pago y estado | Detalle (`GET /sales/{id}`) y reproceso sin backend; `sales-mock.data.ts` sigue existiendo porque alimenta el mock de conciliación |
+| `sales-dashboard` | **Real**: `GET /sales` (paginación en servidor) + catálogos de medio de pago y estado | Sin datos mock; los fixtures de ventas viven en `src/testing/fixtures/` solo para pruebas |
 | `catalogs` (pantalla "Catálogos cargados") | **Mock**: `MOCK_CATALOGS`, `country-catalogs.{mx,co}.ts` | |
 | `reconciliation-dashboard` | **Mock**: `shared/mock-data/*`, tendencias y cuentas bancarias mock; importación bancaria en memoria | Endpoints `/reconciliation/**`, `/bank-accounts`, `/bank-imports` listados en `docs/api-endpoints.csv`, aún no disponibles |
-| `difference-management` | **Mock** + CSV importado en memoria | Matches confirmados viven en `ResolvedMatchesStore` (root, se pierden al recargar) |
+| `difference-management` | **Real** (movimientos que trae el back en la línea) + CSV importado en memoria; solo dentro del detalle de línea | Matches confirmados viven en `ResolvedMatchesStore` (root, se pierden al recargar) |
 | `user-management/profile` | **Mixto** (sesión real + registro de `user-management`) | |
 
 ### 2.4 Hallazgos principales del estado actual
@@ -375,13 +374,12 @@ Toda vista que carga datos contempla: **cargando** (`nzLoading` en tabla o skele
 
 ### 8.5 Configuración y país
 
-- `environment.ts` / `environment.co.ts` con `fileReplacements`; `api-url.ts` lo genera el build.
+- `environment.ts` (Colombia, por defecto) / `environment.mx.ts` con `fileReplacements`; `api-url.ts` lo genera el build.
   No agregar secretos: todo lo que está en `environments/` termina en el bundle público.
 - País: `provideCountry()` fija `LOCALE_ID`, moneda y vocabulario; las diferencias MX/CO se expresan
   en `core/country/country-profiles.ts`, no con condicionales en las pantallas.
-- **Mocks:** viven solo en `data/*-mock.data.ts` o `shared/mock-data/`, importados únicamente por el
-  servicio de estado de la feature que aún no tiene backend. Al conectar el endpoint, se borra el
-  mock y cualquier "puente" (p. ej. mapeos por nombre), en el mismo PR o el siguiente.
+- **Sin mocks en `main`:** la app no trae datos de ejemplo. Los datos de prueba viven en
+  `src/testing/fixtures/`, que solo importan los specs y que `tsconfig.app.json` excluye del build.
 
 ---
 
@@ -505,7 +503,7 @@ formato Prettier sin cambios, lint sin errores, y E2E de humo cuando exista.
 - Puerta de revisión: `pnpm lint:comments` (detector de `docs/codigo/README.md` §10) no debe
   sumar hallazgos en un PR (objetivo: 0). Cuando se incorpore lint (tabla de arriba), evaluar automatizarlo.
 
-**Despliegue:** Vercel con `node scripts/set-api-url.mjs && pnpm build` (o `build:co`). El dominio
+**Despliegue:** Vercel con `node scripts/set-api-url.mjs && pnpm build` (Colombia; `build:mx` para México). El dominio
 del portal debe estar en `CORS_ALLOWED_ORIGINS` del Gateway.
 
 ---
@@ -625,7 +623,7 @@ Cada paso es independiente y pequeño. No se reestructura todo el repositorio de
 | 5 (corto) | Cabeceras de seguridad en `vercel.json` (R4) | Mitiga XSS/clickjacking | Riesgo: CSP demasiado estricta rompe fuentes/Gateway; probar en preview | Cabeceras en preview de Vercel |
 | 6 (medio) — **hecho** | Extraer clientes HTTP de `AuthService` (H5) y mover sesión + control de acceso a `core/auth/` (H4, ADR-0001) | Rompe ciclos, `core` deja de depender de features | Mover archivos y actualizar imports; riesgo medio, mecánico | Build, `test:ci`, E2E del paso 3 |
 | 7 (medio) | Conectar `/reconciliation/**`, `/bank-*` cuando el backend los publique; retirar `shared/mock-data` y los stores en memoria | Datos reales; elimina H7 | Por endpoint (§14.2) | Pruebas de api-service + E2E con `page.route` |
-| 8 (medio) | `UserManagementService` sin `MOCK_USERS`; sesión resuelta solo con datos del backend | Elimina estado mixto | Depende de que `/users` cubra todos los campos de la UI | Recargas duras sin pérdida de datos |
+| 8 (medio) — **hecho en `main`** | `UserManagementService` sin `MOCK_USERS`; sesión resuelta solo con datos del backend | Elimina estado mixto | Depende de que `/users` cubra todos los campos de la UI | Recargas duras sin pérdida de datos |
 | 9 (cuando aplique) | Migrar decisiones por rol a permisos (R5) | Consistencia con backend | Depende del backend | Pruebas de guard |
 | 10 (opcional) | Dividir `user-detail` en subcomponentes por pestaña; bajar budgets de estilos | Mantenibilidad | Riesgo medio por tamaño; hacerlo con E2E presente | Build sin warnings, E2E |
 
