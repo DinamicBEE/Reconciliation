@@ -34,8 +34,8 @@ Código: `src/app/app.config.ts`, `src/main.ts`, `src/index.html`, `src/app/app.
     configurable con `GATEWAY_URL`). Para el navegador es el mismo origen y no depende del CORS del
     Gateway.
   - **Producción** (p. ej. Vercel): portal y Gateway son orígenes distintos y hace falta la URL
-    absoluta, sin `/` final. No se escribe a mano: `scripts/set-api-url.mjs` la toma de la variable
-    de entorno `API_URL` antes de compilar y reescribe `api-url.ts` en la copia del build (README
+    absoluta, sin `/` final. No se escribe a mano: `scripts/set-api-url.mjs` (lo corren `pnpm build` y
+    `pnpm build:mx`) la toma de la variable de entorno `API_URL` antes de compilar y reescribe `api-url.ts` en la copia del build (README
     del repo, "Despliegue en Vercel"). El dominio del portal debe estar en
     `CORS_ALLOWED_ORIGINS` del Gateway.
 - `environment.country` es el país de trabajo (`'MX' | 'CO'`). `environment.ts` es Colombia (por

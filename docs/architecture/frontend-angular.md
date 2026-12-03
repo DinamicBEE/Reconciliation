@@ -503,7 +503,7 @@ formato Prettier sin cambios, lint sin errores, y E2E de humo cuando exista.
 - Puerta de revisión: `pnpm lint:comments` (detector de `docs/codigo/README.md` §10) no debe
   sumar hallazgos en un PR (objetivo: 0). Cuando se incorpore lint (tabla de arriba), evaluar automatizarlo.
 
-**Despliegue:** Vercel con `node scripts/set-api-url.mjs && pnpm build` (Colombia; `build:mx` para México). El dominio
+**Despliegue:** Vercel con `pnpm build` (Colombia; `build:mx` para México), que corre `scripts/set-api-url.mjs` con `API_URL`. El dominio
 del portal debe estar en `CORS_ALLOWED_ORIGINS` del Gateway.
 
 ---

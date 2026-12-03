@@ -32,7 +32,9 @@ En Vercel el portal y el Gateway son orígenes distintos, así que el portal nec
 Gateway y el Gateway debe autorizar el dominio del portal por CORS:
 
 1. Variable de entorno del proyecto en Vercel: `API_URL=https://<gateway>` (sin `/` final).
-2. Build Command: `node scripts/set-api-url.mjs && pnpm build` (Colombia, por defecto; México: `... && pnpm build:mx`).
+2. Build Command: el de por defecto (`pnpm build`; México: `pnpm build:mx`). Ese script ya corre
+   `scripts/set-api-url.mjs`, que toma `API_URL`. La variable solo entra en despliegues nuevos: tras crearla, haz *Redeploy*.
+   En el log del build debe salir `[set-api-url] apiUrl = https://<gateway>`.
 3. En el Gateway: `CORS_ALLOWED_ORIGINS=https://<tu-proyecto>.vercel.app` (solo el dominio del portal).
 
 Sin `API_URL` el portal queda con rutas relativas y las llamadas a `/auth/...` caerían en el rewrite a `index.html`

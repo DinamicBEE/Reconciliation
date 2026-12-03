@@ -1,5 +1,5 @@
 // Escribe src/environments/api-url.ts con la URL del Gateway tomada de API_URL.
-//   Vercel → Build Command:  node scripts/set-api-url.mjs && pnpm build        (o build:mx para México)
+//   Lo corren `pnpm build` y `pnpm build:mx` antes de `ng build`; en Vercel basta la variable API_URL.
 // Sin API_URL no hace nada (se queda el '' de desarrollo, rutas relativas). Falla si la URL no es
 // http(s) absoluta, para no publicar un portal que llame a la nada.
 import { writeFileSync } from 'node:fs';
