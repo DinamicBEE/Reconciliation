@@ -127,6 +127,15 @@
   }
 }
 
+// "Ver guía" sin guía en la pantalla: aria-disabled (no disabled) para que el tooltip explique por qué.
+.app-menu__link--disabled,
+.app-menu__link--disabled:hover {
+  background: transparent;
+  color: var(--color-muted-foreground);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .app-menu:not(.app-menu--expanded) .app-menu__link {
   justify-content: center;
   padding: 0;

@@ -83,6 +83,8 @@ expandido/contraído y tokens".
 - **Pie.** `.app-menu__items` con `flex: 1 1 auto` empuja el separador y "Cerrar sesión" al fondo sin
   `position: absolute`. El botón del pie reutiliza `.app-menu__link`, por eso esa clase resetea los
   estilos nativos de `<button>`.
+- **"Ver guía".** Sobre "Cerrar sesión" abre la guía de la pantalla actual; sin guía queda con
+  `aria-disabled` y tooltip que lo explica. Detalle en [`guias.md`](guias.md#como-funciona).
 - **Anillo de foco.** `.app-menu__items` usa `padding: 4px 8px` y `overflow-y: auto`; con
   `overflow: hidden` y sin padding se recortaba el anillo del primer link.
 

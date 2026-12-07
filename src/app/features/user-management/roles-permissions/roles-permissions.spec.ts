@@ -6,11 +6,13 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { ModalOptions, NzModalService } from 'ng-zorro-antd/modal';
 import { Subject, of, throwError } from 'rxjs';
 import { AccessCatalogService } from '../../../core/auth/access-catalog.service';
+import { TourService } from '../../../core/tour/tour.service';
 import { RoleDef } from '../../../shared/models/access.model';
 import { RolesApiService } from '../data/roles-api.service';
 import { AppUser } from '../data/user-management.model';
 import { UserManagementService } from '../data/user-management.service';
 import { RolesPermissions } from './roles-permissions';
+import { ROLES_TOUR } from './roles-permissions.tour';
 
 const ROLES: RoleDef[] = [
   { id: 'ADMIN', label: 'Administrador', description: 'Acceso total al sistema', defaultPermissions: ['manage_users', 'manage_roles'] },
@@ -33,6 +35,8 @@ describe('RolesPermissions', () => {
   let el: HTMLElement;
   let roles: WritableSignal<RoleDef[]>;
   let loadFailed: WritableSignal<boolean>;
+  let loading: WritableSignal<boolean>;
+  let tours: { setActive: ReturnType<typeof vi.fn>; clearActive: ReturnType<typeof vi.fn>; startIfFirstTime: ReturnType<typeof vi.fn> };
   let allUsers: WritableSignal<AppUser[]>;
   let catalog: { load: ReturnType<typeof vi.fn> };
   let users: { syncFromBackend: ReturnType<typeof vi.fn> };
@@ -45,6 +49,8 @@ describe('RolesPermissions', () => {
   beforeEach(async () => {
     roles = signal(ROLES);
     loadFailed = signal(false);
+    loading = signal(false);
+    tours = { setActive: vi.fn(), clearActive: vi.fn(), startIfFirstTime: vi.fn(() => Promise.resolve()) };
     allUsers = signal([
       user('u2', 'Zoe', 'Alvarez', ['CONTABILIDAD']),
       user('u1', 'Ana', 'Beltrán', ['ADMIN', 'CONTABILIDAD']),
@@ -64,7 +70,7 @@ describe('RolesPermissions', () => {
           provide: AccessCatalogService,
           useValue: {
             roles,
-            loading: signal(false),
+            loading,
             loadFailed,
             load: catalog.load,
             permissionLabel: (key: string) => PERMISSION_LABELS[key] ?? key,
@@ -73,6 +79,8 @@ describe('RolesPermissions', () => {
         { provide: UserManagementService, useValue: { allUsers, syncFromBackend: users.syncFromBackend } },
         { provide: RolesApiService, useValue: rolesApi },
         { provide: NzMessageService, useValue: message },
+        // Doble de las guías: driver.js no se abre en estas pruebas.
+        { provide: TourService, useValue: tours },
       ],
     });
     // `NzModalModule` (en `imports` del componente) registra su propio
@@ -262,6 +270,53 @@ describe('RolesPermissions', () => {
       expect(message.success).not.toHaveBeenCalled();
       expect(catalog.load).not.toHaveBeenCalled();
       expect(deleteButton('COSTOS').disabled).toBe(false);
+    });
+  });
+
+  describe('guía', () => {
+    const tourMarks = (row: HTMLElement) =>
+      Array.from(row.querySelectorAll('[data-tour]')).map((n) => n.getAttribute('data-tour'));
+
+    it('registra ROLES_TOUR y la abre (si es la primera vez) con el catálogo cargado', () => {
+      expect(tours.setActive).toHaveBeenCalledExactlyOnceWith(ROLES_TOUR);
+      expect(tours.startIfFirstTime).toHaveBeenCalledExactlyOnceWith(ROLES_TOUR);
+    });
+
+    it('espera a que termine de cargar el catálogo para abrirla', async () => {
+      fixture.destroy();
+      tours.startIfFirstTime.mockClear();
+      loading.set(true);
+      fixture = TestBed.createComponent(RolesPermissions);
+      await fixture.whenStable();
+      expect(tours.startIfFirstTime).not.toHaveBeenCalled();
+
+      loading.set(false);
+      await fixture.whenStable();
+      expect(tours.startIfFirstTime).toHaveBeenCalledExactlyOnceWith(ROLES_TOUR);
+    });
+
+    it('al salir de la pantalla quita su guía', () => {
+      fixture.destroy();
+
+      expect(tours.clearActive).toHaveBeenCalledExactlyOnceWith(ROLES_TOUR.id);
+    });
+
+    it('marca la tabla y, solo en la primera fila, permisos, usuarios y acciones', () => {
+      const [first, ...rest] = rowsEl();
+
+      expect(el.querySelector('nz-card[data-tour="roles-table"]')).not.toBeNull();
+      expect(tourMarks(first)).toEqual(['roles-permissions', 'roles-users', 'roles-actions']);
+      expect(rest.flatMap(tourMarks)).toEqual([]);
+      expect(el.querySelectorAll('[data-tour="roles-permissions"]')).toHaveLength(1);
+    });
+
+    it('el botón "Nuevo rol" del header lleva la marca de su paso', () => {
+      const view = TestBed.inject(PageHeaderService).header()!.actions!.createEmbeddedView({});
+      view.detectChanges();
+      const button = view.rootNodes.find((n): n is HTMLButtonElement => n instanceof HTMLButtonElement)!;
+
+      expect(button.getAttribute('data-tour')).toBe('roles-new');
+      view.destroy();
     });
   });
 });

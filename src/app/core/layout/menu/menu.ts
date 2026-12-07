@@ -6,6 +6,7 @@ import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { MenuService } from '../../services/menu.service';
 import { AccessControlService } from '../../auth/access-control.service';
 import { AuthService } from '../../auth/auth.service';
+import { TourService } from '../../tour/tour.service';
 import { PermissionKey } from '../../../shared/models/access.model';
 
 /** Una bitácora del submenú: ruta, etiqueta y permiso que la muestra. */
@@ -25,7 +26,7 @@ const LOG_LINKS: readonly LogLink[] = [
 ];
 
 /**
- * Menú lateral: navegación entre módulos, submenú "Bitácoras" y "Cerrar sesión" al pie.
+ * Menú lateral: navegación entre módulos, submenú "Bitácoras"; "Ver guía" y "Cerrar sesión" al pie.
  *
  * @remarks Contraído muestra solo iconos; expandido agrega la etiqueta. Estado en {@link MenuService}.
  * @see docs/codigo/layout-y-tema.md#menu-lateral
@@ -40,6 +41,7 @@ const LOG_LINKS: readonly LogLink[] = [
 export class Menu {
   protected readonly menu = inject(MenuService);
   protected readonly access = inject(AccessControlService);
+  protected readonly tours = inject(TourService);
   private readonly auth = inject(AuthService);
   private readonly router = inject(Router);
 
@@ -71,6 +73,16 @@ export class Menu {
       return;
     }
     this.logsOpenState.update((open) => !open);
+  }
+
+  // Expandido el label ya dice "Ver guía": el tooltip solo aparece para explicar por qué no hay guía.
+  protected readonly tourTooltip = computed(() => {
+    if (!this.tours.hasActive()) return 'Esta pantalla aún no tiene guía';
+    return this.menu.expanded() ? null : `Ver guía: ${this.tours.active()!.label}`;
+  });
+
+  protected onReplayTour(): void {
+    void this.tours.start();
   }
 
   protected onLogout(): void {

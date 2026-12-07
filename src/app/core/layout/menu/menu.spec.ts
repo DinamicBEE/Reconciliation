@@ -1,10 +1,12 @@
-import { Component, signal } from '@angular/core';
+import { Component, computed, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter } from '@angular/router';
 import { PermissionKey } from '../../../shared/models/access.model';
 import { AccessControlService } from '../../auth/access-control.service';
 import { AuthService } from '../../auth/auth.service';
 import { MenuService } from '../../services/menu.service';
+import { TourDefinition } from '../../tour/tour.model';
+import { TourService } from '../../tour/tour.service';
 import { Menu } from './menu';
 
 @Component({ template: '' })
@@ -21,19 +23,24 @@ interface MountOptions {
   expanded?: boolean;
   permissions?: PermissionKey[];
   hasRole?: ReturnType<typeof vi.fn>;
+  tour?: TourDefinition | null;
 }
 
 describe('Menu', () => {
   let fixture: ComponentFixture<Menu>;
   let logout: ReturnType<typeof vi.fn>;
   let toggle: ReturnType<typeof vi.fn>;
+  let startTour: ReturnType<typeof vi.fn>;
 
   async function mount({
     expanded = true,
     permissions = ALL_PERMISSIONS,
     hasRole = vi.fn(() => false),
+    tour = null,
   }: MountOptions = {}) {
     logout = vi.fn();
+    startTour = vi.fn(() => Promise.resolve());
+    const activeTour = signal(tour);
     const expandedState = signal(expanded);
     toggle = vi.fn(() => expandedState.update((open) => !open));
     await TestBed.configureTestingModule({
@@ -46,6 +53,11 @@ describe('Menu', () => {
         // Doble del estado del menú: evita `localStorage` en las pruebas.
         { provide: MenuService, useValue: { expanded: expandedState, toggle } },
         { provide: AuthService, useValue: { logout } },
+        // Doble de las guías: driver.js no se carga en estas pruebas.
+        {
+          provide: TourService,
+          useValue: { active: activeTour, hasActive: computed(() => activeTour() !== null), start: startTour },
+        },
         {
           provide: AccessControlService,
           useValue: { hasPermission: (key: PermissionKey) => permissions.includes(key), hasRole },
@@ -56,6 +68,13 @@ describe('Menu', () => {
     fixture.detectChanges();
     await fixture.whenStable();
     return fixture.nativeElement as HTMLElement;
+  }
+
+  async function hover(target: HTMLElement): Promise<string> {
+    target.dispatchEvent(new MouseEvent('mouseenter'));
+    await new Promise((resolve) => setTimeout(resolve, 400)); // retardo de apertura de nz-tooltip
+    fixture.detectChanges();
+    return document.querySelector('.ant-tooltip')?.textContent?.trim() ?? '';
   }
 
   describe('enlace "Roles y permisos"', () => {
@@ -98,13 +117,6 @@ describe('Menu', () => {
       Array.from(el.querySelectorAll<HTMLElement>('.app-menu__link')).filter((e) =>
         NAMES.includes(e.getAttribute('aria-label') ?? ''),
       );
-
-    async function hover(target: HTMLElement): Promise<string> {
-      target.dispatchEvent(new MouseEvent('mouseenter'));
-      await new Promise((resolve) => setTimeout(resolve, 400)); // retardo de apertura de nz-tooltip
-      fixture.detectChanges();
-      return document.querySelector('.ant-tooltip')?.textContent?.trim() ?? '';
-    }
 
     it('no usa el atributo title nativo', async () => {
       const el = await mount({ expanded: false });
@@ -305,6 +317,56 @@ describe('Menu', () => {
       await fixture.whenStable();
 
       expect(groupButton(el)!.classList).not.toContain('app-menu__link--active');
+    });
+  });
+
+  describe('"Ver guía"', () => {
+    const TOUR: TourDefinition = { id: 'demo', label: 'Roles y permisos', steps: [] };
+    const replay = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[data-tour="tour-replay"]')!;
+
+    it('es una acción del pie, fuera del <nav>, con nombre accesible', async () => {
+      const el = await mount({ tour: TOUR });
+
+      expect(replay(el).getAttribute('aria-label')).toBe('Ver guía');
+      expect(el.querySelector('nav')!.contains(replay(el))).toBe(false);
+      expect(el.querySelector('.app-menu__footer')!.contains(replay(el))).toBe(true);
+    });
+
+    it('con guía en la pantalla está habilitado y al hacer clic la abre', async () => {
+      const el = await mount({ tour: TOUR });
+      replay(el).click();
+
+      expect(replay(el).hasAttribute('aria-disabled')).toBe(false);
+      expect(replay(el).hasAttribute('aria-describedby')).toBe(false);
+      expect(replay(el).classList).not.toContain('app-menu__link--disabled');
+      expect(startTour).toHaveBeenCalledTimes(1);
+    });
+
+    it('sin guía se marca deshabilitado y explica el motivo', async () => {
+      const el = await mount({ tour: null });
+
+      expect(replay(el).getAttribute('aria-disabled')).toBe('true');
+      expect(replay(el).classList).toContain('app-menu__link--disabled');
+      const hintId = replay(el).getAttribute('aria-describedby')!;
+      expect(el.querySelector(`#${hintId}`)?.textContent?.trim()).toBe('Esta pantalla aún no tiene guía');
+    });
+
+    it('sin guía el tooltip explica el motivo, aun expandido', async () => {
+      const el = await mount({ tour: null, expanded: true });
+
+      expect(await hover(replay(el))).toBe('Esta pantalla aún no tiene guía');
+    });
+
+    it('contraído y con guía, el tooltip nombra la guía de la pantalla', async () => {
+      const el = await mount({ tour: TOUR, expanded: false });
+
+      expect(await hover(replay(el))).toBe('Ver guía: Roles y permisos');
+    });
+
+    it('expandido y con guía no muestra tooltip', async () => {
+      const el = await mount({ tour: TOUR, expanded: true });
+
+      expect(await hover(replay(el))).toBe('');
     });
   });
 

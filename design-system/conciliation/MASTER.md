@@ -3722,3 +3722,17 @@ totales por día. Una conciliación (`ReconciliationRun`, `data/reconciliation-r
 4. **En `main` no aplica.** `main` no lleva datos de maqueta; al llevar DEV a `main` hay que dejar fuera
    `features/logs/data/logs-mock.data.ts` o conectar las bitácoras antes.
 
+### Actualización: guías por módulo con driver.js (DEV, primera etapa en "Roles y permisos")
+
+1. **Globo de la guía.** driver.js con `popoverClass: 'app-tour'`: card con `--color-card`, borde
+   `--color-border`, radio 12px, título en `--font-heading` 16px/600, texto en
+   `--color-muted-foreground`, contador "N de M" a la izquierda y botones "Anterior" (secundario) y
+   "Siguiente/Terminar" (primario). Fondo oscurecido al 55% y el elemento resaltado con 6px de
+   margen y radio 8px. Ancho máximo `min(360px, 100vw - 32px)`.
+2. **"Ver guía" en el menú.** Al pie, sobre "Cerrar sesión", mismo `.app-menu__link` (icono de
+   signo de interrogación + etiqueta, tooltip contraído). Sin guía en la pantalla, se atenúa
+   (`.app-menu__link--disabled`, opacidad 0.5) y el tooltip dice "Esta pantalla aún no tiene guía".
+3. **Guías disponibles.** "Roles y permisos" y "Nuevo rol" (solo el alta, no la edición).
+4. **Una guía por pantalla.** Se abre sola la primera vez que cada usuario entra a la pantalla y se
+   repite desde el menú. Cómo agregar la de otro módulo: `docs/codigo/guias.md#definir-una-guia`.
+
