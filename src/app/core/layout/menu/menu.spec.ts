@@ -34,13 +34,17 @@ describe('Menu', () => {
     hasRole = vi.fn(() => false),
   }: MountOptions = {}) {
     logout = vi.fn();
-    toggle = vi.fn();
+    const expandedState = signal(expanded);
+    toggle = vi.fn(() => expandedState.update((open) => !open));
     await TestBed.configureTestingModule({
       imports: [Menu],
       providers: [
-        provideRouter([{ path: 'dashboard', component: Stub }]),
+        provideRouter([
+          { path: 'dashboard', component: Stub },
+          { path: 'bitacoras/captura', component: Stub },
+        ]),
         // Doble del estado del menú: evita `localStorage` en las pruebas.
-        { provide: MenuService, useValue: { expanded: signal(expanded), toggle } },
+        { provide: MenuService, useValue: { expanded: expandedState, toggle } },
         { provide: AuthService, useValue: { logout } },
         {
           provide: AccessControlService,
@@ -187,6 +191,120 @@ describe('Menu', () => {
       toggleButton(el).click();
 
       expect(toggle).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('grupo "Bitácoras"', () => {
+    const LOG_PERMISSIONS: PermissionKey[] = ['view_logs', 'retry_item_replication', 'view_audit_log'];
+    const groupButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[aria-controls="app-menu-logs"]');
+    const sublist = (el: HTMLElement) => el.querySelector<HTMLUListElement>('ul#app-menu-logs')!;
+    const sublinks = (el: HTMLElement) =>
+      Array.from(sublist(el).querySelectorAll<HTMLAnchorElement>('li > a')).map((a) => ({
+        label: a.textContent?.trim(),
+        href: a.getAttribute('href'),
+      }));
+
+    async function click(button: HTMLButtonElement) {
+      button.click();
+      await fixture.whenStable();
+    }
+
+    it('es un disclosure: el botón controla la lista que le sigue', async () => {
+      const el = await mount({ permissions: LOG_PERMISSIONS });
+      const button = groupButton(el)!;
+
+      expect(button.getAttribute('aria-label')).toBe('Bitácoras');
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(button.nextElementSibling).toBe(sublist(el));
+      expect(sublist(el).hidden).toBe(true);
+    });
+
+    it('con todos los permisos lista las cinco bitácoras en orden', async () => {
+      const el = await mount({ permissions: LOG_PERMISSIONS });
+
+      expect(sublinks(el)).toEqual([
+        { label: 'Captura', href: '/bitacoras/captura' },
+        { label: 'Contabilización', href: '/bitacoras/contabilizacion' },
+        { label: 'Historial de intentos', href: '/bitacoras/intentos' },
+        { label: 'Réplica de artículos', href: '/bitacoras/replica-articulos' },
+        { label: 'Administración', href: '/bitacoras/administracion' },
+      ]);
+    });
+
+    it.each([
+      ['view_logs', ['Captura', 'Contabilización', 'Historial de intentos']],
+      ['retry_item_replication', ['Réplica de artículos']],
+      ['view_audit_log', ['Administración']],
+    ] as [PermissionKey, string[]][])('con solo %s muestra únicamente sus entradas', async (permission, labels) => {
+      const el = await mount({ permissions: [permission] });
+
+      expect(groupButton(el)).not.toBeNull();
+      expect(sublinks(el).map((link) => link.label)).toEqual(labels);
+    });
+
+    it('sin permisos de bitácoras no muestra el grupo', async () => {
+      const el = await mount({ permissions: ALL_PERMISSIONS });
+
+      expect(groupButton(el)).toBeNull();
+      expect(el.querySelector('#app-menu-logs')).toBeNull();
+    });
+
+    it('expandido, el clic alterna entre abierto y cerrado sin tocar el menú', async () => {
+      const el = await mount({ expanded: true, permissions: LOG_PERMISSIONS });
+      const button = groupButton(el)!;
+
+      await click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(sublist(el).hidden).toBe(false);
+
+      await click(button);
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(sublist(el).hidden).toBe(true);
+      expect(toggle).not.toHaveBeenCalled();
+    });
+
+    it('contraído, el clic expande el menú y abre el grupo', async () => {
+      const el = await mount({ expanded: false, permissions: LOG_PERMISSIONS });
+      const button = groupButton(el)!;
+      expect(sublist(el).hidden).toBe(true);
+
+      await click(button);
+
+      expect(toggle).toHaveBeenCalledTimes(1);
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(sublist(el).hidden).toBe(false);
+    });
+
+    it('en una ruta /bitacoras abre el grupo y marca la entrada actual', async () => {
+      const el = await mount({ permissions: LOG_PERMISSIONS });
+      await TestBed.inject(Router).navigateByUrl('/bitacoras/captura');
+      await fixture.whenStable();
+
+      const button = groupButton(el)!;
+      expect(button.getAttribute('aria-expanded')).toBe('true');
+      expect(button.classList).not.toContain('app-menu__link--active');
+      const current = el.querySelector('[aria-current="page"]');
+      expect(current?.getAttribute('href')).toBe('/bitacoras/captura');
+    });
+
+    it('en una ruta /bitacoras con el grupo cerrado el botón se marca activo', async () => {
+      const el = await mount({ permissions: LOG_PERMISSIONS });
+      await TestBed.inject(Router).navigateByUrl('/bitacoras/captura');
+      await fixture.whenStable();
+      const button = groupButton(el)!;
+
+      await click(button);
+
+      expect(button.getAttribute('aria-expanded')).toBe('false');
+      expect(button.classList).toContain('app-menu__link--active');
+    });
+
+    it('fuera de /bitacoras el botón no se marca activo', async () => {
+      const el = await mount({ permissions: LOG_PERMISSIONS });
+      await TestBed.inject(Router).navigateByUrl('/dashboard');
+      await fixture.whenStable();
+
+      expect(groupButton(el)!.classList).not.toContain('app-menu__link--active');
     });
   });
 

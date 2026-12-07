@@ -88,6 +88,23 @@ expandido/contraído y tokens".
 
 Código: `src/app/core/layout/menu/**`, `src/app/core/services/menu.service.ts`.
 
+<a id="submenu-bitacoras"></a>
+## Submenú "Bitácoras"
+
+- Es navegación, no un menú de comandos: un `<button>` con `aria-expanded` y `aria-controls` seguido
+  de su `ul` (`[hidden]` cuando está cerrado), sin `role="menu"` ni manejo de flechas; los enlaces
+  siguen en el orden de `Tab`. No se usa `<details>`/`<summary>` porque los lectores de pantalla
+  anuncian `<summary>` de forma inconsistente.
+- Las entradas se filtran por permiso (`LOG_LINKS` en `menu.ts`); sin ninguna, el grupo no aparece.
+  `core` no importa de `features`, por eso la lista vive en el menú y no en `features/logs`.
+- El submenú solo se despliega con el menú expandido. Contraído, el clic expande el menú y abre el
+  grupo; si la pantalla actual es una bitácora y el grupo está cerrado, el botón se marca activo
+  (icono en primario y barra), como un link más.
+- Entrar a `/bitacoras/...` abre el grupo. El chevron gira 180° con `rotate` y sin transición si
+  `prefers-reduced-motion`.
+
+Código: `src/app/core/layout/menu/**`. Pantallas: [`bitacoras.md`](bitacoras.md).
+
 <a id="tema"></a>
 ## Modo claro/oscuro
 

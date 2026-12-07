@@ -18,7 +18,9 @@ El portal habla con el Gateway del backend (`coctel_midd`, rama `DEV`). `ng serv
 `/roles`, `/permissions`, `/audit-log` y `/sales` a `http://localhost:8080` (`proxy.conf.js`; si ese puerto está
 ocupado, pon `GATEWAY_PORT=8082` en `dev-env/.env` —lo usan el script del backend, `ng serve` y las pruebas— o define `GATEWAY_URL`).
 
-Para levantar la pila (sin tocar el repo del backend) y sembrar las 26 cuentas demo:
+Para levantar la pila con la **base de datos local** (Postgres del perfil `local-db`; sin tocar el repo del
+backend) y sembrar las 26 cuentas demo. Usa una copia limpia de `origin/DEV` en `..\coctel_midd_dev_origin`
+(`git archive origin/DEV | tar -x -C ..\coctel_midd_dev_origin` desde el repo del back):
 
 ```bash
 powershell -ExecutionPolicy Bypass -File dev-env/levantar-backend.ps1

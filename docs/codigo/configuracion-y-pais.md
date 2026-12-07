@@ -67,6 +67,9 @@ Código: `src/environments/environment.ts`, `environment.mx.ts`, `api-url.ts`
 | `gestion-de-roles`, `/nuevo`, `/:code` | `manage_roles` | Por permiso, no por rol: un DEV limpio no tiene roles y el backend pide `manage_roles` para administrarlos. |
 | `usuarios`, `usuarios/:userId` | `manage_users` | El alta es un modal de `usuarios`, sin ruta propia |
 | `usuarios/auditoria` | `view_audit_log` | Permiso propio según la matriz 7.16 del DED |
+| `bitacoras/captura`, `/contabilizacion`, `/intentos` | `view_logs` | Maqueta ([bitacoras.md](bitacoras.md)); `bitacoras` redirige a captura |
+| `bitacoras/replica-articulos` | `retry_item_replication` | Maqueta; solo Administrador (matriz 7.16) |
+| `bitacoras/administracion` | `view_audit_log` | Reutiliza `UserAudit` (`GET /audit-log`) |
 
 - Orden: `usuarios/auditoria` se declara antes de `usuarios/:userId`, que si no la capturaría.
 

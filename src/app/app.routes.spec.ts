@@ -3,6 +3,8 @@ import { ActivatedRouteSnapshot, Route, RouterStateSnapshot, UrlTree, provideRou
 import { AccessControlService } from './core/auth/access-control.service';
 import { permissionGuard } from './core/auth/permission.guard';
 import { routes } from './app.routes';
+import { LogViewer } from './features/logs/log-viewer/log-viewer';
+import { UserAudit } from './features/user-management/user-audit/user-audit';
 import { PermissionKey, RoleId } from './shared/models/access.model';
 
 const ROLE_PATHS = ['gestion-de-roles', 'gestion-de-roles/nuevo', 'gestion-de-roles/:code'];
@@ -69,5 +71,32 @@ describe('app.routes · gestión de roles', () => {
     const withRole = shellChildren().filter((r) => r.data && 'role' in r.data);
 
     expect(withRole.map((r) => r.path)).toEqual([]);
+  });
+});
+
+describe('app.routes · bitácoras', () => {
+  it.each([
+    ['bitacoras/captura', 'view_logs', 'captura'],
+    ['bitacoras/contabilizacion', 'view_logs', 'contabilizacion'],
+    ['bitacoras/intentos', 'view_logs', 'intentos'],
+    ['bitacoras/replica-articulos', 'retry_item_replication', 'replica'],
+  ])('"%s" exige %s y pasa kind="%s" al visor', async (path, permission, kind) => {
+    const route = childRoute(path);
+
+    expect(route.canActivate).toContain(permissionGuard);
+    expect(route.data).toMatchObject({ permission, kind });
+    expect(await route.loadComponent!()).toBe(LogViewer);
+  });
+
+  it('"bitacoras/administracion" exige view_audit_log y reutiliza la auditoría', async () => {
+    const route = childRoute('bitacoras/administracion');
+
+    expect(route.canActivate).toContain(permissionGuard);
+    expect(route.data?.['permission']).toBe('view_audit_log');
+    expect(await route.loadComponent!()).toBe(UserAudit);
+  });
+
+  it('"bitacoras" redirige a la bitácora de captura', () => {
+    expect(childRoute('bitacoras')).toMatchObject({ pathMatch: 'full', redirectTo: 'bitacoras/captura' });
   });
 });

@@ -1,0 +1,234 @@
+<div class="log-viewer">
+  <nz-alert
+    nzType="info"
+    nzShowIcon
+    nzMessage="Maqueta: datos de ejemplo mientras el back no expone esta bitácora."
+  />
+
+  <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+    <section class="toolbar" aria-label="Filtros de la bitácora">
+      <input
+        nz-input
+        type="search"
+        class="toolbar__filter toolbar__filter--search"
+        aria-label="Buscar"
+        [placeholder]="searchPlaceholder()"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+      <nz-select class="toolbar__filter" aria-label="Ubicación" [ngModel]="store()" (ngModelChange)="store.set($event)">
+        <nz-option nzValue="all" nzLabel="Todas las ubicaciones" />
+        @for (name of storeOptions; track name) {
+          <nz-option [nzValue]="name" [nzLabel]="name" />
+        }
+      </nz-select>
+      <nz-range-picker
+        class="toolbar__filter"
+        nzFormat="dd/MM/yyyy"
+        [nzPlaceHolder]="['Desde', 'Hasta']"
+        [ngModel]="range()"
+        (ngModelChange)="range.set($event)"
+      />
+      <nz-select class="toolbar__filter" aria-label="Estado" [ngModel]="status()" (ngModelChange)="status.set($event)">
+        <nz-option nzValue="all" nzLabel="Todos los estados" />
+        @for (opt of statusOptions(); track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
+      <span class="toolbar__spacer"></span>
+      <span class="log-viewer__count" role="status">{{ rowCount() }} {{ rowCount() === 1 ? 'registro' : 'registros' }}</span>
+    </section>
+
+    <div class="table-bleed">
+      @switch (kind()) {
+        <!-- Captura: declarado por el facturador contra capturado, por ubicación y día -->
+        @case ('captura') {
+          <nz-table #captureTbl [nzData]="captureRows()" nzSize="middle" [nzPageSize]="10" nzNoResult="Ningún registro coincide con los filtros.">
+            <thead>
+              <tr>
+                <th nzWidth="48px"><span class="visually-hidden">Detalle</span></th>
+                <th>Ubicación y día</th>
+                <th class="text-right">Declarado</th>
+                <th class="text-right">Capturado</th>
+                <th class="text-right">Diferencia</th>
+                <th class="text-center" style="width: 150px">Estado</th>
+                <th>Reproceso</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of captureTbl.data; track row.id) {
+                @let diff = difference(row.declared, row.captured);
+                <tr>
+                  <td [nzShowExpand]="row.errors.length > 0" [nzExpand]="expanded().has(row.id)" (nzExpandChange)="toggle(row.id, $event)"></td>
+                  <td>
+                    <span class="cell-title">{{ row.storeName }}</span>
+                    <span class="cell-subtitle font-mono">{{ row.businessDay | date: 'dd/MM/yyyy' }}</span>
+                  </td>
+                  <td class="text-right font-mono">{{ row.declared.count }} · {{ row.declared.amount | money }}</td>
+                  <td class="text-right font-mono">{{ row.captured.count }} · {{ row.captured.amount | money }}</td>
+                  <td class="text-right font-mono" [class.text-destructive]="diff.count !== 0">
+                    {{ diff.count }} · {{ diff.amount | money }}
+                  </td>
+                  <td class="text-center"><nz-tag [nzColor]="coverageMeta[row.status].color">{{ coverageMeta[row.status].label }}</nz-tag></td>
+                  <td>
+                    @if (row.reprocessedBy) {
+                      <span class="cell-title">{{ row.reprocessedBy }}</span>
+                      <span class="cell-subtitle font-mono">{{ row.reprocessedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                    } @else {
+                      <span class="text-muted">—</span>
+                    }
+                  </td>
+                </tr>
+                <tr [nzExpand]="expanded().has(row.id)">
+                  <ng-container *ngTemplateOutlet="errorList; context: { $implicit: row.errors }" />
+                </tr>
+              }
+            </tbody>
+          </nz-table>
+        }
+
+        <!-- Contabilización: capturado, enviado a NetSuite y contabilizado -->
+        @case ('contabilizacion') {
+          <nz-table #postingTbl [nzData]="postingRows()" nzSize="middle" [nzPageSize]="10" nzNoResult="Ningún registro coincide con los filtros.">
+            <thead>
+              <tr>
+                <th nzWidth="48px"><span class="visually-hidden">Detalle</span></th>
+                <th>Ubicación y día</th>
+                <th class="text-right">Capturado</th>
+                <th class="text-right">Enviado</th>
+                <th class="text-right">Contabilizado</th>
+                <th class="text-center" style="width: 110px">Notas crédito</th>
+                <th class="text-center" style="width: 150px">Estado</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of postingTbl.data; track row.id) {
+                <tr>
+                  <td [nzShowExpand]="row.errors.length > 0" [nzExpand]="expanded().has(row.id)" (nzExpandChange)="toggle(row.id, $event)"></td>
+                  <td>
+                    <span class="cell-title">{{ row.storeName }}</span>
+                    <span class="cell-subtitle font-mono">{{ row.businessDay | date: 'dd/MM/yyyy' }}</span>
+                  </td>
+                  <td class="text-right font-mono">{{ row.captured.count }} · {{ row.captured.amount | money }}</td>
+                  <td class="text-right font-mono">{{ row.sent.count }} · {{ row.sent.amount | money }}</td>
+                  <td class="text-right font-mono" [class.text-destructive]="row.posted.count !== row.sent.count">
+                    {{ row.posted.count }} · {{ row.posted.amount | money }}
+                  </td>
+                  <td class="cell-indicator">
+                    <span class="chip font-mono" [class.chip--warning]="row.creditNotes > 0">{{ row.creditNotes }}</span>
+                  </td>
+                  <td class="text-center"><nz-tag [nzColor]="coverageMeta[row.status].color">{{ coverageMeta[row.status].label }}</nz-tag></td>
+                </tr>
+                <tr [nzExpand]="expanded().has(row.id)">
+                  <ng-container *ngTemplateOutlet="errorList; context: { $implicit: row.errors }" />
+                </tr>
+              }
+            </tbody>
+          </nz-table>
+        }
+
+        <!-- Réplica de artículos NetSuite → Simphony, por artículo y ubicación -->
+        @case ('replica') {
+          <nz-table #replicaTbl [nzData]="replicationRows()" nzSize="middle" [nzPageSize]="10" nzNoResult="Ningún registro coincide con los filtros.">
+            <thead>
+              <tr>
+                <th>Artículo</th>
+                <th>Ubicación</th>
+                <th class="text-center" style="width: 130px">Estado</th>
+                <th class="text-center" style="width: 90px">Intentos</th>
+                <th class="col-truncate" style="--col-max-width: 280px">Último error</th>
+                <th>Actualizado</th>
+                <th style="width: 140px"><span class="visually-hidden">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of replicaTbl.data; track row.id) {
+                <tr>
+                  <td>
+                    <span class="cell-title">{{ row.itemName }}</span>
+                    <span class="cell-subtitle font-mono">{{ row.itemCode }}</span>
+                  </td>
+                  <td>{{ row.storeName }}</td>
+                  <td class="text-center"><nz-tag [nzColor]="replicationMeta[row.status].color">{{ replicationMeta[row.status].label }}</nz-tag></td>
+                  <td class="cell-indicator"><span class="chip font-mono" [class.chip--warning]="row.attempts > 1">{{ row.attempts }}</span></td>
+                  <td class="col-truncate" style="--col-max-width: 280px" [attr.title]="row.lastError">{{ row.lastError ?? '—' }}</td>
+                  <td class="font-mono">{{ row.updatedAt | date: 'dd/MM/yyyy HH:mm' }}</td>
+                  <td>
+                    @if (row.status === 'error' && canRetry()) {
+                      <button nz-button nzSize="small" type="button" (click)="retry(row)">
+                        <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5" />
+                        </svg>
+                        Reintentar
+                      </button>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </nz-table>
+        }
+
+        <!-- Historial de intentos por documento o conciliación y etapa -->
+        @case ('intentos') {
+          <nz-table #attemptTbl [nzData]="attemptRows()" nzSize="middle" [nzPageSize]="10" nzNoResult="Ningún registro coincide con los filtros.">
+            <thead>
+              <tr>
+                <th>Documento o conciliación</th>
+                <th>Etapa</th>
+                <th class="text-center" style="width: 90px">Intento</th>
+                <th>Fecha</th>
+                <th>Destino</th>
+                <th class="text-center" style="width: 110px">Resultado</th>
+                <th class="col-truncate" style="--col-max-width: 300px">Mensaje</th>
+              </tr>
+            </thead>
+            <tbody>
+              @for (row of attemptTbl.data; track row.id) {
+                <tr>
+                  <td>
+                    <span class="cell-title font-mono">{{ row.reference }}</span>
+                    <span class="cell-subtitle">{{ row.origin }}</span>
+                  </td>
+                  <td>{{ stageLabel[row.stage] }}</td>
+                  <td class="cell-indicator"><span class="chip font-mono" [class.chip--warning]="row.attempt > 1">{{ row.attempt }}</span></td>
+                  <td class="font-mono">{{ row.at | date: 'dd/MM/yyyy HH:mm:ss' }}</td>
+                  <td class="font-mono">{{ row.target ?? '—' }}</td>
+                  <td class="text-center">
+                    <nz-tag [nzColor]="row.result === 'exito' ? 'success' : 'error'">{{ row.result === 'exito' ? 'Éxito' : 'Error' }}</nz-tag>
+                  </td>
+                  <td class="col-truncate" style="--col-max-width: 300px" [attr.title]="row.technicalMessage ?? row.functionalMessage">
+                    <span class="cell-title">{{ row.functionalMessage }}</span>
+                    @if (row.technicalMessage) {
+                      <span class="cell-subtitle font-mono">{{ row.technicalMessage }}</span>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </nz-table>
+        }
+      }
+    </div>
+  </nz-card>
+</div>
+
+<!-- Documentos en error de una fila: motivo, dato faltante, acción y responsable -->
+<ng-template #errorList let-errors>
+  <ul class="log-errors">
+    @for (error of errors; track error.document) {
+      <li class="log-errors__item">
+        <p class="log-errors__head">
+          <span class="font-mono">{{ error.document }}</span>
+          <nz-tag>{{ error.stage }}</nz-tag>
+          <span class="log-errors__reason">{{ error.reason }}</span>
+        </p>
+        <dl class="log-errors__facts">
+          <div><dt>Dato faltante</dt><dd>{{ error.missingData }}</dd></div>
+          <div><dt>Acción requerida</dt><dd>{{ error.action }}</dd></div>
+          <div><dt>Responsable</dt><dd>{{ error.owner }}</dd></div>
+        </dl>
+      </li>
+    }
+  </ul>
+</ng-template>

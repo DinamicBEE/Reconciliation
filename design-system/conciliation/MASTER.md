@@ -3705,3 +3705,20 @@ totales por día. Una conciliación (`ReconciliationRun`, `data/reconciliation-r
 4. **País por defecto: Colombia** (`environment.ts`). México: `environment.mx.ts`, configuración
    `mx` (`pnpm start:mx`, `pnpm build:mx`). El punto 4 de "Vercel + país" queda invertido: un proyecto
    de Vercel sin cambios compila Colombia y el de México usa `pnpm run build:mx`.
+
+### Actualización: módulo "Bitácoras" (maqueta en DEV) y submenú desplegable
+
+1. **Submenú en el menú lateral.** "Bitácoras" es el primer grupo desplegable del menú: botón con
+   icono + etiqueta + chevron (`aria-expanded`/`aria-controls`) y debajo sus enlaces con sangría a la
+   altura de la etiqueta (`.app-menu__sublink`, 34px de alto, peso 500). Sigue siendo navegación
+   propia (`.app-menu__link`), no `nz-menu`: el "Inline menu" de ng-zorro es la referencia visual, no
+   el componente. Detalle en `docs/codigo/layout-y-tema.md#submenu-bitacoras`.
+2. **Pantallas.** `features/logs/log-viewer` sigue la regla de tablas: `.table-card` con `.toolbar`
+   (texto, ubicación, rango de días, estado) + `.table-bleed`, celda principal título + subtítulo,
+   estados con `nz-tag`, conteos con `.chip`. Las filas con errores se expanden (`nzExpand`) en una
+   lista, no en una tabla anidada (un `<thead>` dentro de `nz-table` lo toma la tabla externa).
+3. **Maqueta.** Un `nz-alert` informativo arriba avisa que los datos son de ejemplo; se quita al
+   conectar cada bitácora a su endpoint. Administración ya es real (`GET /audit-log`).
+4. **En `main` no aplica.** `main` no lleva datos de maqueta; al llevar DEV a `main` hay que dejar fuera
+   `features/logs/data/logs-mock.data.ts` o conectar las bitácoras antes.
+
