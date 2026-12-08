@@ -3732,7 +3732,9 @@ totales por día. Una conciliación (`ReconciliationRun`, `data/reconciliation-r
 2. **"Ver guía" en el menú.** Al pie, sobre "Cerrar sesión", mismo `.app-menu__link` (icono de
    signo de interrogación + etiqueta, tooltip contraído). Sin guía en la pantalla, se atenúa
    (`.app-menu__link--disabled`, opacidad 0.5) y el tooltip dice "Esta pantalla aún no tiene guía".
-3. **Guías disponibles.** "Roles y permisos" y "Nuevo rol" (solo el alta, no la edición).
+3. **Guías disponibles.** "Roles y permisos", "Nuevo rol" (solo el alta, no la edición) y el modal
+   "Nuevo usuario". Un modal con guía lleva su propio botón "Ver guía" (icono + label, a la derecha
+   de la card de presentación), porque el fondo del modal tapa el del menú.
 4. **Una guía por pantalla.** Se abre sola la primera vez que cada usuario entra a la pantalla y se
    repite desde el menú. Cómo agregar la de otro módulo: `docs/codigo/guias.md#definir-una-guia`.
 

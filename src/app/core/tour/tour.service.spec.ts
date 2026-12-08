@@ -89,6 +89,37 @@ describe('TourService', () => {
 
       expect(service.active()).toBe(TOUR);
     });
+
+    it('un modal pone su guía encima de la de la pantalla y al quitarla vuelve la de abajo', () => {
+      service.setActive(TOUR);
+      service.setActive(OTHER);
+      expect(service.active()).toBe(OTHER);
+
+      service.clearActive(OTHER.id);
+      expect(service.active()).toBe(TOUR);
+    });
+
+    it('quitar una guía de abajo deja la de arriba como activa', () => {
+      service.setActive(TOUR);
+      service.setActive(OTHER);
+      service.clearActive(TOUR.id);
+
+      expect(service.active()).toBe(OTHER);
+      service.clearActive(OTHER.id);
+      expect(service.hasActive()).toBe(false);
+    });
+
+    it('registrar de nuevo una guía no la duplica: la sube a la cima', () => {
+      service.setActive(TOUR);
+      service.setActive(OTHER);
+      service.setActive(TOUR);
+      expect(service.active()).toBe(TOUR);
+
+      service.clearActive(TOUR.id);
+      expect(service.active()).toBe(OTHER);
+      service.clearActive(OTHER.id);
+      expect(service.hasActive()).toBe(false);
+    });
   });
 
   describe('start', () => {
@@ -179,6 +210,28 @@ describe('TourService', () => {
 
       expect(driverMock.destroy).toHaveBeenCalledTimes(1);
       expect(service.running()).toBe(false);
+    });
+
+    it('quitar la guía de la pantalla de abajo no cierra la del modal que está corriendo', async () => {
+      service.setActive(TOUR);
+      service.setActive(OTHER);
+      await service.start();
+      service.clearActive(TOUR.id);
+
+      expect(driverMock.destroy).not.toHaveBeenCalled();
+      expect(service.running()).toBe(true);
+      expect(service.active()).toBe(OTHER);
+    });
+
+    it('cerrar el modal cierra su guía abierta y vuelve la de la pantalla', async () => {
+      service.setActive(TOUR);
+      service.setActive(OTHER);
+      await service.start();
+      service.clearActive(OTHER.id);
+
+      expect(driverMock.destroy).toHaveBeenCalledTimes(1);
+      expect(service.running()).toBe(false);
+      expect(service.active()).toBe(TOUR);
     });
 
     it('si se sale de la pantalla mientras carga driver.js, no abre la guía', async () => {

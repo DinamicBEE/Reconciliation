@@ -16,28 +16,30 @@ export class TourService {
   private readonly auth = inject(AuthService);
 
   // Escritura solo por métodos (ADR-0002, punto 4).
-  private readonly activeState = signal<TourDefinition | null>(null);
+  // Pila: un modal abierto pone su guía encima de la de su pantalla y al cerrarse vuelve la de abajo.
+  private readonly stack = signal<readonly TourDefinition[]>([]);
   private readonly runningState = signal(false);
-  /** Guía de la pantalla actual; `null` si la pantalla no tiene. */
-  readonly active = this.activeState.asReadonly();
+  /** Guía de lo que está en primer plano (pantalla o modal); `null` si no tiene. */
+  readonly active = computed(() => this.stack().at(-1) ?? null);
   readonly running = this.runningState.asReadonly();
-  readonly hasActive = computed(() => this.activeState() !== null);
+  readonly hasActive = computed(() => this.active() !== null);
 
   private driver: Driver | null = null;
   // Guía que espera la carga de driver.js; salir de la pantalla la cancela antes de abrirse.
   private pendingId: string | null = null;
+  private runningId: string | null = null;
 
-  /** La pantalla que se monta declara su guía (ver `registerTour`). */
+  /** La pantalla (o el modal) que aparece declara su guía (ver `registerTour`). */
   setActive(tour: TourDefinition): void {
-    this.activeState.set(tour);
+    this.stack.update((tours) => [...tours.filter((t) => t.id !== tour.id), tour]);
   }
 
-  /** Al salir de la pantalla: quita su guía y cierra la que esté abierta. */
+  /** Al salir de la pantalla o cerrar el modal: quita su guía y la cierra si estaba abierta. */
   clearActive(id: string): void {
-    if (this.activeState()?.id !== id) return;
-    this.activeState.set(null);
-    this.pendingId = null;
-    this.driver?.destroy();
+    if (!this.stack().some((t) => t.id === id)) return;
+    this.stack.update((tours) => tours.filter((t) => t.id !== id));
+    if (this.pendingId === id) this.pendingId = null;
+    if (this.runningId === id) this.driver?.destroy();
   }
 
   hasSeen(id: string): boolean {
@@ -50,7 +52,7 @@ export class TourService {
   }
 
   /** Abre la guía indicada o la de la pantalla actual; cerrarla (o terminarla) la marca como vista. */
-  async start(tour: TourDefinition | null = this.activeState()): Promise<void> {
+  async start(tour: TourDefinition | null = this.active()): Promise<void> {
     if (!tour || this.runningState()) return;
     // Pasos cuyo elemento no está en pantalla (tabla vacía, sin permiso) se omiten.
     const steps = tour.steps.filter((step) => !step.element || document.querySelector(step.element));
@@ -60,6 +62,7 @@ export class TourService {
     this.pendingId = tour.id;
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
+    const layer = new TopLayer();
     try {
       const { driver } = await import('driver.js');
       if (this.pendingId !== tour.id) {
@@ -67,6 +70,7 @@ export class TourService {
         return;
       }
       this.pendingId = null;
+      this.runningId = tour.id;
       this.driver = driver({
         steps: steps.map((step) => ({
           element: step.element,
@@ -86,9 +90,12 @@ export class TourService {
         stageRadius: 8,
         overlayColor: '#020617',
         overlayOpacity: 0.55,
+        onPopoverRender: () => layer.lift(),
         onDestroyed: () => {
+          layer.close();
           this.markSeen(tour.id);
           this.driver = null;
+          this.runningId = null;
           this.runningState.set(false);
           if (returnFocus?.isConnected) returnFocus.focus();
         },
@@ -96,6 +103,7 @@ export class TourService {
       this.driver.drive();
     } catch {
       this.pendingId = null;
+      this.runningId = null;
       this.driver = null;
       this.runningState.set(false);
     }
@@ -122,5 +130,43 @@ export class TourService {
   private storageKey(): string | null {
     const username = this.auth.currentUser()?.username;
     return username ? `${STORAGE_PREFIX}${username.toLowerCase()}` : null;
+  }
+}
+
+// Los modales de la CDK viven en la top layer (API Popover) y tapan cualquier z-index: si hay uno
+// abierto, el fondo y el globo de driver.js pasan a una capa popover abierta encima.
+class TopLayer {
+  private layer: HTMLElement | null = null;
+  // driver.js vuelve a colgarlos de <body> en cada paso: se mueven en cuanto aparecen ahí.
+  private observer: MutationObserver | null = null;
+
+  lift(): void {
+    if (!this.layer) {
+      if (!document.querySelector('[popover]:popover-open:not(.app-tour-layer)')) return;
+      this.layer = document.createElement('div');
+      // Clase propia: driver.js borra las `.driver-layer` que quedan vacías al cambiar de paso.
+      this.layer.className = 'app-tour-layer';
+      this.layer.setAttribute('popover', 'manual');
+      document.body.append(this.layer);
+      this.observer = new MutationObserver(() => this.adopt());
+      this.observer.observe(document.body, { childList: true });
+    }
+    if (!this.layer.isConnected) document.body.append(this.layer);
+    if (!this.layer.matches(':popover-open')) this.layer.showPopover();
+    this.adopt();
+  }
+
+  close(): void {
+    this.observer?.disconnect();
+    this.observer = null;
+    if (this.layer?.matches(':popover-open')) this.layer.hidePopover();
+    this.layer?.remove();
+    this.layer = null;
+  }
+
+  private adopt(): void {
+    const loose = document.querySelectorAll('body > .driver-overlay, body > .driver-popover');
+    if (!this.layer || !loose.length) return;
+    this.layer.append(...loose);
   }
 }

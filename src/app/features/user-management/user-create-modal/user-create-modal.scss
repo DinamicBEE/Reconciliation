@@ -93,6 +93,12 @@
   min-width: 0;
 }
 
+// "Ver guía" del modal: el del menú queda bajo el fondo del modal.
+.new-user__guide {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+}
+
 .new-user__hero-title {
   font-size: 16px;
   font-weight: 700;

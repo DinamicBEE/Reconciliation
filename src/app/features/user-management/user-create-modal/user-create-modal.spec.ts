@@ -7,8 +7,10 @@ import { NzMessageService } from 'ng-zorro-antd/message';
 import { AccessCatalogService } from '../../../core/auth/access-catalog.service';
 import { ACTIVE_COUNTRY, provideCountry } from '../../../core/country/active-country';
 import { OrganizationCatalogService, UbicacionCatalogEntry } from '../../../core/services/organization-catalog.service';
+import { TourService } from '../../../core/tour/tour.service';
 import { UserManagementService } from '../data/user-management.service';
 import { UserCreateModal } from './user-create-modal';
+import { USER_CREATE_TOUR } from './user-create-modal.tour';
 
 const SUBSIDIARIAS = [
   { id: 1, nombre: 'Coctel del Mar SA' },
@@ -40,6 +42,17 @@ function organizationDouble(ubicaciones: () => readonly UbicacionCatalogEntry[])
   };
 }
 
+// Doble de las guías: driver.js no se abre en estas pruebas.
+function fakeTours() {
+  return {
+    running: signal(false),
+    setActive: vi.fn(),
+    clearActive: vi.fn(),
+    startIfFirstTime: vi.fn(() => Promise.resolve()),
+    start: vi.fn(() => Promise.resolve()),
+  };
+}
+
 interface Internals {
   form: FormGroup<{
     subsidiariaIds: FormControl<number[]>;
@@ -68,6 +81,7 @@ describe('UserCreateModal · subsidiarias y ubicaciones', () => {
           useValue: { managerCandidates: signal([]), allUsers: signal([]), createUser: vi.fn() },
         },
         { provide: NzMessageService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: TourService, useValue: fakeTours() },
       ],
     });
     fixture = TestBed.createComponent(UserCreateModal);
@@ -140,5 +154,106 @@ describe('UserCreateModal · subsidiarias y ubicaciones', () => {
 
     expect(ubicacionesControl().disabled).toBe(true);
     expect(ubicacionesControl().value).toEqual([]);
+  });
+});
+
+describe('UserCreateModal · guía', () => {
+  let fixture: ComponentFixture<UserCreateModal>;
+  let tours: ReturnType<typeof fakeTours>;
+
+  beforeEach(async () => {
+    tours = fakeTours();
+    TestBed.configureTestingModule({
+      imports: [UserCreateModal],
+      providers: [
+        provideRouter([]),
+        provideCountry(ACTIVE_COUNTRY),
+        provideNzI18n(es_ES),
+        { provide: OrganizationCatalogService, useValue: organizationDouble(() => UBICACIONES) },
+        { provide: AccessCatalogService, useValue: { roleOptions: signal([]), loading: signal(false) } },
+        {
+          provide: UserManagementService,
+          useValue: { managerCandidates: signal([]), allUsers: signal([]), createUser: vi.fn() },
+        },
+        { provide: NzMessageService, useValue: { success: vi.fn(), error: vi.fn() } },
+        { provide: TourService, useValue: tours },
+      ],
+    });
+    fixture = TestBed.createComponent(UserCreateModal);
+    await fixture.whenStable();
+  });
+
+  afterEach(async () => {
+    await setOpen(false);
+  });
+
+  // El modal registra su guía en `nzAfterOpen`, al terminar la animación de apertura.
+  async function setOpen(open: boolean) {
+    fixture.componentRef.setInput('open', open);
+    await fixture.whenStable();
+    await vi.waitFor(() => expect(Boolean(document.body.querySelector('.ant-modal-wrap:not([style*="none"])'))).toBe(open));
+    await fixture.whenStable();
+  }
+
+  const modal = () => document.body.querySelector<HTMLElement>('.ant-modal-wrap')!;
+  const pressEscape = async () => {
+    modal().dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', keyCode: 27, bubbles: true } as KeyboardEventInit));
+    await fixture.whenStable();
+  };
+
+  it('cerrado no registra la guía', () => {
+    expect(tours.setActive).not.toHaveBeenCalled();
+  });
+
+  it('al abrirse registra la guía y la arranca si es la primera vez', async () => {
+    await setOpen(true);
+    await vi.waitFor(() => expect(tours.setActive).toHaveBeenCalledWith(USER_CREATE_TOUR));
+    await fixture.whenStable();
+
+    expect(tours.startIfFirstTime).toHaveBeenCalledExactlyOnceWith(USER_CREATE_TOUR);
+  });
+
+  it('al cerrarse quita la guía', async () => {
+    await setOpen(true);
+    await vi.waitFor(() => expect(tours.setActive).toHaveBeenCalled());
+    tours.clearActive.mockClear();
+    await setOpen(false);
+
+    await vi.waitFor(() => expect(tours.clearActive).toHaveBeenCalledWith(USER_CREATE_TOUR.id));
+  });
+
+  it('"Ver guía" abre la guía del modal', async () => {
+    await setOpen(true);
+    document.body.querySelector<HTMLButtonElement>('button[data-tour="user-create-replay"]')!.click();
+
+    expect(tours.start).toHaveBeenCalledExactlyOnceWith(USER_CREATE_TOUR);
+  });
+
+  it('con la guía corriendo, Esc no cierra el modal', async () => {
+    await setOpen(true);
+    tours.running.set(true);
+    await fixture.whenStable();
+    await pressEscape();
+
+    expect(fixture.componentInstance.open()).toBe(true);
+    tours.running.set(false);
+  });
+
+  it('sin guía corriendo, Esc cierra el modal', async () => {
+    await setOpen(true);
+    await pressEscape();
+
+    expect(fixture.componentInstance.open()).toBe(false);
+  });
+
+  it('con el modal abierto existe el elemento de cada paso', async () => {
+    await setOpen(true);
+    const missing = USER_CREATE_TOUR.steps
+      .filter((step) => step.element && document.body.querySelectorAll(step.element).length !== 1)
+      .map((step) => step.element);
+
+    expect(USER_CREATE_TOUR.id).toBe('nuevo-usuario');
+    expect(USER_CREATE_TOUR.steps).toHaveLength(9);
+    expect(missing).toEqual([]);
   });
 });

@@ -14,9 +14,12 @@ import { COUNTRY_PROFILE } from '../../../core/country/active-country';
 import { OrganizationCatalogService } from '../../../core/services/organization-catalog.service';
 import { PHONE_PATTERN, RoleId, fullName } from '../data/user-management.model';
 import { UserManagementService } from '../data/user-management.service';
+import { registerTour } from '../../../core/tour/register-tour';
+import { TourService } from '../../../core/tour/tour.service';
+import { USER_CREATE_TOUR } from './user-create-modal.tour';
 
 /**
- * Modal de alta de usuario (`POST /users`); al crear, abre el detalle del usuario nuevo.
+ * Modal de alta de usuario (`POST /users`) con su guía; al crear, abre el detalle del usuario nuevo.
  *
  * @see docs/codigo/usuarios-pantallas.md#alta-de-usuario
  */
@@ -37,6 +40,9 @@ export class UserCreateModal {
   private readonly router = inject(Router);
   protected readonly catalog = inject(OrganizationCatalogService);
   protected readonly country = inject(COUNTRY_PROFILE);
+  protected readonly tours = inject(TourService);
+  // Modal ya visible (tras la animación): la guía mide los campos en su lugar final.
+  protected readonly shown = signal(false);
 
   protected readonly roleOptions = this.accessCatalog.roleOptions;
   protected readonly catalogLoading = this.accessCatalog.loading;
@@ -79,6 +85,8 @@ export class UserCreateModal {
       else ubicaciones.disable({ emitEvent: false });
     });
 
+    registerTour(USER_CREATE_TOUR, { when: () => this.shown(), ready: () => !this.catalogLoading() });
+
     // Al abrir se piden los combos (una vez por sesión); al cerrar el formulario vuelve en blanco.
     effect(() => {
       if (this.open()) {
@@ -87,6 +95,10 @@ export class UserCreateModal {
         this.form.reset();
       }
     });
+  }
+
+  protected onReplayTour(): void {
+    void this.tours.start(USER_CREATE_TOUR);
   }
 
   private focusFirstInvalid(): void {

@@ -76,3 +76,92 @@ describe('registerTour', () => {
     expect(tours.startIfFirstTime).toHaveBeenCalledExactlyOnceWith(TOUR);
   });
 });
+
+// Modal de prueba: la guía vale solo mientras `shown` es verdadero.
+const shown = signal(false);
+const modalReady = signal(true);
+
+@Component({ selector: 'app-tour-modal-host', template: '<p>modal</p>' })
+class TourModalHost {
+  constructor() {
+    registerTour(TOUR, { when: () => shown(), ready: () => modalReady() });
+  }
+}
+
+describe('registerTour con when', () => {
+  let fixture: ComponentFixture<TourModalHost>;
+  let tours: {
+    setActive: ReturnType<typeof vi.fn>;
+    clearActive: ReturnType<typeof vi.fn>;
+    startIfFirstTime: ReturnType<typeof vi.fn>;
+  };
+
+  async function mount() {
+    shown.set(false);
+    modalReady.set(true);
+    tours = { setActive: vi.fn(), clearActive: vi.fn(), startIfFirstTime: vi.fn(() => Promise.resolve()) };
+    TestBed.configureTestingModule({ providers: [{ provide: TourService, useValue: tours }] });
+    fixture = TestBed.createComponent(TourModalHost);
+    await fixture.whenStable();
+  }
+
+  async function setShown(value: boolean) {
+    shown.set(value);
+    await fixture.whenStable();
+  }
+
+  it('cerrado no registra ni arranca la guía', async () => {
+    await mount();
+
+    expect(tours.setActive).not.toHaveBeenCalled();
+    expect(tours.startIfFirstTime).not.toHaveBeenCalled();
+  });
+
+  it('al abrirse registra la guía y la arranca tras el render', async () => {
+    await mount();
+    await setShown(true);
+
+    expect(tours.setActive).toHaveBeenCalledWith(TOUR);
+    expect(tours.startIfFirstTime).toHaveBeenCalledExactlyOnceWith(TOUR);
+  });
+
+  it('al cerrarse quita la guía', async () => {
+    await mount();
+    await setShown(true);
+    tours.clearActive.mockClear();
+    await setShown(false);
+
+    expect(tours.clearActive).toHaveBeenCalledWith(TOUR.id);
+  });
+
+  it('arranca una vez por apertura', async () => {
+    await mount();
+    await setShown(true);
+    await setShown(false);
+    await setShown(true);
+
+    expect(tours.setActive).toHaveBeenCalledTimes(2);
+    expect(tours.startIfFirstTime).toHaveBeenCalledTimes(2);
+  });
+
+  it('abierto espera a ready() para arrancar', async () => {
+    await mount();
+    modalReady.set(false);
+    await setShown(true);
+    expect(tours.setActive).toHaveBeenCalledWith(TOUR);
+    expect(tours.startIfFirstTime).not.toHaveBeenCalled();
+
+    modalReady.set(true);
+    await fixture.whenStable();
+    expect(tours.startIfFirstTime).toHaveBeenCalledExactlyOnceWith(TOUR);
+  });
+
+  it('al destruirse quita la guía', async () => {
+    await mount();
+    await setShown(true);
+    tours.clearActive.mockClear();
+    fixture.destroy();
+
+    expect(tours.clearActive).toHaveBeenCalledWith(TOUR.id);
+  });
+});
