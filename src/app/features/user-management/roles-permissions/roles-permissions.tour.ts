@@ -28,6 +28,13 @@ export const ROLES_TOUR: TourDefinition = {
       side: 'top',
     },
     {
+      element: '[data-tour="roles-name"]',
+      title: 'Nombre y código',
+      description:
+        'El nombre con el que lo eliges al asignar roles, su código (lo genera el sistema a partir del nombre) y, si la tiene, una descripción.',
+      side: 'right',
+    },
+    {
       element: '[data-tour="roles-permissions"]',
       title: 'Permisos del rol',
       description: 'Lista de lo que puede hacer quien tenga este rol: ver la conciliación, reprocesar, administrar usuarios, entre otros.',

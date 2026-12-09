@@ -11,6 +11,12 @@ export interface TourStep {
   title: string;
   description: string;
   side?: TourSide;
+  /** Alineación del globo sobre ese lado; por defecto `start`. */
+  align?: 'start' | 'center' | 'end';
+  /** Al mostrarse el paso (p. ej. desplegar un selector para que se vean sus opciones). */
+  onEnter?: () => void;
+  /** Al dejar el paso o cerrar la guía; debe deshacer lo de `onEnter`. */
+  onLeave?: () => void;
 }
 
 /**

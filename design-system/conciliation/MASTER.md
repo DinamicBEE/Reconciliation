@@ -150,8 +150,9 @@ patrón que el resto del puente ng-zorro↔tokens. Fijos, no siguen la paleta.
   distintas para claro/oscuro — no son 6×2 paletas hardcodeadas.
 - Se recalcula solo con el modo (claro/oscuro), independiente de él una vez
   elegido (si activas "Rosa", sigue siendo rosa aunque cambies de tema).
-- Persiste en `localStorage` (`conciliation-palette`). Click de nuevo sobre el
-  color activo lo desactiva (vuelve al default de `styles.scss`).
+- **Azul por defecto** y siempre hay uno elegido: aplica desde el login (sin
+  nada guardado, Azul) y un click sobre el color activo no lo quita. Persiste
+  en `localStorage` (`conciliation-palette`).
 - UI: botón de paleta junto al toggle de tema en el header (`nz-popover` con
   grid de 6 swatches circulares).
 
@@ -3732,9 +3733,14 @@ totales por día. Una conciliación (`ReconciliationRun`, `data/reconciliation-r
 2. **"Ver guía" en el menú.** Al pie, sobre "Cerrar sesión", mismo `.app-menu__link` (icono de
    signo de interrogación + etiqueta, tooltip contraído). Sin guía en la pantalla, se atenúa
    (`.app-menu__link--disabled`, opacidad 0.5) y el tooltip dice "Esta pantalla aún no tiene guía".
-3. **Guías disponibles.** "Roles y permisos", "Nuevo rol" (solo el alta, no la edición) y el modal
-   "Nuevo usuario". Un modal con guía lleva su propio botón "Ver guía" (icono + label, a la derecha
+3. **Guías disponibles.** "Roles y permisos", "Nuevo rol" (solo el alta, no la edición), el modal
+   "Nuevo usuario" y "Administración de usuarios". Un modal con guía lleva su propio botón "Ver guía" (icono + label, a la derecha
    de la card de presentación), porque el fondo del modal tapa el del menú.
 4. **Una guía por pantalla.** Se abre sola la primera vez que cada usuario entra a la pantalla y se
    repite desde el menú. Cómo agregar la de otro módulo: `docs/codigo/guias.md#definir-una-guia`.
+5. **Estructura de pasos.** Paso 1: introducción centrada; último: "Ver guía" (el del menú o, en un
+   modal, el suyo); entre ambos, de 6 a 8 pasos de funcionamiento; máximo 10 en total.
+   Un paso que presenta un selector lo despliega para que se vean sus opciones, salvo que esté
+   bloqueado (p. ej. Ubicaciones sin Subsidiarias).
+   Detalle: `docs/codigo/guias.md#estructura-de-pasos`.
 

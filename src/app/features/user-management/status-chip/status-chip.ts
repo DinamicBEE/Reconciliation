@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, input, output } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, input, model, output } from '@angular/core';
 import { NzDropdownModule } from 'ng-zorro-antd/dropdown';
 import { NzMenuModule } from 'ng-zorro-antd/menu';
 import { STATUS_META, STATUS_OPTIONS, UserStatus } from '../data/user-management.model';
@@ -19,6 +19,8 @@ import { STATUS_META, STATUS_OPTIONS, UserStatus } from '../data/user-management
 export class StatusChip {
   readonly status = input.required<UserStatus>();
   readonly statusChange = output<UserStatus>();
+  /** Menú desplegado; la guía de usuarios lo abre para mostrar las opciones. */
+  readonly open = model(false);
 
   protected readonly options = STATUS_OPTIONS;
   protected readonly meta = computed(() => STATUS_META[this.status()]);

@@ -80,6 +80,14 @@ línea. Sin historia ("antes era…"): vive en git y en MASTER.md. El porqué ex
 las invariantes van a `docs/codigo/<area>.md` y se enlazan con `@see docs/codigo/<area>.md#<ancla>`.
 Convención: [`docs/codigo/README.md`](docs/codigo/README.md); revisión: `pnpm lint:comments`.
 
+## Regla: guías (driver.js)
+
+Toda guía de pantalla o modal: paso 1 = introducción (sin `element`), último = botón "Ver guía" (el
+del menú o el propio del modal), y entre ambos de 6 a 8 pasos de funcionamiento (máximo 10 en
+total). Si un paso presenta un selector, se despliega para que se vean sus opciones, salvo los
+bloqueados (p. ej. Ubicaciones, que depende de Subsidiarias). Detalle en
+[`docs/codigo/guias.md#estructura-de-pasos`](docs/codigo/guias.md#estructura-de-pasos).
+
 ## Agentes de pruebas
 
 - Usa `angular-unit-tests` para configurar Vitest o trabajar en pruebas unitarias de Angular.

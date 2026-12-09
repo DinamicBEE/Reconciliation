@@ -42,8 +42,8 @@ Header: búsqueda de pantallas y notificaciones".
   `username`, porque la sesión no trae foto ni id del registro de usuarios.
 - **Menú del avatar.** Agrupa Perfil, paleta, tema y cerrar sesión. Se cierra con un click fuera de
   `#avatarMenuRoot` o con `Escape`. El grid de acentos se despliega dentro del mismo panel en vez de
-  en un popover anidado, para no tener conflictos de cierre entre dos overlays. Un click sobre el
-  acento activo lo quita (vuelve a la paleta por defecto).
+  en un popover anidado, para no tener conflictos de cierre entre dos overlays. Siempre hay un acento
+  elegido: un click sobre el activo no lo quita, y el elegido lleva `aria-pressed`.
 
 Código: `src/app/core/layout/header/**` (incluye `header-search.util.ts`).
 
@@ -133,9 +133,13 @@ MASTER.md: "Selector de paleta (personalización en runtime)".
 - **Superficies.** En claro el fondo queda más oscuro que la card; en oscuro, la card más clara que el
   fondo. Muted y border se escalonan a partir de esos dos para seguir distinguiéndose; si se ajusta
   uno, hay que revisar los cuatro (ver [estilos.md](estilos.md#tokens)).
+- **Siempre una semilla; Azul por defecto.** `DEFAULT_PALETTE_HEX` es Azul; se usa si no hay nada
+  guardado o lo guardado ya no está en `PALETTE_OPTIONS`. No hay forma de quedarse sin acento.
+- **Desde el arranque.** `provideAppInitializer` en `app.config.ts` instancia `PaletteService`, así la
+  paleta aplica desde el login (antes solo existía con el header, ya dentro de la aplicación).
 - **Aplicación.** Los tokens se escriben como estilo en línea de `<html>`, así ganan a `:root` y a
-  `html.dark` sin tocar `styles.scss`. Con `null` se quitan y vuelven los valores por defecto. El
-  `effect()` depende también de `ThemeService.mode`, así que la paleta se recalcula al cambiar de modo.
-  La semilla se guarda en `localStorage` (`conciliation-palette`).
+  `html.dark` sin tocar `styles.scss`. El `effect()` depende también de `ThemeService.mode`, así que
+  la paleta se recalcula al cambiar de modo. La semilla se guarda en `localStorage`
+  (`conciliation-palette`).
 
 Código: `src/app/core/services/palette.service.ts`, `color-utils.ts`.

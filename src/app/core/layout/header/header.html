@@ -155,6 +155,7 @@
                     type="button"
                     class="palette-swatch"
                     [class.palette-swatch--selected]="palette.selected() === opt.hex"
+                    [attr.aria-pressed]="palette.selected() === opt.hex"
                     [style.background]="opt.hex"
                     [attr.aria-label]="'Usar acento ' + opt.name"
                     [attr.title]="opt.name"

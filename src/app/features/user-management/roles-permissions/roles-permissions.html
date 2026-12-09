@@ -33,7 +33,7 @@
         <tbody>
           @for (role of tbl.data; track role.id; let first = $first) {
             <tr class="clickable-row" (click)="onEdit(role)">
-              <td class="cell-top">
+              <td class="cell-top" [attr.data-tour]="first ? 'roles-name' : null">
                 <span class="cell-title">{{ role.label }}</span>
                 <span class="cell-subtitle font-mono">{{ role.id }}</span>
                 @if (role.description) {

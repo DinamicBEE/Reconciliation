@@ -13,6 +13,7 @@ import { AppUser } from '../data/user-management.model';
 import { UserManagementService } from '../data/user-management.service';
 import { RolesPermissions } from './roles-permissions';
 import { ROLES_TOUR } from './roles-permissions.tour';
+import { tourRuleViolations } from '../../../../testing/tour-rule';
 
 const ROLES: RoleDef[] = [
   { id: 'ADMIN', label: 'Administrador', description: 'Acceso total al sistema', defaultPermissions: ['manage_users', 'manage_roles'] },
@@ -274,6 +275,10 @@ describe('RolesPermissions', () => {
   });
 
   describe('guía', () => {
+    it('cumple la regla de guías: intro, 6 a 8 pasos de funcionamiento y "Ver guía" (máx. 10)', () => {
+      expect(tourRuleViolations(ROLES_TOUR)).toEqual([]);
+    });
+
     const tourMarks = (row: HTMLElement) =>
       Array.from(row.querySelectorAll('[data-tour]')).map((n) => n.getAttribute('data-tour'));
 
@@ -301,11 +306,11 @@ describe('RolesPermissions', () => {
       expect(tours.clearActive).toHaveBeenCalledExactlyOnceWith(ROLES_TOUR.id);
     });
 
-    it('marca la tabla y, solo en la primera fila, permisos, usuarios y acciones', () => {
+    it('marca la tabla y, solo en la primera fila, nombre, permisos, usuarios y acciones', () => {
       const [first, ...rest] = rowsEl();
 
       expect(el.querySelector('nz-card[data-tour="roles-table"]')).not.toBeNull();
-      expect(tourMarks(first)).toEqual(['roles-permissions', 'roles-users', 'roles-actions']);
+      expect(tourMarks(first)).toEqual(['roles-name', 'roles-permissions', 'roles-users', 'roles-actions']);
       expect(rest.flatMap(tourMarks)).toEqual([]);
       expect(el.querySelectorAll('[data-tour="roles-permissions"]')).toHaveLength(1);
     });

@@ -1,4 +1,4 @@
-import { Injectable, computed, inject, signal } from '@angular/core';
+import { DestroyRef, Injectable, Injector, afterNextRender, computed, inject, signal } from '@angular/core';
 import type { Driver } from 'driver.js';
 import { AuthService } from '../auth/auth.service';
 import { TourDefinition } from './tour.model';
@@ -14,6 +14,12 @@ const STORAGE_PREFIX = 'conciliation-tour-seen:';
 @Injectable({ providedIn: 'root' })
 export class TourService {
   private readonly auth = inject(AuthService);
+  private readonly injector = inject(Injector);
+
+  constructor() {
+    // Sin esto, el listener de Esc de una guía abierta sobreviviría en `window`.
+    inject(DestroyRef).onDestroy(() => this.driver?.destroy());
+  }
 
   // Escritura solo por métodos (ADR-0002, punto 4).
   // Pila: un modal abierto pone su guía encima de la de su pantalla y al cerrarse vuelve la de abajo.
@@ -63,6 +69,8 @@ export class TourService {
     const returnFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches ?? false;
     const layer = new TopLayer();
+    const leaves: (() => void)[] = [];
+    const keys = new AbortController();
     try {
       const { driver } = await import('driver.js');
       if (this.pendingId !== tour.id) {
@@ -72,10 +80,28 @@ export class TourService {
       this.pendingId = null;
       this.runningId = tour.id;
       this.driver = driver({
-        steps: steps.map((step) => ({
-          element: step.element,
-          popover: { title: step.title, description: step.description, side: step.side, align: 'start' },
-        })),
+        steps: steps.map((step) => {
+          // Diferido: el clic en "Siguiente" aún se propaga y la CDK cerraría lo recién abierto.
+          let pending: ReturnType<typeof setTimeout> | undefined;
+          let live = false;
+          const leave = () => {
+            live = false;
+            clearTimeout(pending);
+            step.onLeave?.();
+          };
+          leaves.push(leave);
+          return {
+            element: step.element,
+            popover: { title: step.title, description: step.description, side: step.side, align: step.align ?? 'start' },
+            onHighlighted:
+              step.onEnter &&
+              (() => {
+                live = true;
+                pending = setTimeout(() => this.enter(step.onEnter!, () => live));
+              }),
+            onDeselected: leave,
+          };
+        }),
         showProgress: true,
         progressText: '{{current}} de {{total}}',
         nextBtnText: 'Siguiente',
@@ -90,9 +116,12 @@ export class TourService {
         stageRadius: 8,
         overlayColor: '#020617',
         overlayOpacity: 0.55,
-        onPopoverRender: () => layer.lift(),
+        onPopoverRender: (_popover, opts) => layer.lift(opts.state.activeElement),
         onDestroyed: () => {
+          keys.abort();
           layer.close();
+          // Cerrar a media guía no siempre pasa por `onDeselected`: se deshace todo lo de `onEnter`.
+          leaves.forEach((leave) => leave());
           this.markSeen(tour.id);
           this.driver = null;
           this.runningId = null;
@@ -100,8 +129,20 @@ export class TourService {
           if (returnFocus?.isConnected) returnFocus.focus();
         },
       });
+      // La CDK se queda el Esc para cerrar sus desplegables (y driver.js lo cede): desde el globo,
+      // Esc cierra la guía directamente.
+      window.addEventListener(
+        'keydown',
+        (event) => {
+          if (event.key !== 'Escape' || !(event.target instanceof Element) || !event.target.closest('.driver-popover')) return;
+          event.stopPropagation();
+          this.driver?.destroy();
+        },
+        { capture: true, signal: keys.signal },
+      );
       this.driver.drive();
     } catch {
+      keys.abort();
       this.pendingId = null;
       this.runningId = null;
       this.driver = null;
@@ -109,7 +150,22 @@ export class TourService {
     }
   }
 
-  private markSeen(id: string): void {
+  // Abrir un selector le quita el foco al globo (el de búsqueda, en el siguiente render): vuelve a
+  // él (o a "Siguiente") mientras siga el paso, para que Esc y Tab sigan en la guía.
+  private enter(onEnter: () => void, live: () => boolean): void {
+    const focused = document.activeElement;
+    onEnter();
+    const refocus = () => {
+      const popover = document.querySelector('.driver-popover');
+      if (!live() || !popover || popover.contains(document.activeElement)) return;
+      const keep = focused instanceof HTMLElement && focused.isConnected && popover.contains(focused);
+      (keep ? focused : popover.querySelector<HTMLElement>('.driver-popover-next-btn'))?.focus();
+    };
+    setTimeout(refocus);
+    afterNextRender(refocus, { injector: this.injector });
+  }
+
+    private markSeen(id: string): void {
     const key = this.storageKey();
     if (!key || this.hasSeen(id)) return;
     localStorage.setItem(key, JSON.stringify([...this.seenIds(), id]));
@@ -133,16 +189,21 @@ export class TourService {
   }
 }
 
-// Los modales de la CDK viven en la top layer (API Popover) y tapan cualquier z-index: si hay uno
-// abierto, el fondo y el globo de driver.js pasan a una capa popover abierta encima.
+// Los modales de la CDK viven en la top layer (API Popover) y tapan cualquier z-index: si el paso
+// está dentro de uno, el fondo y el globo de driver.js pasan a una capa popover abierta encima.
 class TopLayer {
   private layer: HTMLElement | null = null;
   // driver.js vuelve a colgarlos de <body> en cada paso: se mueven en cuanto aparecen ahí.
   private observer: MutationObserver | null = null;
+  // Mover el globo de nodo le quita el foco: se recuerda el último enfocado dentro para devolverlo.
+  private lastFocus: HTMLElement | null = null;
+  private readonly onFocusIn = (event: FocusEvent) => {
+    if (event.target instanceof HTMLElement && event.target.closest('.driver-popover')) this.lastFocus = event.target;
+  };
 
-  lift(): void {
+  lift(element?: Element): void {
     if (!this.layer) {
-      if (!document.querySelector('[popover]:popover-open:not(.app-tour-layer)')) return;
+      if (!needsTopLayer(element)) return;
       this.layer = document.createElement('div');
       // Clase propia: driver.js borra las `.driver-layer` que quedan vacías al cambiar de paso.
       this.layer.className = 'app-tour-layer';
@@ -150,6 +211,7 @@ class TopLayer {
       document.body.append(this.layer);
       this.observer = new MutationObserver(() => this.adopt());
       this.observer.observe(document.body, { childList: true });
+      document.addEventListener('focusin', this.onFocusIn, true);
     }
     if (!this.layer.isConnected) document.body.append(this.layer);
     if (!this.layer.matches(':popover-open')) this.layer.showPopover();
@@ -159,6 +221,8 @@ class TopLayer {
   close(): void {
     this.observer?.disconnect();
     this.observer = null;
+    document.removeEventListener('focusin', this.onFocusIn, true);
+    this.lastFocus = null;
     if (this.layer?.matches(':popover-open')) this.layer.hidePopover();
     this.layer?.remove();
     this.layer = null;
@@ -168,5 +232,13 @@ class TopLayer {
     const loose = document.querySelectorAll('body > .driver-overlay, body > .driver-popover');
     if (!this.layer || !loose.length) return;
     this.layer.append(...loose);
+    const lost = !document.activeElement || document.activeElement === document.body;
+    if (lost && this.lastFocus?.isConnected && this.layer.contains(this.lastFocus)) this.lastFocus.focus();
   }
+}
+
+// Un desplegable abierto por la guía no cuenta: debe verse por encima del fondo oscuro.
+function needsTopLayer(element?: Element): boolean {
+  if (element && element.id !== 'driver-dummy-element') return !!element.closest('[popover]:popover-open');
+  return !!document.querySelector('[popover]:popover-open:not(.app-tour-layer) [role="dialog"]');
 }

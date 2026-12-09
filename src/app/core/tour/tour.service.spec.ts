@@ -61,7 +61,11 @@ describe('TourService', () => {
     service = TestBed.inject(TourService);
   });
 
-  afterEach(() => host.remove());
+  afterEach(() => {
+    // Cierra las guías que quedaron abiertas: quita el listener de Esc que cada una deja en window.
+    driverMock.configs.forEach((config) => config.onDestroyed?.(undefined, {} as never, {} as never));
+    host.remove();
+  });
 
   describe('guía activa', () => {
     it('sin pantalla registrada no hay guía activa', () => {
@@ -288,5 +292,363 @@ describe('TourService', () => {
       expect(service.hasSeen(TOUR.id)).toBe(false);
       expect(localStorage.length).toBe(0);
     });
+  });
+
+  describe('pasos con onEnter / onLeave', () => {
+    let onEnter: ReturnType<typeof vi.fn<() => void>>;
+    let onLeave: ReturnType<typeof vi.fn<() => void>>;
+    const FILTERS: TourDefinition = {
+      id: 'filtros',
+      label: 'Filtros',
+      steps: [
+        { title: 'Intro', description: 'Intro' },
+        { element: '[data-tour="presente"]', title: 'Filtros', description: 'Abre', side: 'bottom', align: 'end' },
+      ],
+    };
+    const step = (i: number) => lastConfig().steps![i];
+    const highlight = (i: number) => step(i).onHighlighted?.(undefined, step(i), {} as never);
+    const deselect = (i: number) => step(i).onDeselected?.(undefined, step(i), {} as never);
+
+    beforeEach(async () => {
+      onEnter = vi.fn<() => void>();
+      onLeave = vi.fn<() => void>();
+      await service.start({ ...FILTERS, steps: [FILTERS.steps[0], { ...FILTERS.steps[1], onEnter, onLeave }] });
+      vi.useFakeTimers();
+    });
+
+    afterEach(() => vi.useRealTimers());
+
+    it('respeta align y usa "start" por defecto', () => {
+      expect(step(0).popover?.align).toBe('start');
+      expect(step(1).popover?.align).toBe('end');
+    });
+
+    it('onEnter se difiere al siguiente ciclo tras resaltar el paso', () => {
+      highlight(1);
+      expect(onEnter).not.toHaveBeenCalled();
+
+      vi.advanceTimersToNextTimer();
+      expect(onEnter).toHaveBeenCalledTimes(1);
+    });
+
+    describe('foco tras onEnter', () => {
+      let select: HTMLInputElement;
+      let prev: HTMLButtonElement;
+      let next: HTMLButtonElement;
+
+      // Globo de driver.js simulado y un selector que se roba el foco al abrirse.
+      beforeEach(() => {
+        const popover = document.createElement('div');
+        popover.className = 'driver-popover';
+        popover.innerHTML =
+          '<button class="driver-popover-prev-btn">Anterior</button><button class="driver-popover-next-btn">Siguiente</button>';
+        select = document.createElement('input');
+        host.append(popover, select);
+        prev = popover.querySelector('.driver-popover-prev-btn')!;
+        next = popover.querySelector('.driver-popover-next-btn')!;
+        onEnter.mockImplementation(() => select.focus());
+      });
+
+      it('lo devuelve al botón del globo que lo tenía', () => {
+        prev.focus();
+        highlight(1);
+        vi.advanceTimersToNextTimer();
+        expect(document.activeElement).toBe(select);
+
+        vi.advanceTimersToNextTimer();
+        expect(document.activeElement).toBe(prev);
+      });
+
+      it('si antes estaba fuera del globo, lo lleva a "Siguiente"', () => {
+        host.querySelector<HTMLButtonElement>('[data-tour="presente"]')!.focus();
+        highlight(1);
+        vi.runAllTimers();
+
+        expect(document.activeElement).toBe(next);
+      });
+
+      it('no lo mueve si el paso ya terminó', () => {
+        prev.focus();
+        highlight(1);
+        vi.advanceTimersToNextTimer();
+        deselect(1);
+        vi.runAllTimers();
+
+        expect(document.activeElement).toBe(select);
+      });
+
+      it('no lo mueve si ya está dentro del globo', () => {
+        host.querySelector<HTMLButtonElement>('[data-tour="presente"]')!.focus();
+        onEnter.mockImplementation(() => prev.focus());
+        highlight(1);
+        vi.runAllTimers();
+
+        expect(document.activeElement).toBe(prev);
+      });
+    });
+
+    it('dejar el paso cancela el onEnter pendiente y llama onLeave', () => {
+      highlight(1);
+      deselect(1);
+      vi.runAllTimers();
+
+      expect(onEnter).not.toHaveBeenCalled();
+      expect(onLeave).toHaveBeenCalledTimes(1);
+    });
+
+    it('un paso sin onEnter no programa nada al resaltarse', () => {
+      highlight(0);
+
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('cerrar la guía a media guía deshace lo de onEnter', () => {
+      highlight(1);
+      vi.runAllTimers();
+      closeTour();
+
+      expect(onLeave).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('Esc desde el globo', () => {
+    let popover: HTMLElement;
+    let outerKeydown: ReturnType<typeof vi.fn<(event: KeyboardEvent) => void>>;
+
+    const press = (target: Element, key = 'Escape') =>
+      target.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+
+    beforeEach(() => {
+      popover = document.createElement('div');
+      popover.className = 'driver-popover';
+      popover.innerHTML = '<button type="button">Siguiente</button>';
+      host.appendChild(popover);
+      outerKeydown = vi.fn<(event: KeyboardEvent) => void>();
+      document.addEventListener('keydown', outerKeydown);
+    });
+
+    afterEach(() => document.removeEventListener('keydown', outerKeydown));
+
+    it('dentro del globo cierra la guía y no deja pasar la tecla', async () => {
+      await service.start(TOUR);
+      press(popover.querySelector('button')!);
+
+      expect(driverMock.destroy).toHaveBeenCalledTimes(1);
+      expect(service.running()).toBe(false);
+      expect(outerKeydown).not.toHaveBeenCalled();
+    });
+
+    it('fuera del globo no hace nada', async () => {
+      await service.start(TOUR);
+      press(host.querySelector('[data-tour="presente"]')!);
+
+      expect(driverMock.destroy).not.toHaveBeenCalled();
+      expect(outerKeydown).toHaveBeenCalledTimes(1);
+    });
+
+    it('otra tecla dentro del globo no hace nada', async () => {
+      await service.start(TOUR);
+      press(popover, 'Enter');
+
+      expect(driverMock.destroy).not.toHaveBeenCalled();
+      expect(outerKeydown).toHaveBeenCalledTimes(1);
+    });
+
+    it('cerrada la guía deja de escuchar', async () => {
+      await service.start(TOUR);
+      closeTour();
+      press(popover);
+
+      expect(driverMock.destroy).not.toHaveBeenCalled();
+      expect(outerKeydown).toHaveBeenCalledTimes(1);
+    });
+
+    it('si driver.js falla al arrancar no queda escuchando', async () => {
+      driverMock.drive.mockImplementationOnce(() => {
+        throw new Error('fallo');
+      });
+      await service.start(TOUR);
+      press(popover);
+
+      expect(service.running()).toBe(false);
+      expect(driverMock.destroy).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('capa superior (modales de la CDK)', () => {
+    // jsdom no implementa la API Popover: se simula con un atributo y se traduce `:popover-open`.
+    const OPEN = 'data-test-popover-open';
+    const translate = (selector: string) => selector.replaceAll(':popover-open', `[${OPEN}]`);
+    const originals = {
+      matches: Element.prototype.matches,
+      closest: Element.prototype.closest,
+      querySelector: Document.prototype.querySelector,
+    };
+
+    beforeEach(() => {
+      Element.prototype.matches = function (this: Element, s: string) {
+        return originals.matches.call(this, translate(s));
+      } as Element['matches'];
+      Element.prototype.closest = function (this: Element, s: string) {
+        return originals.closest.call(this, translate(s));
+      } as Element['closest'];
+      Document.prototype.querySelector = function (this: Document, s: string) {
+        return originals.querySelector.call(this, translate(s));
+      } as Document['querySelector'];
+      Object.assign(HTMLElement.prototype, {
+        showPopover(this: HTMLElement) {
+          this.setAttribute(OPEN, '');
+        },
+        hidePopover(this: HTMLElement) {
+          this.removeAttribute(OPEN);
+        },
+      });
+    });
+
+    afterEach(() => {
+      Object.assign(Element.prototype, { matches: originals.matches, closest: originals.closest });
+      Document.prototype.querySelector = originals.querySelector;
+      const proto = HTMLElement.prototype as Partial<Pick<HTMLElement, 'showPopover' | 'hidePopover'>>;
+      delete proto.showPopover;
+      delete proto.hidePopover;
+      document.querySelectorAll('.app-tour-layer, body > .driver-popover').forEach((n) => n.remove());
+    });
+
+    const layer = () => document.querySelector<HTMLElement>('.app-tour-layer');
+    const render = (activeElement?: Element) =>
+      lastConfig().onPopoverRender!({} as never, { state: { activeElement } } as never);
+    const openModal = (withDialog: boolean) => {
+      const modal = document.createElement('div');
+      modal.setAttribute('popover', 'manual');
+      modal.setAttribute(OPEN, '');
+      const field = '<input data-tour="en-modal" />';
+      modal.innerHTML = withDialog ? `<div role="dialog">${field}</div>` : field;
+      host.appendChild(modal);
+    };
+    const dummy = () => Object.assign(document.createElement('div'), { id: 'driver-dummy-element' });
+
+    it('un paso dentro de un popover abierto sube el globo a una capa propia', async () => {
+      openModal(true);
+      const loose = document.createElement('div');
+      loose.className = 'driver-popover';
+      document.body.appendChild(loose);
+      await service.start(TOUR);
+      render(host.querySelector('[data-tour="en-modal"]')!);
+
+      expect(layer()!.getAttribute('popover')).toBe('manual');
+      expect(layer()!.hasAttribute(OPEN)).toBe(true);
+      expect(layer()!.contains(loose)).toBe(true);
+    });
+
+    it('un paso fuera de cualquier popover no crea la capa', async () => {
+      openModal(true);
+      await service.start(TOUR);
+      render(host.querySelector('[data-tour="presente"]')!);
+
+      expect(layer()).toBeNull();
+    });
+
+    it('un paso sin elemento sube la capa solo si hay un diálogo en un popover abierto', async () => {
+      await service.start(TOUR);
+      render(dummy());
+      expect(layer()).toBeNull();
+
+      openModal(false);
+      render(dummy());
+      expect(layer()).toBeNull();
+
+      openModal(true);
+      render(dummy());
+      expect(layer()).not.toBeNull();
+    });
+
+    it('la propia capa abierta no cuenta como diálogo', async () => {
+      const ownLayer = document.createElement('div');
+      ownLayer.className = 'app-tour-layer';
+      ownLayer.setAttribute('popover', 'manual');
+      ownLayer.setAttribute(OPEN, '');
+      ownLayer.innerHTML = '<div role="dialog"></div>';
+      host.appendChild(ownLayer);
+      await service.start(TOUR);
+      render(dummy());
+
+      expect(document.querySelectorAll('.app-tour-layer')).toHaveLength(1);
+    });
+
+    it('al cerrar la guía quita la capa', async () => {
+      openModal(true);
+      await service.start(TOUR);
+      render(host.querySelector('[data-tour="en-modal"]')!);
+      closeTour();
+
+      expect(layer()).toBeNull();
+    });
+
+    describe('foco al mover el globo a la capa', () => {
+      // Globo suelto en <body>, como lo deja driver.js en cada paso.
+      const loosePopover = () => {
+        const popover = document.createElement('div');
+        popover.className = 'driver-popover';
+        popover.innerHTML = '<button class="driver-popover-next-btn">Siguiente</button>';
+        document.body.appendChild(popover);
+        return popover.querySelector('button')!;
+      };
+      // Mover un nodo enfocado no lo desenfoca en jsdom: se simula como el navegador.
+      const blurOnMove = (button: HTMLButtonElement) => {
+        const append = HTMLElement.prototype.append;
+        vi.spyOn(HTMLElement.prototype, 'append').mockImplementation(function (this: HTMLElement, ...nodes) {
+          if (nodes.some((n) => n instanceof Node && n.contains(button))) button.blur();
+          append.apply(this, nodes);
+        });
+      };
+
+      afterEach(() => vi.restoreAllMocks());
+
+      it('devuelve el foco al último elemento enfocado dentro del globo', async () => {
+        openModal(true);
+        await service.start(TOUR);
+        render(host.querySelector('[data-tour="en-modal"]')!);
+        const next = loosePopover();
+        next.focus();
+        blurOnMove(next);
+        render(host.querySelector('[data-tour="en-modal"]')!);
+
+        expect(layer()!.contains(next)).toBe(true);
+        expect(document.activeElement).toBe(next);
+      });
+
+      it('no roba el foco si otro elemento ya lo tiene', async () => {
+        openModal(true);
+        await service.start(TOUR);
+        render(host.querySelector('[data-tour="en-modal"]')!);
+        const next = loosePopover();
+        next.focus();
+        const field = host.querySelector<HTMLInputElement>('[data-tour="en-modal"]')!;
+        field.focus();
+        render(field);
+
+        expect(document.activeElement).toBe(field);
+      });
+
+      it('al cerrar la guía deja de escuchar el foco', async () => {
+        openModal(true);
+        await service.start(TOUR);
+        const addListener = vi.spyOn(document, 'addEventListener');
+        const removeListener = vi.spyOn(document, 'removeEventListener');
+        render(host.querySelector('[data-tour="en-modal"]')!);
+        const listener = addListener.mock.calls.find(([type]) => type === 'focusin')![1];
+        closeTour();
+
+        expect(removeListener).toHaveBeenCalledWith('focusin', listener, true);
+      });
+    });
+  });
+
+  it('al destruirse el servicio cierra la guía abierta', async () => {
+    await service.start(TOUR);
+    TestBed.resetTestingModule();
+
+    expect(driverMock.destroy).toHaveBeenCalledTimes(1);
+    expect(service.running()).toBe(false);
   });
 });

@@ -6,6 +6,8 @@
   nz-dropdown
   [nzDropdownMenu]="menu"
   nzTrigger="click"
+  [nzVisible]="open()"
+  (nzVisibleChange)="open.set($event)"
   (click)="$event.stopPropagation()"
   role="button"
   tabindex="0"

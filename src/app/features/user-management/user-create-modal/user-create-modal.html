@@ -175,6 +175,7 @@
             Roles asignados <span aria-hidden="true">*</span>
           </label>
           <nz-select
+            #rolesSelect
             nzId="new-user-roles"
             nzMode="multiple"
             formControlName="roleIds"
@@ -202,6 +203,7 @@
             Subsidiarias
           </label>
           <nz-select
+            #subsidiariasSelect
             nzId="new-user-subsidiarias"
             nzMode="multiple"
             formControlName="subsidiariaIds"
@@ -223,6 +225,7 @@
             Ubicaciones
           </label>
           <nz-select
+            #ubicacionesSelect
             nzId="new-user-ubicaciones"
             nzMode="multiple"
             formControlName="ubicacionIds"
@@ -245,7 +248,7 @@
             </svg>
             Supervisor
           </label>
-          <nz-select nzId="new-user-manager" formControlName="managerId" nzAllowClear nzPlaceHolder="Selecciona un responsable (opcional)">
+          <nz-select #managerSelect nzId="new-user-manager" formControlName="managerId" nzAllowClear nzPlaceHolder="Selecciona un responsable (opcional)">
             @for (opt of managerOptions(); track opt.value) {
               <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
             }

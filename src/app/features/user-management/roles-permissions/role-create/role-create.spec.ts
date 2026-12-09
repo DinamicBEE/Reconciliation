@@ -15,6 +15,7 @@ import { RolesApiService } from '../../data/roles-api.service';
 import { UserManagementService } from '../../data/user-management.service';
 import { RoleCreate } from './role-create';
 import { ROLE_CREATE_TOUR } from './role-create.tour';
+import { tourRuleViolations } from '../../../../../testing/tour-rule';
 
 // `GET /roles` solo trae roles activos: el catálogo simulado representa eso.
 const ROLES: RoleDef[] = [
@@ -573,6 +574,10 @@ describe('RoleCreate — guardado, baja y estados', () => {
 });
 
 describe('RoleCreate — guía', () => {
+  it('cumple la regla de guías: intro, 6 a 8 pasos de funcionamiento y "Ver guía" (máx. 10)', () => {
+    expect(tourRuleViolations(ROLE_CREATE_TOUR)).toEqual([]);
+  });
+
   const GROUPS = [
     { group: 'Dashboard', items: [{ key: 'view_dashboard', label: 'Ver dashboard', group: 'Dashboard' }] },
     { group: 'Usuarios', items: [{ key: 'manage_users', label: 'Administrar usuarios', group: 'Usuarios' }] },
