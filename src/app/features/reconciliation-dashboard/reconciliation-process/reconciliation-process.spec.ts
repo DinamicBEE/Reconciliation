@@ -241,6 +241,7 @@ describe('ReconciliationProcess', () => {
     results: Mock<(reconciliationId: string, page?: number, pageSize?: number) => Observable<BankMatchResults>>;
     confirm: Mock<(reconciliationId: string, confirmResidual?: boolean) => Observable<ReconciliationConfirm>>;
     removeFile: Mock<(reconciliationId: string, fileId: number) => Observable<ReconciliationFileRemoval>>;
+    markPending: Mock<(reconciliationId: string, itemId: string, note?: string) => Observable<ManualRelation>>;
   };
   // Carga del reporte en curso (paso 2): la responde `answer()` o la falla el test.
   let upload$: Subject<BankReportImport>;
@@ -265,6 +266,7 @@ describe('ReconciliationProcess', () => {
       results: vi.fn(() => throwError(() => NOT_FOUND)),
       confirm: vi.fn(() => of(CONFIRMATION)),
       removeFile: vi.fn(() => of({ reconciliation: HEADER_7_LINKED, summary: SUMMARY, rematched: false })),
+      markPending: vi.fn(() => of({ group: null, difference: null, items: [], summary: SUMMARY })),
     };
 
     formatReader = { check: vi.fn(async () => FORMAT_OK) };
@@ -446,6 +448,7 @@ describe('ReconciliationProcess', () => {
     onCheck(row: ReconciliationResultRow, checked: boolean): void;
     onLineResolved(resolution: LineResolution): void;
     onRelated(relation: ManualRelation): void;
+    onMarkedPending(relation: ManualRelation): void;
     openDetail(row: ReconciliationResultRow): void;
     removingFileId(): number | null;
     residual(): ResidualConfirmationRequired | null;
@@ -3045,29 +3048,47 @@ describe('ReconciliationProcess', () => {
         expect(drawerTitle()).toBe('Detalle de la línea — RAP-0001');
       });
 
-      it('"Marcar pendiente" en el detalle guarda la acción, marca la línea y cierra el drawer', async () => {
+      it('en una línea con diferencia (ya tiene pareja) "Marcar pendiente" queda deshabilitado', async () => {
         diffRow().click();
+        await settle();
+
+        expect(drawerButton('Marcar pendiente')!.disabled).toBe(true);
+        drawerButton('Marcar pendiente')!.click();
+        await settle();
+
+        expect(bankReports.markPending).not.toHaveBeenCalled();
+        expect(lineDetail()).not.toBeNull();
+      });
+
+      it('"Marcar pendiente" en una línea sin coincidencia la deja pendiente en el back y cierra el drawer', async () => {
+        const pendingItem: BankMatchItem = { ...ITEMS[2], action: 'PENDING' };
+        bankReports.markPending.mockReturnValue(of({ group: null, difference: null, items: [pendingItem], summary: SUMMARY }));
+        bankReports.allResults.mockReturnValue(of(allResultsOf([ITEMS[0], ITEMS[1], pendingItem, ITEMS[3]])));
+        bodyRows()[2].click();
         await settle();
 
         drawerButton('Marcar pendiente')!.click();
         await settle();
 
+        expect(bankReports.markPending).toHaveBeenCalledExactlyOnceWith('CON-0007', '3', undefined);
         expect(message.success).toHaveBeenCalledWith('Marcada como pendiente.');
         expect(lineDetail()).toBeNull();
         expect(managing()).toBeNull();
-        expect(internals().resolutions().get(ROWS[1].id)).toEqual({ rowId: ROWS[1].id, type: 'pendiente', comment: '' });
-        expect(rowCheckbox(1).disabled).toBe(false);
-        expect(rowCheckbox(1).checked).toBe(true);
+        expect(bankReports.allResults).toHaveBeenCalledTimes(2);
+        expect(internals().resolutions().has('3')).toBe(false);
+        expect(rowCheckbox(2).disabled).toBe(false);
+        expect(rowCheckbox(2).checked).toBe(true);
         expect(hint()).toBe('1 de 4 líneas marcadas');
       });
 
-      it('al reabrir una línea resuelta el detalle es de solo lectura', async () => {
-        diffRow().click();
+      it('al reabrir una línea pendiente en el back el detalle no ofrece acciones', async () => {
+        bankReports.allResults.mockReturnValue(of(allResultsOf([ITEMS[0], ITEMS[1], { ...ITEMS[2], action: 'PENDING' }, ITEMS[3]])));
+        bodyRows()[2].click();
         await settle();
         drawerButton('Marcar pendiente')!.click();
         await settle();
 
-        diffRow().click();
+        bodyRows()[2].click();
         await settle();
 
         const detail = lineDetail()!;
@@ -3209,6 +3230,78 @@ describe('ReconciliationProcess', () => {
 
         expect(message.error).toHaveBeenCalledWith('No se pudo procesar el reporte del banco. Intenta de nuevo.', { nzDuration: 8000 });
         expect(internals().result()!.rows).toHaveLength(4);
+      });
+    });
+
+    describe('onMarkedPending (línea pendiente en el back)', () => {
+      beforeEach(() => showResult());
+
+      const PENDING_ITEM: BankMatchItem = { ...ITEMS[3], action: 'PENDING', pending: true, note: 'Revisar con el banco' };
+      const MARKED: ManualRelation = { group: null, difference: null, items: [PENDING_ITEM], summary: SUMMARY };
+      const status = (index: number) => norm(cells(bodyRows()[index])[5].textContent);
+      const note = (index: number) => norm(cells(bodyRows()[index])[6].textContent);
+
+      it('cierra el detalle, avisa, marca la fila y vuelve a pedir el resultado', async () => {
+        bankReports.allResults.mockReturnValue(of(allResultsOf([ITEMS[0], ITEMS[1], ITEMS[2], PENDING_ITEM])));
+        internals().openDetail(ROWS[3]);
+        await settle();
+
+        internals().onMarkedPending(MARKED);
+        await settle();
+
+        expect(managing()).toBeNull();
+        expect(message.success).toHaveBeenCalledWith('Marcada como pendiente.');
+        expect([...internals().selectedIds()]).toEqual(['4']);
+        expect(bankReports.allResults).toHaveBeenCalledTimes(2);
+        expect(bankReports.allResults).toHaveBeenLastCalledWith('CON-0007');
+        expect(internals().result()!.rows.filter((row) => row.pending).map((row) => row.id)).toEqual(['4']);
+      });
+
+      it('la fila pendiente muestra "Pendiente" en Estado, su nota en Notas y queda habilitada y marcada', async () => {
+        bankReports.allResults.mockReturnValue(of(allResultsOf([ITEMS[0], ITEMS[1], ITEMS[2], PENDING_ITEM])));
+
+        internals().onMarkedPending(MARKED);
+        await settle();
+
+        expect(status(3)).toContain('Pendiente');
+        expect(status(3)).not.toContain('Relación manual');
+        expect(status(2)).not.toContain('Pendiente');
+        expect(note(3)).toBe('Revisar con el banco');
+        expect(rowCheckbox(3).disabled).toBe(false);
+        expect(rowCheckbox(3).checked).toBe(true);
+        expect(rowCheckbox(2).disabled).toBe(true);
+      });
+
+      it('no toca la marca de las demás filas', async () => {
+        bankReports.allResults.mockReturnValue(of(allResultsOf([ITEMS[0], ITEMS[1], ITEMS[2], PENDING_ITEM])));
+        rowCheckbox(0).click();
+        await settle();
+
+        internals().onMarkedPending(MARKED);
+        await settle();
+
+        expect([...internals().selectedIds()].sort()).toEqual([ROWS[0].id, '4']);
+      });
+
+      it('si falla el nuevo resultado avisa con el error y conserva la tabla', async () => {
+        bankReports.allResults.mockReturnValue(throwError(() => SERVER_ERROR));
+
+        internals().onMarkedPending(MARKED);
+        await settle();
+
+        expect(message.error).toHaveBeenCalledWith('No se pudo procesar el reporte del banco. Intenta de nuevo.', { nzDuration: 8000 });
+        expect(internals().result()!.rows).toHaveLength(4);
+      });
+    });
+
+    describe('filas que ya llegan pendientes del back', () => {
+      it('se pueden marcar sin acción local y muestran "Pendiente"', async () => {
+        await showResult([ITEMS[0], ITEMS[1], ITEMS[2], { ...ITEMS[3], pending: true }]);
+
+        expect(internals().resolutions().size).toBe(0);
+        expect(rowCheckbox(3).disabled).toBe(false);
+        expect(rowCheckbox(2).disabled).toBe(true);
+        expect(norm(cells(bodyRows()[3])[5].textContent)).toContain('Pendiente');
       });
     });
 

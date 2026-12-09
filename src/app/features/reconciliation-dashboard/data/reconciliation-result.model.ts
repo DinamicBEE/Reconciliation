@@ -40,7 +40,8 @@ export interface ReconciliationResultRow {
   group?: string | null; // bloque del back (Rappi o `MANUAL-<id>`); null en un par 1:1
   reconciled?: boolean; // coincidencia de una conciliación ya confirmada: se muestra "Conciliado"
   manual?: boolean; // el usuario la relacionó a mano (`action: RECONCILE`)
-  manualNote?: string; // motivo de la relación manual
+  manualNote?: string; // motivo de la relación manual o de la marca de pendiente
+  pending?: boolean; // el usuario la dejó pendiente en el back (`action: PENDING`)
 }
 
 /** Conteo de líneas de un estado y su porcentaje sobre el total. */

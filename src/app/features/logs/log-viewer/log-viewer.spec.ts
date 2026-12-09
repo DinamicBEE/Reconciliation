@@ -1,3 +1,4 @@
+import { Component } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { By } from '@angular/platform-browser';
 import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
@@ -6,9 +7,20 @@ import { NzSelectComponent } from 'ng-zorro-antd/select';
 import { AccessControlService } from '../../../core/auth/access-control.service';
 import { ACTIVE_COUNTRY, provideCountry } from '../../../core/country/active-country';
 import { PermissionKey } from '../../../shared/models/access.model';
+import { AttemptLog } from '../attempt-log/attempt-log';
+import { CaptureLog } from '../capture-log/capture-log';
 import { LogKind } from '../data/logs.model';
-import { MOCK_ATTEMPT_LOG, MOCK_CAPTURE_LOG, MOCK_POSTING_LOG, MOCK_REPLICATION_LOG } from '../data/logs-mock.data';
+import { LOG_STORES, MOCK_REPLICATION_LOG } from '../data/logs-mock.data';
+import { PostingLog } from '../posting-log/posting-log';
 import { LogViewer } from './log-viewer';
+
+// Las bitácoras del back tienen su propio spec: aquí solo importa cuál pinta el host.
+@Component({ selector: 'app-capture-log', template: 'captura' })
+class CaptureLogStub {}
+@Component({ selector: 'app-posting-log', template: 'contabilizacion' })
+class PostingLogStub {}
+@Component({ selector: 'app-attempt-log', template: 'intentos' })
+class AttemptLogStub {}
 
 describe('LogViewer', () => {
   let fixture: ComponentFixture<LogViewer>;
@@ -17,7 +29,7 @@ describe('LogViewer', () => {
 
   async function mount(kind: LogKind, permissions: PermissionKey[] = ['view_logs']) {
     message = { info: vi.fn() };
-    await TestBed.configureTestingModule({
+    TestBed.configureTestingModule({
       imports: [LogViewer],
       providers: [
         provideCountry(ACTIVE_COUNTRY),
@@ -25,20 +37,25 @@ describe('LogViewer', () => {
         { provide: NzMessageService, useValue: message },
         { provide: AccessControlService, useValue: { hasPermission: (key: PermissionKey) => permissions.includes(key) } },
       ],
-    }).compileComponents();
+    });
+    TestBed.overrideComponent(LogViewer, {
+      remove: { imports: [CaptureLog, PostingLog, AttemptLog] },
+      add: { imports: [CaptureLogStub, PostingLogStub, AttemptLogStub] },
+    });
     fixture = TestBed.createComponent(LogViewer);
     fixture.componentRef.setInput('kind', kind);
     el = fixture.nativeElement as HTMLElement;
     await fixture.whenStable();
   }
 
-  const count = () => el.querySelector('[role="status"]')!.textContent!.replace(/\s+/g, ' ').trim();
+  const norm = (text: string | null | undefined) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const count = () => norm(el.querySelector('[role="status"]')?.textContent);
   const searchInput = () => el.querySelector<HTMLInputElement>('input[type="search"]')!;
   const selects = () => fixture.debugElement.queryAll(By.directive(NzSelectComponent));
-  const dataRows = () => Array.from(el.querySelectorAll<HTMLTableRowElement>('tbody tr:not(.ant-table-expanded-row)'));
-  const expandedRows = () => Array.from(el.querySelectorAll<HTMLTableRowElement>('tbody tr.ant-table-expanded-row'));
+  const dataRows = () => Array.from(el.querySelectorAll<HTMLTableRowElement>('tbody tr.ant-table-row'));
   const retryButtons = () =>
     Array.from(el.querySelectorAll<HTMLButtonElement>('tbody button')).filter((b) => b.textContent?.includes('Reintentar'));
+  const children = () => ['app-capture-log', 'app-posting-log', 'app-attempt-log'].filter((tag) => el.querySelector(tag));
 
   async function search(term: string) {
     searchInput().value = term;
@@ -57,119 +74,84 @@ describe('LogViewer', () => {
     await fixture.whenStable();
   }
 
-  describe('captura', () => {
-    beforeEach(() => mount('captura'));
+  describe('bitácoras del back', () => {
+    it.each([
+      ['captura', 'app-capture-log'],
+      ['contabilizacion', 'app-posting-log'],
+      ['intentos', 'app-attempt-log'],
+    ] as const)('%s pinta solo %s, sin la maqueta', async (kind, tag) => {
+      await mount(kind);
 
-    it('anuncia el total de registros en una región de estado', () => {
-      expect(count()).toBe(`${MOCK_CAPTURE_LOG.length} registros`);
+      expect(children()).toEqual([tag]);
+      expect(el.textContent).not.toContain('Maqueta');
+      expect(el.querySelector('[aria-label="Réplica de artículos"]')).toBeNull();
     });
 
-    it('la búsqueda filtra por ubicación sin distinguir mayúsculas ni espacios', async () => {
-      await search('  CHAPINERO ');
+    it('al cambiar kind cambia la bitácora pintada', async () => {
+      await mount('captura');
 
+      fixture.componentRef.setInput('kind', 'intentos');
+      await fixture.whenStable();
+
+      expect(children()).toEqual(['app-attempt-log']);
+    });
+  });
+
+  describe('réplica de artículos (maqueta)', () => {
+    const errorCount = MOCK_REPLICATION_LOG.filter((r) => r.status === 'error').length;
+
+    it('avisa que es maqueta y anuncia el total de registros', async () => {
+      await mount('replica');
+
+      expect(children()).toEqual([]);
+      expect(el.textContent).toContain('Maqueta: datos de ejemplo mientras el back no expone esta bitácora.');
+      expect(count()).toBe(`${MOCK_REPLICATION_LOG.length} registros`);
+    });
+
+    it('ofrece las tiendas de la maqueta y los estados de réplica', async () => {
+      await mount('replica');
+
+      const labels = (index: number) =>
+        (selects()[index].componentInstance as NzSelectComponent).listOfNzOptionComponent.map((o) => o.nzLabel);
+      expect(labels(0)).toEqual(['Todas las ubicaciones', ...LOG_STORES]);
+      expect(labels(1)).toEqual(['Todos los estados', 'Publicado', 'Pendiente', 'Con error']);
+    });
+
+    it('la búsqueda alcanza el código y el nombre sin distinguir mayúsculas', async () => {
+      await mount('replica');
+
+      await search('  CEVICHE ');
       expect(count()).toBe('3 registros');
-      expect(dataRows().every((row) => row.textContent!.includes('Coctel del Mar Chapinero'))).toBe(true);
-    });
 
-    it('la búsqueda también encuentra el documento en error', async () => {
-      const expected = MOCK_CAPTURE_LOG.filter((r) => r.errors.some((e) => e.document === 'FE-84315')).length;
-
-      await search('fe-84315');
-
-      expect(expected).toBeGreaterThan(0);
-      expect(count()).toBe(`${expected} registros`);
-    });
-
-    it('filtra por ubicación', async () => {
-      await choose(0, 'Hipermar Restaurante');
-
+      await search('20107');
       expect(count()).toBe('3 registros');
-    });
 
-    it('filtra por estado', async () => {
-      const expected = MOCK_CAPTURE_LOG.filter((r) => r.status === 'error').length;
-
-      await choose(1, 'error');
-
-      expect(count()).toBe(`${expected} registros`);
-    });
-
-    it('filtra por rango de días de negocio, inclusive', async () => {
-      await pickRange(new Date(2026, 11, 1), new Date(2026, 11, 1));
-      expect(count()).toBe('4 registros');
-
-      await pickRange(new Date(2026, 10, 30), new Date(2026, 11, 1));
-      expect(count()).toBe('8 registros');
-    });
-
-    it('sin coincidencias muestra el mensaje vacío de la tabla', async () => {
       await search('no-existe');
-
       expect(count()).toBe('0 registros');
       expect(el.textContent).toContain('Ningún registro coincide con los filtros.');
     });
 
-    it('expande una fila con errores y muestra sus documentos', async () => {
+    it('filtra por ubicación y por estado', async () => {
+      await mount('replica');
+
+      await choose(0, 'Coctel del Mar Norte');
+      expect(count()).toBe('5 registros');
+
+      await choose(0, 'all');
       await choose(1, 'error');
-      const expander = el.querySelector<HTMLButtonElement>('button.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)')!;
-      expect(expandedRows()[0].hidden).toBe(true);
-
-      expander.click();
-      await fixture.whenStable();
-
-      const detail = expandedRows()[0];
-      expect(detail.hidden).toBe(false);
-      expect(detail.textContent).toContain('FE-84315');
-      expect(detail.textContent).toContain('El facturador no respondió a tiempo');
-      expect(detail.textContent).toContain('Acción requerida');
-      expect(expandedRows().slice(1).every((row) => row.hidden)).toBe(true);
+      expect(count()).toBe(`${errorCount} registros`);
     });
 
-    it('las filas sin errores no ofrecen expandir', async () => {
-      await choose(1, 'completa');
+    it('filtra por el día de actualización, inclusive', async () => {
+      await mount('replica');
+      const onDay = (day: string) => MOCK_REPLICATION_LOG.filter((r) => r.updatedAt.startsWith(day)).length;
 
-      expect(el.querySelectorAll('button.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)').length).toBe(0);
+      await pickRange(new Date(2026, 11, 1), new Date(2026, 11, 1));
+      expect(count()).toBe(`${onDay('2026-12-01')} registros`);
+
+      await pickRange(new Date(2026, 11, 1), new Date(2026, 11, 2));
+      expect(count()).toBe(`${MOCK_REPLICATION_LOG.length} registros`);
     });
-  });
-
-  describe('contabilización', () => {
-    beforeEach(() => mount('contabilizacion'));
-
-    it('anuncia el total y expande los documentos en error de la fila', async () => {
-      expect(count()).toBe(`${MOCK_POSTING_LOG.length} registros`);
-
-      await choose(1, 'error');
-      el.querySelector<HTMLButtonElement>('button.ant-table-row-expand-icon:not(.ant-table-row-expand-icon-spaced)')!.click();
-      await fixture.whenStable();
-
-      const detail = expandedRows().find((row) => !row.hidden)!;
-      expect(detail.textContent).toContain('FE-84291');
-      expect(detail.textContent).toContain('Homologación de tributo INC 8 %');
-    });
-  });
-
-  describe('intentos', () => {
-    beforeEach(() => mount('intentos'));
-
-    it('ofrece los estados Éxito y Error y filtra por resultado', async () => {
-      const options = (selects()[1].componentInstance as NzSelectComponent).listOfNzOptionComponent.map((o) => o.nzLabel);
-      expect(options).toEqual(['Todos los estados', 'Éxito', 'Error']);
-
-      await choose(1, 'exito');
-
-      expect(count()).toBe(`${MOCK_ATTEMPT_LOG.filter((r) => r.result === 'exito').length} registros`);
-    });
-
-    it('la búsqueda alcanza el mensaje técnico y usa el singular con un registro', async () => {
-      await search('insufficient_stock');
-
-      expect(count()).toBe('1 registro');
-      expect(dataRows()[0].textContent).toContain('FE-84322');
-    });
-  });
-
-  describe('réplica de artículos', () => {
-    const errorCount = MOCK_REPLICATION_LOG.filter((r) => r.status === 'error').length;
 
     it('con retry_item_replication muestra "Reintentar" solo en filas con error', async () => {
       await mount('replica', ['retry_item_replication']);
@@ -207,23 +189,20 @@ describe('LogViewer', () => {
   });
 
   describe('cambio de bitácora', () => {
-    it('limpia los filtros al cambiar kind', async () => {
-      await mount('captura');
-      await search('chapinero');
+    it('limpia los filtros de la maqueta al cambiar kind', async () => {
+      await mount('replica');
+      await search('ceviche');
       await choose(1, 'error');
-      expect(count()).not.toBe(`${MOCK_CAPTURE_LOG.length} registros`);
+      expect(count()).toBe('1 registro');
 
-      fixture.componentRef.setInput('kind', 'contabilizacion');
+      fixture.componentRef.setInput('kind', 'captura');
       await fixture.whenStable();
-
-      expect(searchInput().value).toBe('');
-      expect(count()).toBe(`${MOCK_POSTING_LOG.length} registros`);
-      expect(searchInput().placeholder).toBe('Buscar por ubicación o documento');
+      expect(children()).toEqual(['app-capture-log']);
 
       fixture.componentRef.setInput('kind', 'replica');
       await fixture.whenStable();
 
-      expect(searchInput().placeholder).toBe('Buscar por artículo o código');
+      expect(searchInput().value).toBe('');
       expect(count()).toBe(`${MOCK_REPLICATION_LOG.length} registros`);
     });
   });

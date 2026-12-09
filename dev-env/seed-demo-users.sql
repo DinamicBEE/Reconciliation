@@ -444,6 +444,18 @@ JOIN app_role_permission rp ON rp.role_id = ur.role_id
 JOIN app_permission p ON p.id = rp.permission_id AND p.code IN ('view_logs', 'retry_item_replication')
 ON CONFLICT DO NOTHING;
 
+-- send_netsuite_sales para ADMIN y sus cuentas: el back lo exige en /netsuite/sales/* (bitácoras de
+-- contabilización e intentos).
+INSERT INTO app_role_permission (role_id, permission_id)
+SELECT r.id, p.id FROM app_role r JOIN app_permission p ON p.code = 'send_netsuite_sales' WHERE r.code = 'ADMIN'
+ON CONFLICT DO NOTHING;
+INSERT INTO app_user_permission (user_id, permission_id)
+SELECT ur.user_id, p.id
+FROM app_user_role ur
+JOIN app_role r ON r.id = ur.role_id AND r.code = 'ADMIN'
+JOIN app_permission p ON p.code = 'send_netsuite_sales'
+ON CONFLICT DO NOTHING;
+
 -- Permisos especiales (app_user_special_permission, DEV 3852101): los permisos efectivos de cada cuenta que
 -- NINGUNO de sus roles otorga (p. ej. un permiso agregado a mano a una persona). Editar un rol no se los quita.
 INSERT INTO app_user_special_permission (user_id, permission_id)

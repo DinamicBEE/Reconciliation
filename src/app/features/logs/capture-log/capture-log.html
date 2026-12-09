@@ -1,0 +1,131 @@
+<div class="log-viewer">
+  <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+    <section class="toolbar" aria-label="Filtros de la bitácora">
+      <input
+        nz-input
+        type="search"
+        class="toolbar__filter toolbar__filter--search"
+        aria-label="Buscar"
+        placeholder="Buscar por ubicación o error"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+      <nz-select
+        class="toolbar__filter"
+        aria-label="Ubicación"
+        nzAllowClear
+        nzPlaceHolder="Todas las ubicaciones"
+        [ngModel]="storeId()"
+        (ngModelChange)="storeId.set($event)"
+      >
+        @for (opt of stores.options(); track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
+      <nz-range-picker
+        class="toolbar__filter"
+        nzFormat="dd/MM/yyyy"
+        aria-label="Días de negocio"
+        [nzAllowClear]="false"
+        [nzPlaceHolder]="['Desde', 'Hasta']"
+        [ngModel]="range()"
+        (ngModelChange)="range.set($event)"
+      />
+      <nz-select class="toolbar__filter" aria-label="Estado" [ngModel]="status()" (ngModelChange)="status.set($event)">
+        <nz-option nzValue="all" nzLabel="Todos los estados" />
+        @for (opt of statusOptions; track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
+      <span class="toolbar__spacer"></span>
+      <span class="log-viewer__count" role="status">{{ rows().length }} {{ rows().length === 1 ? 'registro' : 'registros' }}</span>
+    </section>
+
+    @if (rangeError(); as message) {
+      <nz-alert class="log-viewer__alert" nzType="warning" nzShowIcon [nzMessage]="message" />
+    } @else if (error(); as message) {
+      <nz-alert class="log-viewer__alert" nzType="error" nzShowIcon [nzMessage]="message" [nzAction]="retryTpl" />
+    }
+
+    <!-- Declarado por el facturador contra capturado, por ubicación y día -->
+    <div class="table-bleed" role="region" aria-label="Bitácora de captura" tabindex="0">
+      <nz-table
+        #tbl
+        [nzData]="rows()"
+        [nzLoading]="loading()"
+        nzSize="middle"
+        [nzPageSize]="10"
+        nzNoResult="No hay capturas en el rango con estos filtros."
+      >
+        <thead>
+          <tr>
+            <th>Ubicación y día</th>
+            <th class="text-center" style="width: 90px">Corridas</th>
+            <th class="text-right">Declarados</th>
+            <th class="text-right">Capturados</th>
+            <th class="text-right">Diferencia</th>
+            <th class="text-center" style="width: 110px">Problemas</th>
+            <th class="text-center" style="width: 130px">Estado</th>
+            <th class="col-truncate" style="--col-max-width: 260px">Última corrida</th>
+            <th style="width: 150px"><span class="visually-hidden">Acciones</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of tbl.data; track row.key) {
+            <tr>
+              <td>
+                <span class="cell-title">{{ row.storeName }}</span>
+                <span class="cell-subtitle font-mono">{{ row.businessDate | date: 'dd/MM/yyyy' }}</span>
+              </td>
+              <td class="cell-indicator">
+                <span class="chip font-mono">{{ row.runCount }}</span>
+              </td>
+              <td class="text-right font-mono">{{ row.declaredCount ?? '—' }}</td>
+              <td class="text-right font-mono">
+                <span class="cell-title">{{ row.capturedCount }}</span>
+                <span class="cell-subtitle">{{ row.capturedAmount | money }}</span>
+              </td>
+              <td class="text-right font-mono" [class.text-destructive]="!!row.difference">{{ row.difference ?? '—' }}</td>
+              <td class="cell-indicator">
+                <span class="chip font-mono" [class.chip--warning]="row.openIssues > 0">{{ row.openIssues }}</span>
+              </td>
+              <td class="text-center">
+                <nz-tag [nzColor]="statusMeta[row.lastStatus].color">{{ statusMeta[row.lastStatus].label }}</nz-tag>
+              </td>
+              <td class="col-truncate" style="--col-max-width: 260px" [attr.title]="row.lastError">
+                <span class="cell-title font-mono">{{ row.lastRunAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+                @if (row.lastError) {
+                  <span class="cell-subtitle">{{ row.lastError }}</span>
+                }
+              </td>
+              <td>
+                <button nz-button nzSize="small" type="button" (click)="openHistory(row)">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
+                    <circle cx="12" cy="12" r="3" />
+                  </svg>
+                  Ver capturas
+                </button>
+              </td>
+            </tr>
+          }
+        </tbody>
+      </nz-table>
+    </div>
+  </nz-card>
+</div>
+
+<ng-template #retryTpl>
+  <button nz-button nzSize="small" type="button" (click)="reload()">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"
+      />
+    </svg>
+    Reintentar
+  </button>
+</ng-template>
+
+<app-capture-history [(open)]="historyOpen" [initialStoreId]="historyStoreId()" [initialDate]="historyDate()" />

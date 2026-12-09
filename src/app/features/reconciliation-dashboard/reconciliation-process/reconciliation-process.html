@@ -327,6 +327,8 @@
                       <app-result-status-tag [status]="row.status" [reconciled]="!!row.reconciled" />
                       @if (row.manual) {
                         <div class="cell-subtitle">Relación manual</div>
+                      } @else if (row.pending) {
+                        <div class="cell-subtitle">Pendiente</div>
                       }
                     </td>
                     <td class="col-truncate" style="--col-max-width: 220px" [attr.title]="noteOf(row) || null">
@@ -476,6 +478,7 @@
             [reconciliationId]="runId() ?? null"
             (resolved)="onLineResolved($event)"
             (related)="onRelated($event)"
+            (markedPending)="onMarkedPending($event)"
           />
         }
       </ng-container>

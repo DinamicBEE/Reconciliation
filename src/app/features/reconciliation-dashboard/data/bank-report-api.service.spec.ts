@@ -413,6 +413,50 @@ describe('BankReportApiService', () => {
     });
   });
 
+  describe('markPending', () => {
+    const marked: ManualRelation = { group: null, difference: null, items: [item({ id: 5, status: 'UNMATCHED' })], summary: SUMMARY };
+
+    it('hace POST .../results/{itemId}/pending con body vacío sin nota, sin alerta global', () => {
+      let received: ManualRelation | undefined;
+      service.markPending('11', '5').subscribe((r) => (received = r));
+
+      const req = httpMock.expectOne(`${RECONCILIATIONS}/11/results/5/pending`);
+      expect(req.request.method).toBe('POST');
+      expect(req.request.body).toEqual({});
+      expect(req.request.context.get(SKIP_HTTP_ERROR_ALERT)).toBe(true);
+      req.flush(marked);
+
+      expect(received).toEqual(marked);
+    });
+
+    it('con nota la manda en el body', () => {
+      service.markPending('11', '5', 'Revisar con el banco').subscribe();
+
+      const req = httpMock.expectOne(`${RECONCILIATIONS}/11/results/5/pending`);
+      expect(req.request.body).toEqual({ note: 'Revisar con el banco' });
+      req.flush(marked);
+    });
+
+    it('una nota vacía se trata como sin nota', () => {
+      service.markPending('11', '5', '').subscribe();
+
+      const req = httpMock.expectOne(`${RECONCILIATIONS}/11/results/5/pending`);
+      expect(req.request.body).toEqual({});
+      req.flush(marked);
+    });
+
+    it('propaga el error del back', () => {
+      let error: unknown;
+      service.markPending('11', '5').subscribe({ error: (e) => (error = e) });
+
+      httpMock
+        .expectOne(`${RECONCILIATIONS}/11/results/5/pending`)
+        .flush({ detail: 'La línea ya tiene pareja' }, { status: 409, statusText: 'Conflict' });
+
+      expect((error as HttpErrorResponse).status).toBe(409);
+    });
+  });
+
   describe('removeFile', () => {
     it('hace DELETE .../files/{fileId} sin alerta global y devuelve si el cruce cambió', () => {
       const removal: ReconciliationFileRemoval = { reconciliation: HEADER, summary: SUMMARY, rematched: true };
@@ -666,6 +710,7 @@ describe('toResultRow', () => {
       group: null,
       reconciled: false,
       manual: false,
+      pending: false,
       manualNote: '',
     });
   });
@@ -764,6 +809,22 @@ describe('toResultRow', () => {
     expect(toResultRow(item(), 'B').reconciled).toBe(false);
   });
 
+  it('pending viene de la marca del back o de la acción PENDING (false si no viene)', () => {
+    expect(toResultRow(item({ pending: true }), 'B').pending).toBe(true);
+    expect(toResultRow(item({ action: 'PENDING' }), 'B').pending).toBe(true);
+    expect(toResultRow(item({ pending: false, action: null }), 'B').pending).toBe(false);
+    expect(toResultRow(item(), 'B').pending).toBe(false);
+  });
+
+  it('una fila pendiente comenta su nota, o "Marcada como pendiente." sin nota, y no es manual', () => {
+    const unmatched = { status: 'UNMATCHED' as const, pos: null, bank: 80, difference: null, rule: null };
+    const withNote = toResultRow(item({ ...unmatched, action: 'PENDING', note: 'Revisar con el banco' }), 'B');
+    const withoutNote = toResultRow(item({ ...unmatched, pending: true, note: null }), 'B');
+
+    expect(withNote).toMatchObject({ pending: true, manual: false, manualNote: 'Revisar con el banco', comment: 'Revisar con el banco' });
+    expect(withoutNote).toMatchObject({ pending: true, manual: false, manualNote: '', comment: 'Marcada como pendiente.' });
+  });
+
   it('el prefijo de los grupos manuales es "MANUAL-"', () => {
     expect(MANUAL_GROUP_PREFIX).toBe('MANUAL-');
   });
@@ -834,9 +895,9 @@ describe('describeBankReportError', () => {
     );
   });
 
-  it('un 403 del cruce, la confirmación o una relación pide match_reconciliation', () => {
+  it('un 403 del cruce, la confirmación, una relación o la marca de pendiente pide match_reconciliation', () => {
     const run = `${environment.apiUrl}/reconciliation/reconciliations/7`;
-    for (const url of [`${run}/match`, `${run}/confirm`, `${run}/relations`, `${run}/relations/MANUAL-3`, `${run}/results/9/unpair`]) {
+    for (const url of [`${run}/match`, `${run}/confirm`, `${run}/relations`, `${run}/relations/MANUAL-3`, `${run}/results/9/unpair`, `${run}/results/9/pending`]) {
       expect(describeBankReportError(new HttpErrorResponse({ status: 403, url }))).toBe(
         'Tu cuenta no tiene el permiso para cruzar y confirmar conciliaciones (match_reconciliation).',
       );
