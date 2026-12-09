@@ -158,14 +158,9 @@ export class Header {
     }
   }
 
-  // Click de nuevo sobre el color ya activo = quitarlo (vuelve a la paleta
-  // por defecto) en vez de quedar sin forma de deseleccionar desde la UI.
+  // Siempre queda un acento elegido: tocar el activo no lo quita.
   protected onSwatchClick(hex: string): void {
-    if (this.palette.selected() === hex) {
-      this.palette.reset();
-    } else {
-      this.palette.select(hex);
-    }
+    this.palette.select(hex);
   }
 
   protected goToProfile(): void {

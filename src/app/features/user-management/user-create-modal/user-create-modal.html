@@ -1,9 +1,13 @@
+<!-- Con la guía abierta, Esc solo la cierra a ella, no al modal -->
 <nz-modal
   [nzVisible]="open()"
   nzTitle="Nuevo usuario"
   [nzFooter]="null"
   nzWidth="960px"
+  [nzKeyboard]="!tours.running()"
   (nzOnCancel)="onCancel()"
+  (nzAfterOpen)="shown.set(true)"
+  (nzAfterClose)="shown.set(false)"
 >
   <ng-container *nzModalContent>
     <div class="new-user">
@@ -20,12 +24,20 @@
             <strong id="new-user-title" class="new-user__hero-title">Alta de usuario</strong>
             <span class="new-user__hero-subtitle">Crea una cuenta nueva y asígnale roles, subsidiarias y ubicaciones de acceso</span>
           </div>
+          <button nz-button type="button" class="new-user__guide" data-tour="user-create-replay" (click)="onReplayTour()">
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" />
+              <path stroke-linecap="round" stroke-linejoin="round" d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.6" />
+              <path stroke-linecap="round" d="M12 17h.01" />
+            </svg>
+            Ver guía
+          </button>
         </div>
       </nz-card>
 
       <!-- Formulario -->
       <form #formEl [formGroup]="form" (ngSubmit)="onSubmit()" class="new-user__form" aria-labelledby="new-user-title">
-        <div class="new-user__field">
+        <div class="new-user__field" data-tour="user-personal">
           <label class="new-user__label" for="new-user-first-name">
             <svg class="new-user__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="8" r="4" />
@@ -154,7 +166,7 @@
           </span>
         </div>
 
-        <div class="new-user__field">
+        <div class="new-user__field" data-tour="user-roles">
           <label class="new-user__label" for="new-user-roles">
             <svg class="new-user__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="m12 2 8 3v6c0 5-3.4 8.4-8 10-4.6-1.6-8-5-8-10V5l8-3Z" />
@@ -163,6 +175,7 @@
             Roles asignados <span aria-hidden="true">*</span>
           </label>
           <nz-select
+            #rolesSelect
             nzId="new-user-roles"
             nzMode="multiple"
             formControlName="roleIds"
@@ -181,7 +194,7 @@
           </span>
         </div>
 
-        <div class="new-user__field">
+        <div class="new-user__field" data-tour="user-subsidiarias">
           <label class="new-user__label" for="new-user-subsidiarias">
             <svg class="new-user__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path stroke-linecap="round" stroke-linejoin="round" d="M3 21V7l9-4 9 4v14" />
@@ -190,6 +203,7 @@
             Subsidiarias
           </label>
           <nz-select
+            #subsidiariasSelect
             nzId="new-user-subsidiarias"
             nzMode="multiple"
             formControlName="subsidiariaIds"
@@ -202,7 +216,7 @@
           </nz-select>
         </div>
 
-        <div class="new-user__field">
+        <div class="new-user__field" data-tour="user-ubicaciones">
           <label class="new-user__label" for="new-user-ubicaciones">
             <svg class="new-user__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <rect x="3" y="9" width="18" height="12" rx="1" />
@@ -211,6 +225,7 @@
             Ubicaciones
           </label>
           <nz-select
+            #ubicacionesSelect
             nzId="new-user-ubicaciones"
             nzMode="multiple"
             formControlName="ubicacionIds"
@@ -223,7 +238,7 @@
           </nz-select>
         </div>
 
-        <div class="new-user__field">
+        <div class="new-user__field" data-tour="user-manager">
           <label class="new-user__label" for="new-user-manager">
             <svg class="new-user__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="7" r="4" />
@@ -233,14 +248,14 @@
             </svg>
             Supervisor
           </label>
-          <nz-select nzId="new-user-manager" formControlName="managerId" nzAllowClear nzPlaceHolder="Selecciona un responsable (opcional)">
+          <nz-select #managerSelect nzId="new-user-manager" formControlName="managerId" nzAllowClear nzPlaceHolder="Selecciona un responsable (opcional)">
             @for (opt of managerOptions(); track opt.value) {
               <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
             }
           </nz-select>
         </div>
 
-        <div class="new-user__field">
+        <div class="new-user__field" data-tour="user-status">
           <span class="new-user__label">
             <svg class="new-user__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <circle cx="12" cy="12" r="9" />
@@ -257,7 +272,7 @@
         <div class="new-user__footer">
           <p class="text-muted new-user__hint">Los campos con * son obligatorios. Departamento, área y puesto se completan después, desde la pestaña "Organización".</p>
 
-          <button nz-button nzType="primary" type="submit" class="new-user__submit" [nzLoading]="submitting()" [disabled]="submitting()">
+          <button nz-button nzType="primary" type="submit" class="new-user__submit" data-tour="user-submit" [nzLoading]="submitting()" [disabled]="submitting()">
             <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
               <path stroke-linecap="round" d="M12 5v14M5 12h14" />
             </svg>

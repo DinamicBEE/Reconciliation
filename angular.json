@@ -34,7 +34,7 @@
                 "output": "ng-zorro"
               }
             ],
-            "styles": ["src/styles.scss"]
+            "styles": ["node_modules/driver.js/dist/driver.css", "src/styles.scss"]
           },
           "configurations": {
             "production": {

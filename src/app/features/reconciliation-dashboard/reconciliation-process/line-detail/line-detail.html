@@ -133,7 +133,7 @@
 
       } @else {
         <span id="line-notes" class="info-field__value line-notes__value" [class.text-muted]="!noteValue()">
-          {{ noteValue() || (resolution() || readonly() ? '—' : 'Elige Ajustar monto o Reconciliar para escribir el motivo.') }}
+          {{ noteValue() || (resolution() || readonly() || row().pending ? '—' : 'Elige Ajustar monto o Reconciliar para escribir el motivo.') }}
         </span>
       }
       @if (row().manual) {
@@ -149,6 +149,8 @@
             </button>
           }
         </section>
+      } @else if (row().pending) {
+        <p class="line-resolution">{{ actionLabel.pendiente }}.</p>
       } @else if (resolution(); as done) {
         <p class="line-resolution">{{ actionLabel[done.type] }}.</p>
       } @else if (readonly() && !isMatched()) {
@@ -160,8 +162,8 @@
             <button
               nz-button
               type="button"
-              [class.status-card-warning]="canManage() && !reconciling()"
-              [disabled]="!canManage() || reconciling() || relating()"
+              [class.status-card-warning]="canPend() && !reconciling()"
+              [disabled]="!canPend() || reconciling() || relating()"
               (click)="markPending()"
             >
               <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">

@@ -1,11 +1,11 @@
-import { ChangeDetectionStrategy, Component, computed, inject, signal, TemplateRef, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, TemplateRef, viewChild, viewChildren } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { NzTableModule } from 'ng-zorro-antd/table';
-import { NzSelectModule } from 'ng-zorro-antd/select';
+import { NzSelectComponent, NzSelectModule } from 'ng-zorro-antd/select';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzAvatarModule } from 'ng-zorro-antd/avatar';
 import { NzCheckboxModule } from 'ng-zorro-antd/checkbox';
@@ -21,6 +21,9 @@ import { avatarTokensFor, initialsFor } from '../../../shared/utils/avatar-color
 import { StatusChip } from '../status-chip/status-chip';
 import { UserCreateModal } from '../user-create-modal/user-create-modal';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
+import { registerTour } from '../../../core/tour/register-tour';
+import { showOptions } from '../../../core/tour/show-options';
+import { userListTour } from './user-list.tour';
 
 @Component({
   selector: 'app-user-list',
@@ -47,6 +50,12 @@ import { PageHeaderService } from '../../../core/layout/header/page-header.servi
 export class UserList {
   private readonly pageHeader = inject(PageHeaderService);
   private readonly headerActions = viewChild<TemplateRef<unknown>>('headerActions');
+  // Selectores que la guía despliega para mostrar sus opciones.
+  private readonly roleFilter = viewChild('roleFilter', { read: NzSelectComponent });
+  private readonly statusFilter = viewChild('statusFilter', { read: NzSelectComponent });
+  private readonly rowRoles = viewChildren('rowRoles', { read: NzSelectComponent });
+  // Menú de estado de la primera fila, abierto por la guía.
+  protected readonly statusMenuOpen = signal(false);
   protected readonly service = inject(UserManagementService);
   private readonly message = inject(NzMessageService);
   private readonly modal = inject(NzModalService);
@@ -77,6 +86,18 @@ export class UserList {
     this.pageHeader.bind(() => ({ actions: this.headerActions() ?? null }));
     // Sincroniza la lista con `GET /users` al entrar (best-effort).
     this.service.syncFromBackend();
+    // Se abre sola la primera vez, con los roles y al menos una fila cargados.
+    registerTour(
+      userListTour({
+        filters: showOptions(this.roleFilter, this.statusFilter),
+        status: {
+          onEnter: () => this.statusMenuOpen.set(true),
+          onLeave: () => this.statusMenuOpen.set(false),
+        },
+        roles: showOptions(() => this.rowRoles()[0]),
+      }),
+      { ready: () => !this.rolesLoading() && this.service.filteredUsers().length > 0 },
+    );
   }
 
   protected onSearchChange(value: string): void {
@@ -101,15 +122,6 @@ export class UserList {
 
   protected onRowClick(user: AppUser): void {
     this.router.navigate(['/usuarios', user.id]);
-  }
-
-  // --- Selección (checkbox de la primera columna) ---
-  protected onToggleSelectAll(): void {
-    this.service.toggleSelectAllFiltered();
-  }
-
-  protected onToggleRowSelect(userId: string): void {
-    this.service.toggleSelect(userId);
   }
 
   // --- Rol: selector en la fila, sin confirmación ---
@@ -212,5 +224,4 @@ export class UserList {
         }),
     });
   }
-
 }

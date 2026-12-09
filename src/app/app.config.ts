@@ -1,4 +1,4 @@
-import { ApplicationConfig, provideBrowserGlobalErrorListeners } from '@angular/core';
+import { ApplicationConfig, inject, provideAppInitializer, provideBrowserGlobalErrorListeners } from '@angular/core';
 import { provideHttpClient, withInterceptors } from '@angular/common/http';
 import { provideRouter, withComponentInputBinding } from '@angular/router';
 import { routes } from './app.routes';
@@ -7,6 +7,7 @@ import { provideNzDateFnsAdapter } from 'ng-zorro-antd/core/time';
 import { provideCountry } from './core/country/active-country';
 import { httpErrorAlertInterceptor } from './core/interceptors/http-error-alert.interceptor';
 import { authTokenInterceptor } from './core/interceptors/auth-token.interceptor';
+import { PaletteService } from './core/services/palette.service';
 
 // `provideCountry()` fija locale, moneda y perfil fiscal; ng-zorro queda en es_ES.
 // Ver docs/codigo/configuracion-y-pais.md#arranque-y-providers
@@ -25,5 +26,7 @@ export const appConfig: ApplicationConfig = {
     provideCountry(),
     provideNzI18n(NZ_LOCALE),
     provideNzDateFnsAdapter(),
+    // La paleta (Azul por defecto) aplica desde el arranque, también en el login.
+    provideAppInitializer(() => void inject(PaletteService)),
   ],
 };

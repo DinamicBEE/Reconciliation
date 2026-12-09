@@ -1,7 +1,7 @@
 import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, TemplateRef, untracked, viewChild } from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { firstValueFrom } from 'rxjs';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
@@ -19,6 +19,8 @@ import { fullName } from '../../data/user-management.model';
 import { UserManagementService } from '../../data/user-management.service';
 import { toRoleCode } from '../../data/role-code.util';
 import { PageHeaderService } from '../../../../core/layout/header/page-header.service';
+import { registerTour } from '../../../../core/tour/register-tour';
+import { ROLE_CREATE_TOUR } from './role-create.tour';
 
 // Límite propio: el back no lo fija y la descripción es una línea de apoyo.
 export const ROLE_DESCRIPTION_MAX_LENGTH = 300;
@@ -179,6 +181,10 @@ export class RoleCreate {
     }));
     // Los usuarios del rol (baja deshabilitada si tiene, impacto de la edición).
     this.users.syncFromBackend();
+    // Guía solo en el alta; la edición (`:code`) aún no tiene. El input no se lee en el constructor.
+    if (!inject(ActivatedRoute).snapshot.paramMap.has('code')) {
+      registerTour(ROLE_CREATE_TOUR, { ready: () => !this.catalog.loading() });
+    }
 
     // Único efecto: sincronizar el `FormControl` del nombre con el rol cargado
     // (ADR-0002, punto 6).

@@ -91,6 +91,15 @@ describe('Login', () => {
     it('no muestra ningún aviso al inicio', () => {
       expect(alert()).toBeNull();
     });
+
+    it('en modo desarrollo muestra las cuentas de desarrollo', () => {
+      const demo = el.querySelector('.login-card__demo');
+
+      expect(demo).not.toBeNull();
+      expect(demo!.textContent).toContain('Cuentas de desarrollo');
+      expect(demo!.textContent).toContain('admin@conciliacion.mx');
+      expect(el.querySelector('form')!.contains(demo)).toBe(false);
+    });
   });
 
   describe('validaciones', () => {

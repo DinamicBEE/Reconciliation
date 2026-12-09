@@ -5,7 +5,8 @@
 // /permissions, /audit-log (auth-service), /sales (capture-service y core-service) y
 // /catalogs (core-service: subsidiarias, ubicaciones, cargos, puestos, departamentos y
 // áreas), /reconciliations (core-service: lista y alta de conciliaciones) y /reconciliation/
-// (reconciliation-service: reportes del banco y cruce). Ninguna choca
+// (reconciliation-service: reportes del banco y cruce) y /netsuite/ (netsuite-service: carga de ventas
+// a NetSuite, para las bitácoras). Ninguna choca
 // con las rutas del portal (/usuarios, /catalogos, /conciliacion…): el proxy compara por
 // prefijo y "/catalogos" no empieza con "/catalogs".
 //
@@ -29,7 +30,7 @@ function gatewayPortFromDevEnv() {
 }
 const target = process.env.GATEWAY_URL || `http://localhost:${gatewayPortFromDevEnv() ?? '8080'}`;
 
-const ROUTES = ['/auth', '/users', '/roles', '/permissions', '/audit-log', '/sales', '/catalogs', '/reconciliations', '/reconciliation/'];
+const ROUTES = ['/auth', '/users', '/roles', '/permissions', '/audit-log', '/sales', '/catalogs', '/reconciliations', '/reconciliation/', '/netsuite/'];
 
 module.exports = Object.fromEntries(
   ROUTES.map((route) => [route, { target, secure: false, changeOrigin: true }]),

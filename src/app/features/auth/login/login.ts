@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { ChangeDetectionStrategy, Component, computed, inject, signal } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, isDevMode, signal } from '@angular/core';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { NzAlertModule } from 'ng-zorro-antd/alert';
@@ -33,6 +33,8 @@ export class Login {
   private readonly router = inject(Router);
   protected readonly theme = inject(ThemeService);
 
+  // Cuentas de la base local (dev-env/seed-demo-users.sql): solo con `ng serve`, nunca en el build de producción.
+  protected readonly showDevAccounts = isDevMode();
   protected readonly submitting = signal(false);
   protected readonly loginError = signal<string | null>(null);
   // Aviso de cierre no pedido; cede el lugar a un error de credenciales.

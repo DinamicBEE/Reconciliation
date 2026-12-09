@@ -127,6 +127,15 @@
   }
 }
 
+// "Ver guía" sin guía en la pantalla: aria-disabled (no disabled) para que el tooltip explique por qué.
+.app-menu__link--disabled,
+.app-menu__link--disabled:hover {
+  background: transparent;
+  color: var(--color-muted-foreground);
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
 .app-menu:not(.app-menu--expanded) .app-menu__link {
   justify-content: center;
   padding: 0;
@@ -177,3 +186,44 @@
 .app-menu:not(.app-menu--expanded) .app-menu__label {
   display: none;
 }
+
+// Submenú "Bitácoras": chevron que gira al abrir y entradas con sangría bajo el icono del grupo.
+.app-menu__chevron {
+  flex: 0 0 auto;
+  margin-inline-start: auto;
+
+  @media (prefers-reduced-motion: no-preference) {
+    transition: rotate 150ms ease;
+  }
+}
+
+.app-menu__group[aria-expanded='true'] .app-menu__chevron {
+  rotate: 180deg;
+}
+
+.app-menu:not(.app-menu--expanded) .app-menu__chevron {
+  display: none;
+}
+
+.app-menu__sublist {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+
+  &[hidden] {
+    display: none;
+  }
+}
+
+.app-menu__sublink {
+  height: 34px;
+  padding-inline-start: 42px;
+
+  .app-menu__label {
+    font-weight: 500;
+  }
+}
+

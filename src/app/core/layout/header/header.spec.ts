@@ -1,10 +1,10 @@
-import { Component, TemplateRef, inject, signal, viewChild } from '@angular/core';
+import { Component, TemplateRef, WritableSignal, inject, signal, viewChild } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Route, Router, provideRouter } from '@angular/router';
 import { AccessCatalogService } from '../../auth/access-catalog.service';
 import { AccessControlService } from '../../auth/access-control.service';
 import { AuthService } from '../../auth/auth.service';
-import { PaletteService } from '../../services/palette.service';
+import { PALETTE_OPTIONS, PaletteService } from '../../services/palette.service';
 import { ThemeService } from '../../services/theme.service';
 import { Header } from './header';
 import { PageHeader, PageHeaderParent, PageHeaderService } from './page-header.service';
@@ -41,8 +41,12 @@ describe('Header', () => {
   let el: HTMLElement;
   let router: Router;
   let navigateByUrl: ReturnType<typeof vi.spyOn>;
+  let selectedHex: ReturnType<typeof signal<string>>;
+  let selectPalette: ReturnType<typeof vi.fn<(hex: string) => void>>;
 
   beforeEach(async () => {
+    selectedHex = signal(PALETTE_OPTIONS[0].hex);
+    selectPalette = vi.fn((hex: string) => selectedHex.set(hex));
     await TestBed.configureTestingModule({
       imports: [Header],
       providers: [
@@ -51,7 +55,7 @@ describe('Header', () => {
         { provide: AccessControlService, useValue: { hasPermission: () => true, hasRole: () => true } },
         { provide: AccessCatalogService, useValue: { roleLabel: (id: string) => id } },
         { provide: ThemeService, useValue: { mode: signal('light'), toggle: vi.fn() } },
-        { provide: PaletteService, useValue: { options: [], selected: signal(null), select: vi.fn(), reset: vi.fn() } },
+        { provide: PaletteService, useValue: { options: PALETTE_OPTIONS, selected: selectedHex, select: selectPalette } },
       ],
     }).compileComponents();
 
@@ -229,6 +233,52 @@ describe('Header', () => {
 
       expect(pageHeader()).toBeNull();
       expect(el.querySelector('.app-header__page-actions')).toBeNull();
+    });
+  });
+
+  describe('paleta de colores', () => {
+    const swatches = () => Array.from(el.querySelectorAll<HTMLButtonElement>('.palette-swatch'));
+    const pressed = () => swatches().map((b) => b.getAttribute('aria-pressed'));
+
+    async function openPalette(): Promise<void> {
+      // El menú del avatar solo existe con sesión.
+      const currentUser = TestBed.inject(AuthService).currentUser as unknown as WritableSignal<unknown>;
+      currentUser.set({ username: 'ana', displayName: 'Ana Pérez', roles: ['ADMIN'] });
+      await show('/lista');
+      el.querySelector<HTMLButtonElement>('.user-card')!.click();
+      await settle();
+      const item = Array.from(el.querySelectorAll<HTMLButtonElement>('.avatar-menu__item')).find((b) =>
+        b.textContent?.includes('Paleta de colores'),
+      )!;
+      item.click();
+      await settle();
+    }
+
+    it('marca con aria-pressed solo el acento activo', async () => {
+      await openPalette();
+
+      expect(swatches()).toHaveLength(PALETTE_OPTIONS.length);
+      expect(pressed()).toEqual(PALETTE_OPTIONS.map((_, i) => (i === 0 ? 'true' : 'false')));
+      expect(swatches()[0].classList).toContain('palette-swatch--selected');
+    });
+
+    it('al elegir otro acento lo selecciona y mueve aria-pressed', async () => {
+      await openPalette();
+      swatches()[2].click();
+      await settle();
+
+      expect(selectPalette).toHaveBeenCalledExactlyOnceWith(PALETTE_OPTIONS[2].hex);
+      expect(pressed()[2]).toBe('true');
+      expect(pressed()[0]).toBe('false');
+    });
+
+    it('tocar el acento activo no lo quita: vuelve a seleccionarlo', async () => {
+      await openPalette();
+      swatches()[0].click();
+      await settle();
+
+      expect(selectPalette).toHaveBeenCalledExactlyOnceWith(PALETTE_OPTIONS[0].hex);
+      expect(pressed()[0]).toBe('true');
     });
   });
 });

@@ -1741,12 +1741,20 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
   };
   const RELATION: ManualRelation = { group: 'MANUAL-2', difference: 0, items: [backItem({ status: 'MATCH' })], summary: SUMMARY };
   const UNDONE: ManualRelation = { group: null, difference: null, items: [backItem({ id: 8 })], summary: SUMMARY };
+  const MARKED: ManualRelation = {
+    group: null,
+    difference: null,
+    items: [backItem({ action: 'PENDING', pending: true })],
+    summary: SUMMARY,
+  };
+  const PENDING_ROW = toResultRow(backItem({ id: 13, action: 'PENDING', note: 'Revisar con el banco' }), 'Bancolombia');
   const NOTE = 'Pago agrupado verificado';
 
   let fixture: ComponentFixture<LineDetail>;
   let el: HTMLElement;
   let permissions: PermissionKey[];
   let related: ManualRelation[];
+  let markedPending: ManualRelation[];
   let resolved: LineResolution[];
   let api: {
     candidates: Mock<
@@ -1754,16 +1762,19 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
     >;
     relate: Mock<(id: string, itemIds: readonly string[], note: string) => Observable<ManualRelation>>;
     undoRelation: Mock<(id: string, group: string) => Observable<ManualRelation>>;
+    markPending: Mock<(id: string, itemId: string, note?: string) => Observable<ManualRelation>>;
   };
 
   beforeEach(() => {
     permissions = ['manage_differences', 'match_reconciliation'];
     related = [];
+    markedPending = [];
     resolved = [];
     api = {
       candidates: vi.fn(() => of({ item: backItem({}), candidates: CANDIDATES, total: 2, page: 1, pageSize: 10 })),
       relate: vi.fn(() => of(RELATION)),
       undoRelation: vi.fn(() => of(UNDONE)),
+      markPending: vi.fn(() => of(MARKED)),
     };
   });
 
@@ -1790,6 +1801,7 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
     if (options.showPending !== undefined) fixture.componentRef.setInput('showPending', options.showPending);
     if (options.resolution !== undefined) fixture.componentRef.setInput('resolution', options.resolution);
     fixture.componentInstance.related.subscribe((r) => related.push(r));
+    fixture.componentInstance.markedPending.subscribe((r) => markedPending.push(r));
     fixture.componentInstance.resolved.subscribe((r) => resolved.push(r));
     await settle();
   }
@@ -1850,34 +1862,38 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
       expect(api.candidates).not.toHaveBeenCalled();
     });
 
-    it('sin el permiso match_reconciliation "Ajustar monto" queda deshabilitado y "Reconciliar" no', async () => {
+    it('sin el permiso match_reconciliation "Ajustar monto" y "Marcar pendiente" quedan deshabilitados y "Reconciliar" no', async () => {
       permissions = ['manage_differences'];
       await render(POS_ONLY);
 
       expect(button('Ajustar monto')!.disabled).toBe(true);
+      expect(button('Marcar pendiente')!.disabled).toBe(true);
+      expect(button('Marcar pendiente')!.classList.contains('status-card-warning')).toBe(false);
       expect(button('Reconciliar')!.disabled).toBe(false);
     });
 
-    it('sin el permiso manage_differences "Reconciliar" y "Marcar pendiente" quedan deshabilitados y "Ajustar monto" no', async () => {
+    it('sin el permiso manage_differences "Reconciliar" queda deshabilitado; "Marcar pendiente" y "Ajustar monto" no', async () => {
       permissions = ['match_reconciliation'];
       await render(POS_ONLY);
 
       expect(button('Reconciliar')!.disabled).toBe(true);
-      expect(button('Marcar pendiente')!.disabled).toBe(true);
+      expect(button('Marcar pendiente')!.disabled).toBe(false);
       expect(button('Ajustar monto')!.disabled).toBe(false);
     });
 
-    it('una línea con diferencia (ya tiene pareja) no se puede relacionar, pero sí reconciliar', async () => {
+    it('una línea con diferencia (ya tiene pareja) no se puede relacionar ni dejar pendiente, pero sí reconciliar', async () => {
       await render(WITH_DIFFERENCE);
 
       expect(button('Ajustar monto')!.disabled).toBe(true);
+      expect(button('Marcar pendiente')!.disabled).toBe(true);
       expect(button('Reconciliar')!.disabled).toBe(false);
     });
 
-    it('una línea dentro de un bloque (p. ej. Rappi) no se puede relacionar, pero sí reconciliar', async () => {
+    it('una línea dentro de un bloque (p. ej. Rappi) no se puede relacionar ni dejar pendiente, pero sí reconciliar', async () => {
       await render(IN_GROUP);
 
       expect(button('Ajustar monto')!.disabled).toBe(true);
+      expect(button('Marcar pendiente')!.disabled).toBe(true);
       expect(button('Reconciliar')!.disabled).toBe(false);
     });
 
@@ -1891,12 +1907,10 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
   });
 
   describe('showPending', () => {
-    it('por defecto pinta "Marcar pendiente" y emite la acción', async () => {
+    it('por defecto pinta "Marcar pendiente" con icono y label', async () => {
       await render(POS_ONLY);
 
-      await click(button('Marcar pendiente'));
-
-      expect(resolved).toEqual([{ rowId: '5', type: 'pendiente', comment: '' }]);
+      expect(button('Marcar pendiente')!.firstElementChild?.tagName.toLowerCase()).toBe('svg');
     });
 
     it('en false no pinta "Marcar pendiente" y conserva las otras dos acciones', async () => {
@@ -1912,6 +1926,92 @@ describe('LineDetail · conciliación del back (relación manual)', () => {
 
       expect(button('Marcar pendiente')).toBeUndefined();
       expect(button('Ajustar monto')).toBeDefined();
+    });
+  });
+
+  describe('Marcar pendiente en el back', () => {
+    it('llama a POST .../pending sin nota, emite markedPending y no resolved', async () => {
+      await render(POS_ONLY);
+
+      await click(button('Marcar pendiente'));
+
+      expect(api.markPending).toHaveBeenCalledExactlyOnceWith('CON-0007', '5', undefined);
+      expect(markedPending).toEqual([MARKED]);
+      expect(resolved).toEqual([]);
+      expect(alert()).toBeNull();
+    });
+
+    it('manda la nota escrita, sin espacios sobrantes', async () => {
+      await render(POS_ONLY);
+      await click(button('Reconciliar'));
+      await write('  Revisar con el banco  ');
+
+      await click(button('Marcar pendiente'));
+
+      expect(api.markPending).toHaveBeenCalledExactlyOnceWith('CON-0007', '5', 'Revisar con el banco');
+    });
+
+    it('mientras se guarda deshabilita las acciones y no vuelve a llamar al back', async () => {
+      const pending = new Subject<ManualRelation>();
+      api.markPending.mockReturnValue(pending);
+      await render(POS_ONLY);
+
+      await click(button('Marcar pendiente'));
+
+      expect(button('Marcar pendiente')!.disabled).toBe(true);
+      expect(button('Ajustar monto')!.disabled).toBe(true);
+      expect(button('Reconciliar')!.disabled).toBe(true);
+      (fixture.componentInstance as unknown as { markPending(): void }).markPending();
+      expect(api.markPending).toHaveBeenCalledTimes(1);
+
+      pending.next(MARKED);
+      pending.complete();
+      await settle();
+
+      expect(markedPending).toEqual([MARKED]);
+      expect(button('Marcar pendiente')!.disabled).toBe(false);
+    });
+
+    it('si el back lo rechaza muestra el error y deja reintentar', async () => {
+      const url = '/reconciliation/reconciliations/CON-0007/results/5/pending';
+      api.markPending.mockReturnValue(throwError(() => new HttpErrorResponse({ status: 403, url })));
+      await render(POS_ONLY);
+
+      await click(button('Marcar pendiente'));
+
+      expect(norm(alert()?.textContent)).toBe(
+        'Tu cuenta no tiene el permiso para cruzar y confirmar conciliaciones (match_reconciliation).',
+      );
+      expect(markedPending).toEqual([]);
+      expect(resolved).toEqual([]);
+      expect(button('Marcar pendiente')!.disabled).toBe(false);
+    });
+
+    it('sin conciliación del back basta manage_differences y emite resolved sin llamar al back', async () => {
+      permissions = ['manage_differences'];
+      await render(POS_ONLY, { reconciliationId: null });
+
+      await click(button('Marcar pendiente'));
+
+      expect(resolved).toEqual([{ rowId: '5', type: 'pendiente', comment: '' }]);
+      expect(api.markPending).not.toHaveBeenCalled();
+      expect(markedPending).toEqual([]);
+    });
+
+    it('una fila ya pendiente muestra "Marcada como pendiente." y su nota, sin acciones', async () => {
+      await render(PENDING_ROW);
+
+      expect(norm(el.querySelector('.line-resolution')?.textContent)).toBe('Marcada como pendiente.');
+      expect(noteText()).toBe('Revisar con el banco');
+      expect(button('Marcar pendiente')).toBeUndefined();
+      expect(button('Ajustar monto')).toBeUndefined();
+      expect(button('Reconciliar')).toBeUndefined();
+    });
+
+    it('de solo lectura una fila pendiente sigue mostrando la marca', async () => {
+      await render(PENDING_ROW, { readonly: true });
+
+      expect(norm(el.querySelector('.line-resolution')?.textContent)).toBe('Marcada como pendiente.');
     });
   });
 

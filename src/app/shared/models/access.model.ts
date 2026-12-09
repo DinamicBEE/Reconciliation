@@ -22,7 +22,9 @@ export type PermissionKey =
   | 'capture_sales'
   | 'create_reconciliation'
   | 'match_reconciliation'
-  | 'undo_reconciliation';
+  | 'undo_reconciliation'
+  | 'view_logs'
+  | 'retry_item_replication';
 
 /** Entrada de `GET /permissions`: `code` → `key`, `description` → `label`, `module` → `group`. */
 export interface PermissionDef {

@@ -150,8 +150,9 @@ patrón que el resto del puente ng-zorro↔tokens. Fijos, no siguen la paleta.
   distintas para claro/oscuro — no son 6×2 paletas hardcodeadas.
 - Se recalcula solo con el modo (claro/oscuro), independiente de él una vez
   elegido (si activas "Rosa", sigue siendo rosa aunque cambies de tema).
-- Persiste en `localStorage` (`conciliation-palette`). Click de nuevo sobre el
-  color activo lo desactiva (vuelve al default de `styles.scss`).
+- **Azul por defecto** y siempre hay uno elegido: aplica desde el login (sin
+  nada guardado, Azul) y un click sobre el color activo no lo quita. Persiste
+  en `localStorage` (`conciliation-palette`).
 - UI: botón de paleta junto al toggle de tema en el header (`nz-popover` con
   grid de 6 swatches circulares).
 
@@ -3705,3 +3706,41 @@ totales por día. Una conciliación (`ReconciliationRun`, `data/reconciliation-r
 4. **País por defecto: Colombia** (`environment.ts`). México: `environment.mx.ts`, configuración
    `mx` (`pnpm start:mx`, `pnpm build:mx`). El punto 4 de "Vercel + país" queda invertido: un proyecto
    de Vercel sin cambios compila Colombia y el de México usa `pnpm run build:mx`.
+
+### Actualización: módulo "Bitácoras" (maqueta en DEV) y submenú desplegable
+
+1. **Submenú en el menú lateral.** "Bitácoras" es el primer grupo desplegable del menú: botón con
+   icono + etiqueta + chevron (`aria-expanded`/`aria-controls`) y debajo sus enlaces con sangría a la
+   altura de la etiqueta (`.app-menu__sublink`, 34px de alto, peso 500). Sigue siendo navegación
+   propia (`.app-menu__link`), no `nz-menu`: el "Inline menu" de ng-zorro es la referencia visual, no
+   el componente. Detalle en `docs/codigo/layout-y-tema.md#submenu-bitacoras`.
+2. **Pantallas.** `features/logs/log-viewer` sigue la regla de tablas: `.table-card` con `.toolbar`
+   (texto, ubicación, rango de días, estado) + `.table-bleed`, celda principal título + subtítulo,
+   estados con `nz-tag`, conteos con `.chip`. Las filas con errores se expanden (`nzExpand`) en una
+   lista, no en una tabla anidada (un `<thead>` dentro de `nz-table` lo toma la tabla externa).
+3. **Maqueta.** Un `nz-alert` informativo arriba avisa que los datos son de ejemplo; se quita al
+   conectar cada bitácora a su endpoint. Administración ya es real (`GET /audit-log`).
+4. **En `main` no aplica.** `main` no lleva datos de maqueta; al llevar DEV a `main` hay que dejar fuera
+   `features/logs/data/logs-mock.data.ts` o conectar las bitácoras antes.
+
+### Actualización: guías por módulo con driver.js (DEV, primera etapa en "Roles y permisos")
+
+1. **Globo de la guía.** driver.js con `popoverClass: 'app-tour'`: card con `--color-card`, borde
+   `--color-border`, radio 12px, título en `--font-heading` 16px/600, texto en
+   `--color-muted-foreground`, contador "N de M" a la izquierda y botones "Anterior" (secundario) y
+   "Siguiente/Terminar" (primario). Fondo oscurecido al 55% y el elemento resaltado con 6px de
+   margen y radio 8px. Ancho máximo `min(360px, 100vw - 32px)`.
+2. **"Ver guía" en el menú.** Al pie, sobre "Cerrar sesión", mismo `.app-menu__link` (icono de
+   signo de interrogación + etiqueta, tooltip contraído). Sin guía en la pantalla, se atenúa
+   (`.app-menu__link--disabled`, opacidad 0.5) y el tooltip dice "Esta pantalla aún no tiene guía".
+3. **Guías disponibles.** "Roles y permisos", "Nuevo rol" (solo el alta, no la edición), el modal
+   "Nuevo usuario" y "Administración de usuarios". Un modal con guía lleva su propio botón "Ver guía" (icono + label, a la derecha
+   de la card de presentación), porque el fondo del modal tapa el del menú.
+4. **Una guía por pantalla.** Se abre sola la primera vez que cada usuario entra a la pantalla y se
+   repite desde el menú. Cómo agregar la de otro módulo: `docs/codigo/guias.md#definir-una-guia`.
+5. **Estructura de pasos.** Paso 1: introducción centrada; último: "Ver guía" (el del menú o, en un
+   modal, el suyo); entre ambos, de 6 a 8 pasos de funcionamiento; máximo 10 en total.
+   Un paso que presenta un selector lo despliega para que se vean sus opciones, salvo que esté
+   bloqueado (p. ej. Ubicaciones sin Subsidiarias).
+   Detalle: `docs/codigo/guias.md#estructura-de-pasos`.
+

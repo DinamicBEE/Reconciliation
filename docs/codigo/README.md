@@ -242,6 +242,8 @@ ancla existente y lo que se movió no repite MASTER.md.
 | [`catalogos.md`](catalogos.md) | `features/catalogs/**`, `core/services/catalog.service.ts`, `organization-catalog.service.ts`, `catalog-entry.model.ts` |
 | [`conciliacion.md`](conciliacion.md) | `features/reconciliation-dashboard/**`, `shared/data/**`, `cross-match.util.ts`, `reconciliation-item.model.ts`, tags de estado de cruce |
 | [`diferencias.md`](diferencias.md) | `features/difference-management/**` |
+| [`bitacoras.md`](bitacoras.md) | `features/logs/**` |
+| [`guias.md`](guias.md) | `core/tour/**`, `*.tour.ts` |
 | [`layout-y-tema.md`](layout-y-tema.md) | `core/layout/**`, `core/services/{menu,theme,palette}.service.ts`, `color-utils.ts` |
 | [`estilos.md`](estilos.md) | `src/styles.scss`, `shared/styles/**` |
 | [`componentes-y-utilidades.md`](componentes-y-utilidades.md) | `shared/components/{sparkline,radial-progress}`, `shared/utils/{avatar-color,iso-date}.util.ts` |

@@ -1,0 +1,253 @@
+<div class="log-viewer">
+  <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+    <section class="toolbar" aria-label="Filtros de la bitácora">
+      <nz-select class="toolbar__filter" aria-label="Vista" [ngModel]="view()" (ngModelChange)="view.set($event)">
+        <nz-option nzValue="dia" nzLabel="Por día" />
+        <nz-option nzValue="excluidas" nzLabel="Excluidas" />
+      </nz-select>
+      <input
+        nz-input
+        type="search"
+        class="toolbar__filter toolbar__filter--search"
+        aria-label="Buscar"
+        [placeholder]="view() === 'dia' ? 'Buscar por ubicación' : 'Buscar por documento, ubicación o motivo'"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+      <nz-select
+        class="toolbar__filter"
+        aria-label="Ubicación"
+        nzAllowClear
+        nzPlaceHolder="Todas las ubicaciones"
+        [ngModel]="storeId()"
+        (ngModelChange)="storeId.set($event)"
+      >
+        @for (opt of stores.options(); track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
+      <nz-range-picker
+        class="toolbar__filter"
+        nzFormat="dd/MM/yyyy"
+        aria-label="Días de negocio"
+        [nzAllowClear]="false"
+        [nzPlaceHolder]="['Desde', 'Hasta']"
+        [ngModel]="range()"
+        (ngModelChange)="range.set($event)"
+      />
+      @if (view() === 'dia') {
+        <nz-select class="toolbar__filter" aria-label="Estado" [ngModel]="status()" (ngModelChange)="status.set($event)">
+          <nz-option nzValue="all" nzLabel="Todos los estados" />
+          @for (opt of dayStatusOptions; track opt.value) {
+            <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+          }
+        </nz-select>
+      }
+      <span class="toolbar__spacer"></span>
+      <!-- <span class="log-viewer__count" role="status">{{ rowCount() }} {{ rowCount() === 1 ? 'registro' : 'registros' }}</span> -->
+    </section>
+
+    @if (rangeError(); as message) {
+      <nz-alert class="log-viewer__alert" nzType="warning" nzShowIcon [nzMessage]="message" />
+    } @else if (error(); as message) {
+      <nz-alert class="log-viewer__alert" nzType="error" nzShowIcon [nzMessage]="message" [nzAction]="retryTpl" />
+    }
+
+    @if (view() === 'dia') {
+      <!-- Documentos por tienda y día según su estado con NetSuite -->
+      <div class="table-bleed" role="region" aria-label="Contabilización por día" tabindex="0">
+        <nz-table
+          #dayTbl
+          [nzData]="rows()"
+          [nzLoading]="loading()"
+          nzSize="middle"
+          [nzPageSize]="10"
+          nzNoResult="No hay ventas en el rango con estos filtros."
+        >
+          <thead>
+            <tr>
+              <th nzWidth="48px"><span class="visually-hidden">Lotes</span></th>
+              <th>Ubicación y día</th>
+              <th class="text-right">Total</th>
+              <th class="text-right">Pendientes</th>
+              <th class="text-right">Enviadas</th>
+              <th class="text-right">Contabilizadas</th>
+              <th class="text-right">Fallidas</th>
+              <th class="text-right">Excluidas</th>
+              <th class="text-center" style="width: 140px">Estado</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of dayTbl.data; track row.key) {
+              <tr>
+                <td [nzExpand]="expanded().has(row.key)" (nzExpandChange)="toggle(row.key, $event)"></td>
+                <td>
+                  <span class="cell-title">{{ row.storeName }}</span>
+                  <span class="cell-subtitle font-mono">{{ row.businessDate | date: 'dd/MM/yyyy' }}</span>
+                </td>
+                <td class="text-right font-mono">{{ row.total }}</td>
+                <td class="text-right font-mono">{{ row.pending }}</td>
+                <td class="text-right font-mono">{{ row.sent }}</td>
+                <td class="text-right font-mono">
+                  <span class="cell-title">{{ row.posted + row.postedWithWarning }}</span>
+                  @if (row.postedWithWarning) {
+                    <span class="cell-subtitle">{{ row.postedWithWarning }} con aviso</span>
+                  }
+                </td>
+                <td class="text-right font-mono" [class.text-destructive]="row.failed > 0">{{ row.failed }}</td>
+                <td class="text-right font-mono">{{ row.excluded }}</td>
+                <td class="text-center">
+                  <nz-tag [nzColor]="dayStatusMeta[row.status].color">{{ dayStatusMeta[row.status].label }}</nz-tag>
+                </td>
+              </tr>
+              <tr [nzExpand]="expanded().has(row.key)">
+                @if (expanded().has(row.key)) {
+                  <app-posting-day-batches
+                    [locationId]="row.locationId"
+                    [businessDate]="row.businessDate"
+                    (openBatch)="batch.set($event)"
+                  />
+                }
+              </tr>
+            }
+          </tbody>
+        </nz-table>
+      </div>
+    } @else {
+      <!-- Ventas que no se envían a NetSuite (notas crédito y otras) -->
+      <div class="table-bleed" role="region" aria-label="Ventas excluidas" tabindex="0">
+        <nz-table
+          #excludedTbl
+          [nzData]="excludedRows()"
+          [nzLoading]="loading()"
+          nzSize="middle"
+          [nzPageSize]="10"
+          nzNoResult="No hay ventas excluidas en el rango con estos filtros."
+        >
+          <thead>
+            <tr>
+              <th>Documento</th>
+              <th>Ubicación</th>
+              <th class="text-right">Total</th>
+              <th class="text-center" style="width: 130px">Estado</th>
+              <th class="col-truncate" style="--col-max-width: 280px">Motivo</th>
+              <th>Documento original</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (row of excludedTbl.data; track row.documentId) {
+              <tr>
+                <td>
+                  <span class="cell-title font-mono">{{ row.prefix }}{{ row.folio }}</span>
+                  <span class="cell-subtitle font-mono">{{ row.businessDate | date: 'dd/MM/yyyy' }}</span>
+                </td>
+                <td>{{ row.storeName }}</td>
+                <td class="text-right font-mono">{{ row.total | money }}</td>
+                <td class="text-center">
+                  <nz-tag [nzColor]="integrationMeta[row.status].color">{{ integrationMeta[row.status].label }}</nz-tag>
+                </td>
+                <td class="col-truncate" style="--col-max-width: 280px" [attr.title]="row.message">
+                  <span class="cell-title">{{ row.message ?? '—' }}</span>
+                  @if (row.code) {
+                    <span class="cell-subtitle font-mono">{{ row.code }}</span>
+                  }
+                </td>
+                <td>
+                  @if (row.referenceFolio) {
+                    <span class="cell-title font-mono">{{ row.referencePrefix }}{{ row.referenceFolio }}</span>
+                    <span class="cell-subtitle">
+                      @if (row.originalCaptured === false) {
+                        Original no localizado
+                      } @else {
+                        {{ row.originalCashSale ? 'Cash Sale ' + row.originalCashSale : 'Capturado' }}
+                      }
+                    </span>
+                  } @else {
+                    <span class="text-muted">—</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </nz-table>
+      </div>
+    }
+  </nz-card>
+</div>
+
+<ng-template #retryTpl>
+  <button nz-button nzSize="small" type="button" (click)="reload()">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"
+      />
+    </svg>
+    Reintentar
+  </button>
+</ng-template>
+
+<!-- Documentos del lote elegido -->
+<nz-drawer
+  [nzVisible]="batch() !== null"
+  [nzTitle]="batch() ? 'Envío ' + batch()!.sequenceNumber + ' — ' + stores.nameOf(batch()!.locationId, batch()!.locationName) : ''"
+  nzWidth="60%"
+  (nzOnClose)="batch.set(null)"
+>
+  <ng-container *nzDrawerContent>
+    @if (batch(); as current) {
+      <p class="log-viewer__drawer-meta">
+        <nz-tag [nzColor]="batchStatusMeta[current.status].color">{{ batchStatusMeta[current.status].label }}</nz-tag>
+        <span class="font-mono">{{ current.businessDate | date: 'dd/MM/yyyy' }}</span>
+        @if (current.cashSales?.length) {
+          <span
+            >Cash Sales: <span class="font-mono">{{ current.cashSales!.join(', ') }}</span></span
+          >
+        }
+      </p>
+      @if (batchError(); as message) {
+        <p class="text-destructive" role="alert">{{ message }}</p>
+      } @else {
+        <nz-table
+          #docTbl
+          [nzData]="batchDocuments()"
+          [nzLoading]="batchLoading()"
+          nzSize="middle"
+          [nzPageSize]="10"
+          nzNoResult="El lote no tiene documentos."
+        >
+          <thead>
+            <tr>
+              <th>Documento</th>
+              <th class="text-center" style="width: 130px">Resultado</th>
+              <th>Cash Sale</th>
+              <th class="col-truncate" style="--col-max-width: 300px">Mensaje</th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (doc of docTbl.data; track doc.documentId) {
+              <tr>
+                <td class="font-mono">{{ doc.prefix }}{{ doc.folio }}</td>
+                <td class="text-center">
+                  @if (doc.result) {
+                    <nz-tag [nzColor]="resultMeta[doc.result].color">{{ resultMeta[doc.result].label }}</nz-tag>
+                  } @else {
+                    <span class="text-muted">Sin respuesta</span>
+                  }
+                </td>
+                <td class="font-mono">{{ doc.cashSale ?? '—' }}</td>
+                <td class="col-truncate" style="--col-max-width: 300px" [attr.title]="doc.message">
+                  <span class="cell-title">{{ doc.message ?? '—' }}</span>
+                  @if (doc.code) {
+                    <span class="cell-subtitle font-mono">{{ doc.code }}{{ doc.type ? ' · ' + doc.type : '' }}</span>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </nz-table>
+      }
+    }
+  </ng-container>
+</nz-drawer>

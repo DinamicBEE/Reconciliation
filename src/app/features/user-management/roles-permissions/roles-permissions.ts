@@ -16,6 +16,8 @@ import { RoleId } from '../../../shared/models/access.model';
 import { AppUser, fullName } from '../data/user-management.model';
 import { UserManagementService } from '../data/user-management.service';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
+import { registerTour } from '../../../core/tour/register-tour';
+import { ROLES_TOUR } from './roles-permissions.tour';
 
 // Una fila de la tabla: el rol, sus permisos (descripción de `GET /permissions`)
 // y las personas que lo tienen asignado.
@@ -72,6 +74,8 @@ export class RolesPermissions {
     this.pageHeader.bind(() => ({ actions: this.headerActions() ?? null }));
     // Mismo criterio que `UserList`: refresca roles/altas hechas fuera de esta sesión.
     this.users.syncFromBackend();
+    // Se abre sola la primera vez, cuando el catálogo ya cargó.
+    registerTour(ROLES_TOUR, { ready: () => !this.catalog.loading() });
   }
 
   protected onEdit(role: RoleRow): void {

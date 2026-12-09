@@ -532,3 +532,116 @@ html body .ant-collapse > .ant-collapse-item > .ant-collapse-panel {
 html body .ant-collapse > .ant-collapse-item > .ant-collapse-panel > .ant-collapse-body {
   padding: 16px 24px !important;
 }
+
+// --- Guías por módulo (driver.js): globo con los tokens del tema ---
+// Ver docs/codigo/guias.md#tema
+
+// Capa en la top layer para guías sobre modales de la CDK (misma forma que `.driver-layer`).
+.app-tour-layer {
+  position: fixed;
+  inset: 0;
+  width: auto;
+  max-width: none;
+  height: auto;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  overflow: visible;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  pointer-events: none;
+
+  .driver-popover {
+    pointer-events: auto;
+  }
+}
+
+.driver-popover.app-tour {
+  min-width: 0;
+  max-width: min(360px, calc(100vw - 32px));
+  padding: 16px;
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  background-color: var(--color-card);
+  color: var(--color-card-foreground);
+  font-family: var(--font-body);
+  box-shadow: var(--card-shadow);
+
+  .driver-popover-title {
+    padding-inline-end: 24px;
+    font-family: var(--font-heading);
+    font-size: 16px;
+    font-weight: 600;
+  }
+
+  .driver-popover-description {
+    margin-top: 6px;
+    color: var(--color-muted-foreground);
+    font-size: 14px;
+  }
+
+  .driver-popover-progress-text {
+    color: var(--color-muted-foreground);
+    font-size: 12px;
+  }
+
+  .driver-popover-footer {
+    gap: 8px;
+    margin-top: 16px;
+  }
+
+  .driver-popover-footer-btn {
+    padding: 4px 12px;
+    border: 1px solid var(--color-border);
+    border-radius: 6px;
+    background-color: var(--color-card);
+    color: var(--color-foreground);
+    font-family: var(--font-body);
+    font-size: 13px;
+    line-height: 1.5;
+    text-shadow: none;
+
+    &:hover {
+      background-color: var(--color-muted);
+    }
+
+    &:focus-visible {
+      outline: 2px solid var(--color-ring);
+      outline-offset: 2px;
+    }
+  }
+
+  .driver-popover-next-btn,
+  .driver-popover-next-btn:hover {
+    border-color: var(--color-primary);
+    background-color: var(--color-primary);
+    color: var(--color-on-primary);
+  }
+
+  .driver-popover-close-btn {
+    color: var(--color-muted-foreground);
+
+    &:hover,
+    &:focus-visible {
+      color: var(--color-foreground);
+    }
+  }
+
+  // La flecha toma el color de la card solo en su lado visible.
+  .driver-popover-arrow-side-left {
+    border-left-color: var(--color-card);
+  }
+
+  .driver-popover-arrow-side-right {
+    border-right-color: var(--color-card);
+  }
+
+  .driver-popover-arrow-side-top {
+    border-top-color: var(--color-card);
+  }
+
+  .driver-popover-arrow-side-bottom {
+    border-bottom-color: var(--color-card);
+  }
+}

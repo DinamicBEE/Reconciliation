@@ -2,26 +2,24 @@
   <!-- Botones del encabezado (los pinta el header de la aplicación) -->
   <ng-template #headerActions>
     <div class="user-list__header-actions">
-      <button routerLink="/usuarios/auditoria" class="user-list__audit-link" nz-button type="button">
+      <button routerLink="/usuarios/auditoria" class="user-list__audit-link" nz-button type="button" data-tour="users-history">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" stroke-linejoin="round" d="M12 8v4l3 2" />
           <circle cx="12" cy="12" r="9" />
         </svg>
         Historial
       </button>
-      <button nz-button nzType="primary" type="button" class="user-list__add-user" (click)="createModalOpen.set(true)">
+      <button nz-button nzType="primary" type="button" class="user-list__add-user" data-tour="users-new" (click)="createModalOpen.set(true)">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
           <path stroke-linecap="round" d="M12 5v14M5 12h14" />
         </svg>
         Nuevo usuario
       </button>
     </div>
-
-
   </ng-template>
 
   <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
-    <section class="toolbar">
+    <section class="toolbar" data-tour="users-filters">
       <input
         nz-input
         type="text"
@@ -31,13 +29,13 @@
         (ngModelChange)="onSearchChange($event)"
       />
 
-      <nz-select class="toolbar__filter" [ngModel]="service.roleFilter()" (ngModelChange)="onRoleFilterChange($event)">
+      <nz-select #roleFilter class="toolbar__filter" [ngModel]="service.roleFilter()" (ngModelChange)="onRoleFilterChange($event)">
         @for (opt of roleFilterOptions(); track opt.value) {
           <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
         }
       </nz-select>
 
-      <nz-select class="toolbar__filter" [ngModel]="service.statusFilter()" (ngModelChange)="onStatusFilterChange($event)">
+      <nz-select #statusFilter class="toolbar__filter" [ngModel]="service.statusFilter()" (ngModelChange)="onStatusFilterChange($event)">
         @for (opt of statusFilterOptions; track opt.value) {
           <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
         }
@@ -48,15 +46,6 @@
       <nz-table #tbl [nzData]="service.filteredUsers()" [nzPageSize]="10" nzSize="middle">
         <thead>
           <tr>
-            <th class="checkbox-col">
-              <label
-                nz-checkbox
-                [ngModel]="service.isAllFilteredSelected()"
-                [nzIndeterminate]="service.isSomeFilteredSelected()"
-                (ngModelChange)="onToggleSelectAll()"
-                aria-label="Seleccionar todos los usuarios visibles"
-              ></label>
-            </th>
             <th>Usuario</th>
             <th>Estatus</th>
             <th>Rol</th>
@@ -66,17 +55,9 @@
           </tr>
         </thead>
         <tbody>
-          @for (user of tbl.data; track user.id) {
+          @for (user of tbl.data; track user.id; let first = $first) {
             <tr class="clickable-row" (click)="onRowClick(user)">
-              <td class="checkbox-col" (click)="$event.stopPropagation()">
-                <label
-                  nz-checkbox
-                  [ngModel]="service.isSelected(user.id)"
-                  (ngModelChange)="onToggleRowSelect(user.id)"
-                  [attr.aria-label]="'Seleccionar ' + fullName(user)"
-                ></label>
-              </td>
-              <td>
+              <td [attr.data-tour]="first ? 'users-user' : null">
                 <div class="user-cell">
                   <nz-avatar
                     class="user-cell__avatar"
@@ -90,11 +71,12 @@
                   </div>
                 </div>
               </td>
-              <td (click)="$event.stopPropagation()">
-                <app-status-chip [status]="user.status" (statusChange)="onStatusChangeRequest(user, $event)" />
+              <td [attr.data-tour]="first ? 'users-status' : null" (click)="$event.stopPropagation()">
+                <app-status-chip [status]="user.status" [open]="first && statusMenuOpen()" (statusChange)="onStatusChangeRequest(user, $event)" />
               </td>
-              <td (click)="$event.stopPropagation()">
+              <td [attr.data-tour]="first ? 'users-roles' : null" (click)="$event.stopPropagation()">
                 <nz-select
+                  #rowRoles
                   class="role-select"
                   nzMode="multiple"
                   [nzMaxTagCount]="1"
@@ -121,7 +103,7 @@
                 }
               </td>
               <td class="text-center" (click)="$event.stopPropagation()">
-                <div class="row-actions">
+                <div class="row-actions" [attr.data-tour]="first ? 'users-row-actions' : null">
                   <button
                     nz-button
                     nzType="text"

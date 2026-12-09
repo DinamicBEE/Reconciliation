@@ -79,6 +79,8 @@ export class LineDetail {
   readonly resolved = output<LineResolution>();
   /** La relación manual se hizo o se deshizo en el back: quien aloja el detalle vuelve a pedir el resultado. */
   readonly related = output<ManualRelation>();
+  /** La línea quedó pendiente en el back (`POST .../pending`): quien aloja el detalle vuelve a pedir el resultado. */
+  readonly markedPending = output<ManualRelation>();
 
   protected readonly service = inject(DifferenceManagementService);
   protected readonly access = inject(AccessControlService);
@@ -111,6 +113,8 @@ export class LineDetail {
   protected readonly canRelate = computed(
     () => this.canWriteBack() && this.row().status === 'sin_coincidencia' && !this.row().group,
   );
+  /** En el back solo se deja pendiente una fila sin coincidencia y suelta; sin back, basta `manage_differences`. */
+  protected readonly canPend = computed(() => (this.backMode() ? this.canRelate() : this.canManage()));
   protected readonly canUndo = computed(() => this.canWriteBack() && !!this.row().manual && !!this.row().group);
   protected readonly relationCandidates = signal<BankMatchItem[]>([]);
   protected readonly relating = signal(false);
@@ -165,6 +169,7 @@ export class LineDetail {
   );
   protected readonly noteValue = computed(() => {
     if (this.row().manual) return this.row().manualNote || this.row().comment;
+    if (this.row().pending) return this.row().manualNote ?? '';
     if (this.isMatched()) return this.row().comment;
     return this.resolution()?.comment ?? this.note();
   });
@@ -199,8 +204,24 @@ export class LineDetail {
   }
 
   protected markPending(): void {
-    if (!this.canManage()) return;
-    this.resolved.emit({ rowId: this.row().id, type: 'pendiente', comment: '' });
+    if (!this.canPend() || this.relating()) return;
+    const id = this.reconciliationId();
+    if (!id) {
+      this.resolved.emit({ rowId: this.row().id, type: 'pendiente', comment: '' });
+      return;
+    }
+    this.relating.set(true);
+    this.relationError.set(null);
+    this.api.markPending(id, this.row().id, this.note().trim() || undefined).subscribe({
+      next: (relation) => {
+        this.relating.set(false);
+        this.markedPending.emit(relation);
+      },
+      error: (err: unknown) => {
+        this.relating.set(false);
+        this.relationError.set(describeBankReportError(err));
+      },
+    });
   }
 
   protected choose(mode: 'ajuste' | 'reconciliacion'): void {

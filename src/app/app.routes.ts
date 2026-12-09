@@ -60,6 +60,38 @@ export const routes: Routes = [
             (m) => m.ReconciliationProcess,
           ),
       },
+      // Bitácoras del DED: una pantalla (`LogViewer`) por tipo; administración reutiliza la de auditoría real.
+      { path: 'bitacoras', pathMatch: 'full', redirectTo: 'bitacoras/captura' },
+      {
+        path: 'bitacoras/captura',
+        canActivate: [permissionGuard],
+        data: { permission: 'view_logs', title: 'Bitácora de captura', kind: 'captura' },
+        loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
+      },
+      {
+        path: 'bitacoras/contabilizacion',
+        canActivate: [permissionGuard],
+        data: { permission: 'view_logs', title: 'Bitácora de contabilización', kind: 'contabilizacion' },
+        loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
+      },
+      {
+        path: 'bitacoras/intentos',
+        canActivate: [permissionGuard],
+        data: { permission: 'view_logs', title: 'Historial de intentos', kind: 'intentos' },
+        loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
+      },
+      {
+        path: 'bitacoras/replica-articulos',
+        canActivate: [permissionGuard],
+        data: { permission: 'retry_item_replication', title: 'Bitácora de réplica de artículos', kind: 'replica' },
+        loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
+      },
+      {
+        path: 'bitacoras/administracion',
+        canActivate: [permissionGuard],
+        data: { permission: 'view_audit_log', title: 'Bitácora de administración' },
+        loadComponent: () => import('./features/user-management/user-audit/user-audit').then((m) => m.UserAudit),
+      },
       {
         // Sin `data.permission`: solo lectura para cualquier usuario autenticado (CU2 del DED; el back no pide permiso).
         path: 'catalogos',

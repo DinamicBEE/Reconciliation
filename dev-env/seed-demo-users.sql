@@ -17,7 +17,9 @@ BEGIN;
 
 -- Permisos que el front usa y DEV no siembra
 INSERT INTO app_permission (code, description, module)
-SELECT code, description, module FROM json_to_recordset($seed$[{"code":"view_catalogs","description":"Consultar catalogos cargados","module":"Catalogos"}]$seed$::json) AS x(code text, description text, module text)
+SELECT code, description, module FROM json_to_recordset($seed$[{"code":"view_catalogs","description":"Consultar catalogos cargados","module":"Catalogos"},
+ {"code":"view_logs","description":"Consultar bitacoras de captura, contabilizacion e intentos","module":"Bitacoras"},
+ {"code":"retry_item_replication","description":"Consultar la bitacora de replica de articulos y reintentar envios","module":"Bitacoras"}]$seed$::json) AS x(code text, description text, module text)
 ON CONFLICT (code) DO NOTHING;
 
 -- Roles: DEV ya no siembra roles predefinidos (los crea el usuario y no hay POST /roles todavía), así que
@@ -424,6 +426,34 @@ FROM app_user_role ur
 JOIN app_role r ON r.id = ur.role_id AND r.code IN ('ADMIN', 'TESORERIA')
 JOIN app_role_permission rp ON rp.role_id = r.id
 JOIN app_permission p ON p.id = rp.permission_id AND p.code IN ('match_reconciliation', 'undo_reconciliation')
+ON CONFLICT DO NOTHING;
+
+-- Bitácoras (DED 7.16): view_logs para ADMIN, CONTABILIDAD y TESORERIA; retry_item_replication (réplica de
+-- artículos y reintento) solo para ADMIN. El back aún no los exige: solo los lee el menú del front.
+INSERT INTO app_role_permission (role_id, permission_id)
+SELECT r.id, p.id FROM json_to_recordset($seed$[{"role_code":"ADMIN","perm_code":"view_logs"},
+ {"role_code":"CONTABILIDAD","perm_code":"view_logs"},
+ {"role_code":"TESORERIA","perm_code":"view_logs"},
+ {"role_code":"ADMIN","perm_code":"retry_item_replication"}]$seed$::json) AS x(role_code text, perm_code text)
+JOIN app_role r ON r.code = x.role_code JOIN app_permission p ON p.code = x.perm_code
+ON CONFLICT DO NOTHING;
+INSERT INTO app_user_permission (user_id, permission_id)
+SELECT ur.user_id, rp.permission_id
+FROM app_user_role ur
+JOIN app_role_permission rp ON rp.role_id = ur.role_id
+JOIN app_permission p ON p.id = rp.permission_id AND p.code IN ('view_logs', 'retry_item_replication')
+ON CONFLICT DO NOTHING;
+
+-- send_netsuite_sales para ADMIN y sus cuentas: el back lo exige en /netsuite/sales/* (bitácoras de
+-- contabilización e intentos).
+INSERT INTO app_role_permission (role_id, permission_id)
+SELECT r.id, p.id FROM app_role r JOIN app_permission p ON p.code = 'send_netsuite_sales' WHERE r.code = 'ADMIN'
+ON CONFLICT DO NOTHING;
+INSERT INTO app_user_permission (user_id, permission_id)
+SELECT ur.user_id, p.id
+FROM app_user_role ur
+JOIN app_role r ON r.id = ur.role_id AND r.code = 'ADMIN'
+JOIN app_permission p ON p.code = 'send_netsuite_sales'
 ON CONFLICT DO NOTHING;
 
 -- Permisos especiales (app_user_special_permission, DEV 3852101): los permisos efectivos de cada cuenta que

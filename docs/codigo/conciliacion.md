@@ -223,8 +223,8 @@ Código: `data/bank-format.util.ts`, `data/bank-format-reader.service.ts`,
   `description` (franquicia o, si solo hay POS, el medio: "Tarjeta"); el comentario traduce la regla
   (`rule`). Sin medio de pago del portal (`tenderMedia: null`) ni `candidates`.
 - "Ajustar monto" de una línea se guarda en el back como relación manual
-  ([#relaciones-manuales](#relaciones-manuales)). "Marcar pendiente" y "Reconciliar" (con extracto)
-  siguen solo en el front (store en `localStorage`).
+  ([#relaciones-manuales](#relaciones-manuales)). "Marcar pendiente" también va al back
+  ([#marcar-pendiente](#marcar-pendiente)); "Reconciliar" (con extracto) sigue solo en el front.
 - `GET .../results` acepta `status` (`MATCH`, `DIFFERENCE`, `UNMATCHED`, `TO_MANAGE`) y `search`
   (`ResultsFilter`). Las tablas del paso 2 y del detalle buscan por referencia en el servidor
   (`createResultSearch`): el resultado completo se queda en memoria (KPI, marcas, orden) y la búsqueda
@@ -261,6 +261,18 @@ Código: `data/bank-report-api.service.ts`, `reconciliation-process/reconciliati
 - Un cruce nuevo respeta las relaciones manuales (lo hace el back).
 
 Código: `data/bank-report-api.service.ts`, `reconciliation-process/line-detail/**`.
+
+<a id="marcar-pendiente"></a>
+### Marcar pendiente (`POST .../results/{itemId}/pending`)
+
+- Mismo permiso y mismas condiciones que relacionar (`canRelate`): `match_reconciliation`, fila sin
+  coincidencia, sin bloque y sin acción. Cuerpo `{ note? }`; responde como una relación manual.
+- La fila vuelve con `pending: true` y `action: PENDING`: el detalle dice "Marcada como pendiente.",
+  la tabla muestra "Pendiente" bajo el estado y la nota (o el texto por defecto) en "Notas". El back
+  también expone `DELETE .../results/{itemId}/pending` para quitar la marca; el front aún no lo usa.
+- Tras marcarla, el paso 2 cierra el drawer, la selecciona y vuelve a pedir el resultado
+  (`applyBackChange`). No hay opción "Pendiente" en el filtro de la tabla (decisión del producto).
+- Sin `reconciliationId` (maqueta) sigue resolviéndose en el front.
 
 <a id="asiento-netsuite"></a>
 ## Umbral del residuo y asiento a NetSuite (`confirm`, 4.5 y 4.6)

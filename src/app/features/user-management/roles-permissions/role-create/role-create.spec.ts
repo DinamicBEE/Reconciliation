@@ -1,17 +1,21 @@
 import { WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
-import { Router, provideRouter } from '@angular/router';
+import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
+import { RouterTestingHarness } from '@angular/router/testing';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ModalOptions, NzModalService } from 'ng-zorro-antd/modal';
 import { Observable, of, throwError } from 'rxjs';
 import { AccessCatalogService, RoleDto } from '../../../../core/auth/access-catalog.service';
 import { AuthService } from '../../../../core/auth/auth.service';
 import { PageHeaderService } from '../../../../core/layout/header/page-header.service';
+import { TourService } from '../../../../core/tour/tour.service';
 import { PermissionDef, RoleDef } from '../../../../shared/models/access.model';
 import { AppUser } from '../../data/user-management.model';
 import { RolesApiService } from '../../data/roles-api.service';
 import { UserManagementService } from '../../data/user-management.service';
 import { RoleCreate } from './role-create';
+import { ROLE_CREATE_TOUR } from './role-create.tour';
+import { tourRuleViolations } from '../../../../../testing/tour-rule';
 
 // `GET /roles` solo trae roles activos: el catálogo simulado representa eso.
 const ROLES: RoleDef[] = [
@@ -19,6 +23,11 @@ const ROLES: RoleDef[] = [
   { id: 'CONTABILIDAD', label: 'Contabilidad', defaultPermissions: [] },
   { id: 'GESTION', label: 'Gestión', defaultPermissions: [] },
 ] as RoleDef[];
+
+// Doble de las guías: driver.js no se abre en estas pruebas.
+function fakeTours() {
+  return { setActive: vi.fn(), clearActive: vi.fn(), startIfFirstTime: vi.fn(() => Promise.resolve()) };
+}
 
 describe('RoleCreate — nombre duplicado', () => {
   let fixture: ComponentFixture<RoleCreate>;
@@ -53,6 +62,7 @@ describe('RoleCreate — nombre duplicado', () => {
         { provide: RolesApiService, useValue: rolesApi },
         { provide: NzModalService, useValue: { confirm: vi.fn() } },
         { provide: NzMessageService, useValue: { success: vi.fn() } },
+        { provide: TourService, useValue: fakeTours() },
       ],
     }).compileComponents();
 
@@ -200,6 +210,7 @@ describe('RoleCreate — guardado, baja y estados', () => {
         { provide: UserManagementService, useValue: { allUsers, syncFromBackend: users.syncFromBackend } },
         { provide: RolesApiService, useValue: rolesApi },
         { provide: NzMessageService, useValue: message },
+        { provide: TourService, useValue: fakeTours() },
       ],
     });
     // `NzModalModule` (en `imports` del componente) registra su propio
@@ -559,5 +570,111 @@ describe('RoleCreate — guardado, baja y estados', () => {
       await click(buttonByText('Reintentar'));
       expect(catalog.load).toHaveBeenCalledTimes(1);
     });
+  });
+});
+
+describe('RoleCreate — guía', () => {
+  it('cumple la regla de guías: intro, 6 a 8 pasos de funcionamiento y "Ver guía" (máx. 10)', () => {
+    expect(tourRuleViolations(ROLE_CREATE_TOUR)).toEqual([]);
+  });
+
+  const GROUPS = [
+    { group: 'Dashboard', items: [{ key: 'view_dashboard', label: 'Ver dashboard', group: 'Dashboard' }] },
+    { group: 'Usuarios', items: [{ key: 'manage_users', label: 'Administrar usuarios', group: 'Usuarios' }] },
+  ];
+
+  let tours: ReturnType<typeof fakeTours>;
+  let loading: WritableSignal<boolean>;
+  let harness: RouterTestingHarness;
+
+  // Navegación real: la pantalla decide por el `:code` de su ruta, como en `app.routes.ts`.
+  async function open(url: string, initialLoading = false) {
+    tours = fakeTours();
+    loading = signal(initialLoading);
+    TestBed.configureTestingModule({
+      providers: [
+        provideRouter(
+          [
+            { path: 'gestion-de-roles/nuevo', component: RoleCreate },
+            { path: 'gestion-de-roles/:code', component: RoleCreate },
+          ],
+          withComponentInputBinding(),
+        ),
+        {
+          provide: AccessCatalogService,
+          useValue: {
+            roles: signal(ROLES),
+            permissions: signal(GROUPS.flatMap((g) => g.items)),
+            permissionGroups: signal(GROUPS),
+            loading,
+            loadFailed: signal(false),
+            load: vi.fn(),
+            permissionLabel: (key: string) => key,
+          },
+        },
+        { provide: AuthService, useValue: { currentUser: signal(null), renewSession: vi.fn(() => of(null)) } },
+        { provide: UserManagementService, useValue: { allUsers: signal([]), syncFromBackend: vi.fn() } },
+        {
+          provide: RolesApiService,
+          useValue: { getRole: vi.fn((code: string) => of({ code, name: 'Contabilidad', defaultPermissions: [] })) },
+        },
+        { provide: NzMessageService, useValue: { success: vi.fn() } },
+        { provide: TourService, useValue: tours },
+      ],
+    });
+    TestBed.overrideProvider(NzModalService, { useValue: { confirm: vi.fn() } });
+    harness = await RouterTestingHarness.create();
+    await harness.navigateByUrl(url, RoleCreate);
+    await harness.fixture.whenStable();
+    return harness.routeNativeElement!;
+  }
+
+  it('en el alta registra la guía y la abre cuando el catálogo termina de cargar', async () => {
+    await open('/gestion-de-roles/nuevo', true);
+
+    expect(tours.setActive).toHaveBeenCalledExactlyOnceWith(ROLE_CREATE_TOUR);
+    expect(tours.startIfFirstTime).not.toHaveBeenCalled();
+
+    loading.set(false);
+    await harness.fixture.whenStable();
+    expect(tours.startIfFirstTime).toHaveBeenCalledExactlyOnceWith(ROLE_CREATE_TOUR);
+  });
+
+  it('al salir del alta quita su guía', async () => {
+    await open('/gestion-de-roles/nuevo');
+    harness.fixture.destroy();
+
+    expect(tours.clearActive).toHaveBeenCalledExactlyOnceWith(ROLE_CREATE_TOUR.id);
+  });
+
+  it('en la edición (con :code) no registra ninguna guía', async () => {
+    await open('/gestion-de-roles/CONTABILIDAD');
+
+    expect(tours.setActive).not.toHaveBeenCalled();
+    expect(tours.startIfFirstTime).not.toHaveBeenCalled();
+  });
+
+  it('marca los elementos de cada paso y "seleccionar todo" solo en el primer módulo', async () => {
+    const el = await open('/gestion-de-roles/nuevo');
+    const marked = (name: string) => el.querySelectorAll(`[data-tour="${name}"]`);
+
+    for (const name of ['role-name', 'role-description', 'role-counter', 'role-save', 'role-modules']) {
+      expect(marked(name), name).toHaveLength(1);
+    }
+    expect(marked('role-name')[0].tagName).toBe('LABEL');
+    expect(marked('role-save')[0].textContent).toContain('Crear');
+    expect(marked('role-modules')[0].tagName).toBe('NZ-COLLAPSE');
+    expect(marked('role-module-all')).toHaveLength(1);
+    expect(marked('role-module-all')[0].tagName).toBe('TH');
+  });
+
+  it('cada paso de la guía apunta a un elemento de la pantalla, salvo la intro y "Ver guía" del menú', async () => {
+    const el = await open('/gestion-de-roles/nuevo');
+    const missing = ROLE_CREATE_TOUR.steps
+      .filter((step) => step.element && !el.querySelector(step.element))
+      .map((step) => step.element);
+
+    expect(ROLE_CREATE_TOUR.id).toBe('nuevo-rol');
+    expect(missing).toEqual(['[data-tour="tour-replay"]']);
   });
 });

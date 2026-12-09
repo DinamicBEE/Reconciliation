@@ -465,11 +465,11 @@ export class ReconciliationProcess implements ConfirmLeave {
   }
 
   protected noteOf(row: ReconciliationResultRow): string {
-    return this.resolutions().get(row.id)?.comment || (row.manual ? (row.manualNote ?? '') : '');
+    return this.resolutions().get(row.id)?.comment || (row.manual || row.pending ? (row.manualNote ?? '') : '');
   }
 
   protected isCheckable(row: ReconciliationResultRow): boolean {
-    return row.status === 'coincide' || this.resolutions().has(row.id);
+    return row.status === 'coincide' || !!row.pending || this.resolutions().has(row.id);
   }
 
   protected onCheckAll(checked: boolean): void {
@@ -509,15 +509,25 @@ export class ReconciliationProcess implements ConfirmLeave {
    * @see docs/codigo/conciliacion.md#relaciones-manuales
    */
   protected onRelated(relation: ManualRelation): void {
+    this.applyBackChange(relation, relation.group ? 'Relación guardada.' : 'Relación deshecha.', !!relation.group);
+  }
+
+  /** Línea marcada como pendiente en el back: queda marcada en la tabla y se vuelve a pedir el resultado. */
+  protected onMarkedPending(relation: ManualRelation): void {
+    this.applyBackChange(relation, `${LINE_ACTION_LABEL.pendiente}.`, true);
+  }
+
+  // Marca o desmarca las filas que cambió el back y vuelve a pedir el resultado.
+  private applyBackChange(relation: ManualRelation, text: string, select: boolean): void {
     const run = this.run();
     if (!run) return;
     this.closeDetail();
-    this.message.success(relation.group ? 'Relación guardada.' : 'Relación deshecha.');
+    this.message.success(text);
     const ids = relation.items.map((item) => String(item.id));
     this.selectedIds.update((current) => {
       const next = new Set(current);
       for (const id of ids) {
-        if (relation.group) next.add(id);
+        if (select) next.add(id);
         else next.delete(id);
       }
       return next;

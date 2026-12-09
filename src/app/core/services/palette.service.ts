@@ -22,7 +22,16 @@ export const PALETTE_OPTIONS: PaletteOption[] = [
   { name: 'Dorado', hex: '#eab308' },
 ];
 
+/** Acento con el que arranca la aplicación (Azul) mientras el usuario no elija otro. */
+export const DEFAULT_PALETTE_HEX = PALETTE_OPTIONS[0].hex;
+
 const STORAGE_KEY = 'conciliation-palette';
+
+// Siempre hay un acento: lo guardado si sigue en el catálogo; si no, el de por defecto.
+function initialSeed(): string {
+  const saved = localStorage.getItem(STORAGE_KEY);
+  return PALETTE_OPTIONS.some((opt) => opt.hex === saved) ? saved! : DEFAULT_PALETTE_HEX;
+}
 
 // Tokens que controla la paleta. Los semánticos (success/warning/destructive) quedan fuera:
 // su significado es el estado del movimiento. Ver docs/codigo/layout-y-tema.md#paleta
@@ -97,7 +106,8 @@ function buildPalette(seedHex: string, mode: ThemeMode): Record<string, string> 
 /**
  * Acento de marca elegido por el usuario y paleta derivada, aplicada como estilo en `<html>`.
  *
- * @remarks `null` usa los valores de `styles.scss`; con semilla, se recalcula al cambiar el modo.
+ * @remarks Siempre hay un acento elegido (Azul por defecto); se recalcula al cambiar el modo y se
+ * instancia al arrancar (`app.config.ts`) para que aplique desde el login.
  * @see docs/codigo/layout-y-tema.md#paleta
  */
 @Injectable({ providedIn: 'root' })
@@ -106,31 +116,20 @@ export class PaletteService {
 
   readonly options = PALETTE_OPTIONS;
   // Escritura solo por métodos (ADR-0002, punto 4).
-  private readonly selectedState = signal<string | null>(localStorage.getItem(STORAGE_KEY));
+  private readonly selectedState = signal<string>(initialSeed());
   readonly selected = this.selectedState.asReadonly();
 
   constructor() {
     effect(() => this.apply(this.selected(), this.theme.mode()));
   }
 
+  /** Cambia el acento; un color fuera del catálogo se ignora. */
   select(hex: string): void {
-    this.selectedState.set(hex);
+    if (PALETTE_OPTIONS.some((opt) => opt.hex === hex)) this.selectedState.set(hex);
   }
 
-  /** Quita la semilla y vuelve a los tokens de `styles.scss`. */
-  reset(): void {
-    this.selectedState.set(null);
-  }
-
-  private apply(seedHex: string | null, mode: ThemeMode): void {
+  private apply(seedHex: string, mode: ThemeMode): void {
     const root = document.documentElement.style;
-
-    if (!seedHex) {
-      TOKEN_NAMES.forEach((name) => root.removeProperty(name));
-      localStorage.removeItem(STORAGE_KEY);
-      return;
-    }
-
     const tokens = buildPalette(seedHex, mode);
     for (const name of TOKEN_NAMES) {
       root.setProperty(name, tokens[name]);

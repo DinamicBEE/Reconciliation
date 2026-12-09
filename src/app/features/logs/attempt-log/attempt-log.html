@@ -1,0 +1,120 @@
+<div class="log-viewer">
+  <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+    <section class="toolbar" aria-label="Filtros de la bitácora">
+      <input
+        nz-input
+        type="search"
+        class="toolbar__filter toolbar__filter--search"
+        aria-label="Buscar"
+        placeholder="Buscar por ubicación, usuario, lote o mensaje"
+        [ngModel]="search()"
+        (ngModelChange)="search.set($event)"
+      />
+      <nz-select
+        class="toolbar__filter"
+        aria-label="Ubicación"
+        nzAllowClear
+        nzPlaceHolder="Todas las ubicaciones"
+        [ngModel]="storeId()"
+        (ngModelChange)="storeId.set($event)"
+      >
+        @for (opt of stores.options(); track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
+      <nz-date-picker
+        class="toolbar__filter"
+        nzFormat="dd/MM/yyyy"
+        nzPlaceHolder="Día de negocio"
+        aria-label="Día de negocio"
+        [ngModel]="date()"
+        (ngModelChange)="date.set($event)"
+      />
+      <nz-select class="toolbar__filter" aria-label="Estado" [ngModel]="status()" (ngModelChange)="status.set($event)">
+        <nz-option nzValue="all" nzLabel="Todos los estados" />
+        @for (opt of statusOptions; track opt.value) {
+          <nz-option [nzValue]="opt.value" [nzLabel]="opt.label" />
+        }
+      </nz-select>
+      <span class="toolbar__spacer"></span>
+      <span class="log-viewer__count" role="status">{{ rows().length }} {{ rows().length === 1 ? 'registro' : 'registros' }}</span>
+    </section>
+
+    @if (error(); as message) {
+      <nz-alert class="log-viewer__alert" nzType="error" nzShowIcon [nzMessage]="message" [nzAction]="retryTpl" />
+    }
+
+    <!-- Solicitudes de envío a NetSuite de un reproceso -->
+    <div class="table-bleed" role="region" aria-label="Historial de intentos" tabindex="0">
+      <nz-table
+        #tbl
+        [nzData]="rows()"
+        [nzLoading]="loading()"
+        nzSize="middle"
+        [nzPageSize]="10"
+        nzNoResult="No hay solicitudes de envío con estos filtros."
+      >
+        <thead>
+          <tr>
+            <th>Ubicación y día</th>
+            <th>Solicitada</th>
+            <th class="text-center" style="width: 120px">Estado</th>
+            <th class="text-center" style="width: 90px">Rondas</th>
+            <th class="text-center" style="width: 90px">Intentos</th>
+            <th class="col-truncate" style="--col-max-width: 300px">Último resultado</th>
+            <th>Terminada</th>
+          </tr>
+        </thead>
+        <tbody>
+          @for (row of tbl.data; track row.id) {
+            <tr>
+              <td>
+                <span class="cell-title">{{ row.storeName }}</span>
+                <span class="cell-subtitle font-mono">{{ row.businessDate | date: 'dd/MM/yyyy' }}</span>
+              </td>
+              <td>
+                <span class="cell-title">{{ row.requestedBy ?? '—' }}</span>
+                <span class="cell-subtitle font-mono">{{ row.requestedAt | date: 'dd/MM/yyyy HH:mm' }}</span>
+              </td>
+              <td class="text-center">
+                <nz-tag [nzColor]="statusMeta[row.status].color">{{ statusMeta[row.status].label }}</nz-tag>
+                @if (row.reopenFailed) {
+                  <span class="cell-subtitle">Reabre fallidas</span>
+                }
+              </td>
+              <td class="cell-indicator">
+                <span class="chip font-mono">{{ row.rounds }}</span>
+              </td>
+              <td class="cell-indicator">
+                <span class="chip font-mono" [class.chip--warning]="row.attempts > 1">{{ row.attempts }}</span>
+              </td>
+              <td class="col-truncate" style="--col-max-width: 300px" [attr.title]="row.message">
+                <span class="cell-title">{{ row.lastResult ?? '—' }}</span>
+                @if (row.message) {
+                  <span class="cell-subtitle">{{ row.message }}</span>
+                }
+                @if (row.batchId) {
+                  <span class="cell-subtitle font-mono">Lote {{ row.batchId }}</span>
+                }
+              </td>
+              <td class="font-mono">{{ row.finishedAt ? (row.finishedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}</td>
+            </tr>
+          }
+        </tbody>
+      </nz-table>
+    </div>
+  </nz-card>
+</div>
+
+<ng-template #retryTpl>
+  <button nz-button nzSize="small" type="button" (click)="reload()">
+    <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
+      <path
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        d="M3 12a9 9 0 0 1 15.5-6.2L21 8M21 3v5h-5M21 12a9 9 0 0 1-15.5 6.2L3 16M3 21v-5h5"
+      />
+    </svg>
+    Reintentar
+  </button>
+</ng-template>

@@ -18,9 +18,11 @@
 #
 # -BackendDir apunta a otra copia del back (p. ej. una exportación limpia de origin/DEV) sin tocar ..\coctel_midd.
 #
-# Rama DEV del front: por defecto levanta la rama DEV del back (worktree ..\coctel_midd.worktrees\DEV) en su propio
-# proyecto, coctel_rama_dev_v2 (v1 = 8909db7; v2 = banco por conciliación, permisos de conciliación separados y
-# notas crédito fuera del cruce, b35d905). La rama conciliations sigue en ..\coctel_midd con coctel_dev_v9.
+# Rama DEV del front: por defecto levanta origin/DEV del back desde una copia limpia (..\coctel_midd_dev_origin, hecha con
+# `git archive origin/DEV`), porque el worktree ..\coctel_midd.worktrees\DEV tiene commits locales propios. Proyecto
+# coctel_rama_dev_v3 (v1 = 8909db7; v2 = b35d905; v3 = 28a6c3b: posibles duplicados entre bancos en la V1 y BD de la
+# plataforma por defecto). Siempre con la Postgres LOCAL: perfil local-db y DB_HOST=postgres (ver dev-env/.env).
+# Para actualizar la copia: borrar la carpeta y repetir `git archive origin/DEV | tar -x -C ..\coctel_midd_dev_origin`.
 #
 # Orden: base + migración -> siembra -> resto de servicios. La siembra va ANTES del auth-service: con app_user sin
 # cuentas (la V1 solo crea netsuite@cocteldelmar.local, id 1) su AdminUserSeeder crearía un administrador con el
@@ -28,8 +30,8 @@
 #
 # El Gateway queda en http://localhost:<GATEWAY_PORT> (8080 por defecto; proxy.conf.js lee el mismo valor de dev-env/.env).
 param(
-  [string]$BackendDir = (Join-Path $PSScriptRoot '..\..\coctel_midd.worktrees\DEV'),
-  [string]$Project = 'coctel_rama_dev_v2',
+  [string]$BackendDir = (Join-Path $PSScriptRoot '..\..\coctel_midd_dev_origin'),
+  [string]$Project = 'coctel_rama_dev_v3',
   [switch]$Down,
   [switch]$Reseed
 )
@@ -42,7 +44,8 @@ if (-not (Test-Path $envFile)) { Copy-Item (Join-Path $PSScriptRoot '.env.exampl
 $gatewayPort = '8080'
 $portLine = Select-String -Path $envFile -Pattern '^\s*GATEWAY_PORT\s*=\s*(\d+)' | Select-Object -First 1
 if ($portLine) { $gatewayPort = $portLine.Matches[0].Groups[1].Value }
-$compose = @('compose', '-p', $project, '--project-directory', $backend, '-f', (Join-Path $backend 'docker-compose.yml'),
+# --profile local-db: la Postgres local (en el compose de DEV es opcional; sin el perfil usaría la BD de la plataforma).
+$compose = @('compose', '-p', $project, '--profile', 'local-db', '--project-directory', $backend, '-f', (Join-Path $backend 'docker-compose.yml'),
   '-f', (Join-Path $PSScriptRoot 'docker-compose.gateway-port.yml'), '--env-file', $envFile)
 
 function Invoke-Seed {

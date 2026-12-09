@@ -23,7 +23,7 @@
   <!-- Barra de nombre + crear -->
   <nz-card class="table-card" [nzBodyStyle]="{ padding: '0' }">
     <section class="role-create__bar">
-      <label class="role-create__field">
+      <label class="role-create__field" data-tour="role-name">
         <span class="role-create__label">Nombre del rol</span>
         <input
           nz-input
@@ -55,7 +55,7 @@
         }
       </label>
 
-      <label class="role-create__field role-create__field--description">
+      <label class="role-create__field role-create__field--description" data-tour="role-description">
         <span class="role-create__label">Descripción <span class="text-muted">(opcional)</span></span>
         <textarea
           nz-input
@@ -69,7 +69,7 @@
 
       <span class="role-create__spacer"></span>
 
-      <div class="role-create__counter" aria-live="polite">
+      <div class="role-create__counter" aria-live="polite" data-tour="role-counter">
         <span class="role-create__counter-value font-mono">{{ selectedCount() }}</span>
         <span class="role-create__counter-label">
           {{ selectedCount() === 1 ? 'permiso asignado' : 'permisos asignados' }}
@@ -77,7 +77,7 @@
         </span>
       </div>
 
-      <button nz-button nzType="primary" type="button" [disabled]="!canSave()" [nzLoading]="saving()" (click)="onSave()">
+      <button nz-button nzType="primary" type="button" data-tour="role-save" [disabled]="!canSave()" [nzLoading]="saving()" (click)="onSave()">
         @if (isEdit()) {
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
@@ -111,7 +111,7 @@
     } @else if (modules().length === 0) {
       <p class="role-create__state text-muted">No hay permisos disponibles.</p>
     } @else {
-      <nz-collapse [nzBordered]="false">
+      <nz-collapse [nzBordered]="false" data-tour="role-modules">
         @for (mod of modules(); track mod.module; let first = $first) {
           <nz-collapse-panel [nzHeader]="mod.module" [nzExtra]="extra" [nzExpandedIcon]="arrow" [nzActive]="first">
             <ng-template #extra>
@@ -126,7 +126,7 @@
                 <tr>
                   <th class="permission-table__label">Código</th>
                   <th class="permission-table__label">Descripción</th>
-                  <th class="permission-table__check">
+                  <th class="permission-table__check" [attr.data-tour]="first ? 'role-module-all' : null">
                     <label
                       nz-checkbox
                       [nzChecked]="mod.selectedCount === mod.items.length"

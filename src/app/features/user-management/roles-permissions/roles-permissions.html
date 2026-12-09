@@ -1,7 +1,7 @@
 <div class="roles-permissions">
   <!-- Botones del encabezado (los pinta el header de la aplicación) -->
   <ng-template #headerActions>
-    <button nz-button nzType="primary" type="button" routerLink="/gestion-de-roles/nuevo">
+    <button nz-button nzType="primary" type="button" routerLink="/gestion-de-roles/nuevo" data-tour="roles-new">
       <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
         <path stroke-linecap="round" d="M12 5v14M5 12h14" />
       </svg>
@@ -11,7 +11,7 @@
   </ng-template>
 
   <!-- MASTER.md "Regla general: tablas" -->
-  <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }">
+  <nz-card class="table-card" [nzBodyStyle]="{ padding: '24px' }" data-tour="roles-table">
     <div class="table-bleed">
       <nz-table
         #tbl
@@ -31,16 +31,16 @@
           </tr>
         </thead>
         <tbody>
-          @for (role of tbl.data; track role.id) {
+          @for (role of tbl.data; track role.id; let first = $first) {
             <tr class="clickable-row" (click)="onEdit(role)">
-              <td class="cell-top">
+              <td class="cell-top" [attr.data-tour]="first ? 'roles-name' : null">
                 <span class="cell-title">{{ role.label }}</span>
                 <span class="cell-subtitle font-mono">{{ role.id }}</span>
                 @if (role.description) {
                   <span class="cell-subtitle roles-table__description">{{ role.description }}</span>
                 }
               </td>
-              <td class="cell-top">
+              <td class="cell-top" [attr.data-tour]="first ? 'roles-permissions' : null">
                 @if (role.permissions.length) {
                   <ul class="cell-list cell-list--two-columns">
                     @for (permission of role.permissions; track permission) {
@@ -51,7 +51,7 @@
                   <span class="text-muted">Sin permisos</span>
                 }
               </td>
-              <td class="cell-top" style="width: 400px">
+              <td class="cell-top" style="width: 400px" [attr.data-tour]="first ? 'roles-users' : null">
                 @if (role.users.length) {
                   <div class="user-container">
 
@@ -92,7 +92,7 @@
                 }
               </td>
               <!-- El tooltip va en el <span>: un botón disabled no dispara hover -->
-              <td class="cell-top text-center" (click)="$event.stopPropagation()">
+              <td class="cell-top text-center" [attr.data-tour]="first ? 'roles-actions' : null" (click)="$event.stopPropagation()">
                 <div class="row-actions">
                   <button
                     nz-button

@@ -98,12 +98,14 @@ export interface BankMatchItem {
   rule: string | null;
   /** Bloque de la fila: Rappi (ventas de un día contra su lote) o relación manual (`MANUAL-<id>`). */
   group?: string | null;
-  /** `RECONCILE` si el usuario la relacionó a mano; `null` si la dejó el cruce. */
+  /** Acción del usuario: `RECONCILE`, `UNPAIR`, `ACCEPT` o `PENDING`; `null` si la dejó el cruce. */
   action?: string | null;
-  /** Motivo de la relación manual. */
+  /** Motivo de la acción del usuario. */
   note?: string | null;
   /** `true` en las filas MATCH de una conciliación ya confirmada ("Conciliado" en vez de "Coincide"). */
   reconciled?: boolean;
+  /** `true` si el usuario la dejó pendiente (`action: PENDING`). */
+  pending?: boolean;
 }
 
 /**
@@ -198,7 +200,7 @@ export interface BankMatchCandidates {
   pageSize: number;
 }
 
-/** Respuesta de `POST .../relations` y `DELETE .../relations/{group}`: cómo quedaron las filas y las tarjetas. */
+/** Respuesta de `POST .../relations`, `DELETE .../relations/{group}` y `POST .../pending`: filas y tarjetas. */
 export interface ManualRelation {
   group: string | null; // MANUAL-<id>; null al deshacer
   difference: number | null; // ventas menos movimientos; null al deshacer
@@ -333,6 +335,14 @@ export class BankReportApiService {
     });
   }
 
+  /** Deja pendiente una línea sin coincidencia y suelta (`POST .../results/{itemId}/pending`); el motivo es opcional. */
+  markPending(reconciliationId: string, itemId: string, note?: string): Observable<ManualRelation> {
+    const body = note ? { note } : {};
+    return this.http.post<ManualRelation>(`${this.reconciliationsUrl}/${reconciliationId}/results/${itemId}/pending`, body, {
+      context: skipAlert(),
+    });
+  }
+
   /** Quita un reporte ligado; 409 con `groups` si hay relaciones manuales con movimientos de ese banco. */
   removeFile(reconciliationId: string, fileId: number): Observable<ReconciliationFileRemoval> {
     return this.http.delete<ReconciliationFileRemoval>(`${this.reconciliationsUrl}/${reconciliationId}/files/${fileId}`, {
@@ -457,6 +467,7 @@ export function toResultRow(item: BankMatchItem, bankName: string): Reconciliati
     group: item.group ?? null,
     reconciled: !!item.reconciled,
     manual: item.action === 'RECONCILE',
+    pending: !!item.pending || item.action === 'PENDING',
     manualNote: item.note ?? '',
   };
 }
@@ -508,7 +519,7 @@ export function describeBankReportError(err: unknown): string {
 
 // Mismas reglas que el SecurityConfig del reconciliation-service.
 function forbiddenText(url: string): string {
-  if (/\/(match|confirm|relations|unpair)(\/|$|\?)/.test(url)) {
+  if (/\/(match|confirm|relations|unpair|pending)(\/|$|\?)/.test(url)) {
     return 'Tu cuenta no tiene el permiso para cruzar y confirmar conciliaciones (match_reconciliation).';
   }
   if (/\/(results|candidates)(\/|$|\?)/.test(url)) {
@@ -519,6 +530,7 @@ function forbiddenText(url: string): string {
 
 function commentFor(item: BankMatchItem): string {
   if (item.action === 'RECONCILE') return item.note || 'Relacionada a mano.';
+  if (item.action === 'PENDING' || item.pending) return item.note || 'Marcada como pendiente.';
   if (item.rule) return RULE_COMMENT[item.rule] ?? item.rule;
   if (item.status !== 'UNMATCHED') return '';
   return item.pos === null ? 'Solo está en el banco: no hay venta con esa autorización.' : 'Solo está en el POS: el banco no reporta ese pago.';
