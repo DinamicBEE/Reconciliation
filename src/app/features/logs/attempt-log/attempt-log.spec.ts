@@ -60,8 +60,7 @@ describe('AttemptLog', () => {
               { value: 7, label: 'Centro' },
               { value: 8, label: 'Polanco' },
             ]),
-            nameOf: (id: number | null, fallback?: string | null) =>
-              (id !== null ? STORE_NAMES[id] : null) ?? fallback ?? `Tienda ${id}`,
+            nameOf: (id: number | null, fallback?: string | null) => (id !== null ? STORE_NAMES[id] : null) ?? fallback ?? `Tienda ${id}`,
           },
         },
       ],
@@ -90,8 +89,7 @@ describe('AttemptLog', () => {
     expect(reqs).toHaveLength(1);
     return reqs[0];
   };
-  const params = (req: TestRequest) =>
-    Object.fromEntries(req.request.params.keys().map((key) => [key, req.request.params.get(key)]));
+  const params = (req: TestRequest) => Object.fromEntries(req.request.params.keys().map((key) => [key, req.request.params.get(key)]));
 
   async function respond(body: SendRequest[] = REQUESTS, req: TestRequest = one()): Promise<void> {
     req.flush(body);

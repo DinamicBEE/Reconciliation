@@ -279,7 +279,7 @@ Código: `src/app/features/user-management/data/audit-log.service.ts`,
 
 La app no trae usuarios de ejemplo: la lista y el detalle muestran solo lo que devuelve `/users`.
 `MOCK_USERS` (26 cuentas) se conserva solo para las pruebas
-unitarias, fuera del bundle (`tsconfig.app.json` excluye `src/testing/**`). Las cuentas de
-desarrollo del back local están en `dev-env/seed-demo-users.sql`; el login ya no las muestra.
+unitarias, fuera del bundle (`tsconfig.app.json` excluye `src/testing/**`). El login no muestra
+cuentas de desarrollo.
 
 Código: `src/testing/fixtures/users.fixture.ts`.

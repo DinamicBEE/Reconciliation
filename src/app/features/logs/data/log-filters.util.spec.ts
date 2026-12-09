@@ -39,8 +39,6 @@ describe('rangeError', () => {
   });
 
   it('más de 31 días se rechaza', () => {
-    expect(rangeError([new Date(2026, 9, 1), new Date(2026, 10, 1)])).toBe(
-      'El rango acepta como máximo 31 días; elige uno más corto.',
-    );
+    expect(rangeError([new Date(2026, 9, 1), new Date(2026, 10, 1)])).toBe('El rango acepta como máximo 31 días; elige uno más corto.');
   });
 });

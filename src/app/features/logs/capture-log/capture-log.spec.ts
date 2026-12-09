@@ -95,8 +95,7 @@ describe('CaptureLog', () => {
     expect(reqs).toHaveLength(1);
     return reqs[0];
   };
-  const params = (req: TestRequest) =>
-    Object.fromEntries(req.request.params.keys().map((key) => [key, req.request.params.get(key)]));
+  const params = (req: TestRequest) => Object.fromEntries(req.request.params.keys().map((key) => [key, req.request.params.get(key)]));
 
   async function respond(body: CaptureDaySummary[] = DAYS, req: TestRequest = one()): Promise<void> {
     req.flush(body);

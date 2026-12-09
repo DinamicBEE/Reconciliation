@@ -18,10 +18,9 @@ interface LogLink {
 
 // Orden del submenú "Bitácoras" (DED §5 y 7.16); cada ruta exige el mismo permiso.
 const LOG_LINKS: readonly LogLink[] = [
-  { path: '/bitacoras/captura', label: 'Captura', permission: 'view_logs' },
-  { path: '/bitacoras/contabilizacion', label: 'Contabilización', permission: 'view_logs' },
-  { path: '/bitacoras/intentos', label: 'Historial de intentos', permission: 'view_logs' },
-  { path: '/bitacoras/replica-articulos', label: 'Réplica de artículos', permission: 'retry_item_replication' },
+  { path: '/bitacoras/captura', label: 'Captura', permission: 'view_dashboard' },
+  { path: '/bitacoras/contabilizacion', label: 'Contabilización', permission: 'send_netsuite_sales' },
+  { path: '/bitacoras/intentos', label: 'Historial de intentos', permission: 'send_netsuite_sales' },
   { path: '/bitacoras/administracion', label: 'Administración', permission: 'view_audit_log' },
 ];
 

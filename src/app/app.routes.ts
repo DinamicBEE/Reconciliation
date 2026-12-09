@@ -33,20 +33,19 @@ export const routes: Routes = [
         path: 'conciliacion',
         canActivate: [permissionGuard],
         data: { permission: 'view_reconciliation', title: 'Conciliación bancaria' },
-        loadComponent: () =>
-          import('./features/reconciliation-dashboard/reconciliation-dashboard').then(
-            (m) => m.ReconciliationDashboard,
-          ),
+        loadComponent: () => import('./features/reconciliation-dashboard/reconciliation-dashboard').then((m) => m.ReconciliationDashboard),
       },
       {
         // Comparativa POS vs. banco de una conciliación (`CON-0001`).
         path: 'conciliacion/:runId',
         canActivate: [permissionGuard],
-        data: { permission: 'view_reconciliation', title: 'Comparativa POS vs. banco', parent: { label: 'Conciliación bancaria', path: '/conciliacion' } },
+        data: {
+          permission: 'view_reconciliation',
+          title: 'Comparativa POS vs. banco',
+          parent: { label: 'Conciliación bancaria', path: '/conciliacion' },
+        },
         loadComponent: () =>
-          import('./features/reconciliation-dashboard/reconciliation-compare/reconciliation-compare').then(
-            (m) => m.ReconciliationCompare,
-          ),
+          import('./features/reconciliation-dashboard/reconciliation-compare/reconciliation-compare').then((m) => m.ReconciliationCompare),
       },
       {
         // Proceso en 4 pasos de una conciliación nueva ("Nueva conciliación").
@@ -54,36 +53,32 @@ export const routes: Routes = [
         canActivate: [permissionGuard],
         // Pide confirmación al salir con un archivo cargado (cambios sin guardar).
         canDeactivate: [confirmLeaveGuard],
-        data: { permission: ['import_settlements', 'match_reconciliation'], title: 'Nueva conciliación', parent: { label: 'Conciliación bancaria', path: '/conciliacion' } },
+        data: {
+          permission: ['import_settlements', 'match_reconciliation'],
+          title: 'Nueva conciliación',
+          parent: { label: 'Conciliación bancaria', path: '/conciliacion' },
+        },
         loadComponent: () =>
-          import('./features/reconciliation-dashboard/reconciliation-process/reconciliation-process').then(
-            (m) => m.ReconciliationProcess,
-          ),
+          import('./features/reconciliation-dashboard/reconciliation-process/reconciliation-process').then((m) => m.ReconciliationProcess),
       },
-      // Bitácoras del DED: una pantalla (`LogViewer`) por tipo; administración reutiliza la de auditoría real.
+      // Bitácoras del DED: `LogViewer` por tipo, con el permiso que exige el back; administración reutiliza la auditoría.
       { path: 'bitacoras', pathMatch: 'full', redirectTo: 'bitacoras/captura' },
       {
         path: 'bitacoras/captura',
         canActivate: [permissionGuard],
-        data: { permission: 'view_logs', title: 'Bitácora de captura', kind: 'captura' },
+        data: { permission: 'view_dashboard', title: 'Bitácora de captura', kind: 'captura' },
         loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
       },
       {
         path: 'bitacoras/contabilizacion',
         canActivate: [permissionGuard],
-        data: { permission: 'view_logs', title: 'Bitácora de contabilización', kind: 'contabilizacion' },
+        data: { permission: 'send_netsuite_sales', title: 'Bitácora de contabilización', kind: 'contabilizacion' },
         loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
       },
       {
         path: 'bitacoras/intentos',
         canActivate: [permissionGuard],
-        data: { permission: 'view_logs', title: 'Historial de intentos', kind: 'intentos' },
-        loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
-      },
-      {
-        path: 'bitacoras/replica-articulos',
-        canActivate: [permissionGuard],
-        data: { permission: 'retry_item_replication', title: 'Bitácora de réplica de artículos', kind: 'replica' },
+        data: { permission: 'send_netsuite_sales', title: 'Historial de intentos', kind: 'intentos' },
         loadComponent: () => import('./features/logs/log-viewer/log-viewer').then((m) => m.LogViewer),
       },
       {
@@ -135,7 +130,11 @@ export const routes: Routes = [
         path: 'usuarios/auditoria',
         canActivate: [permissionGuard],
         // Permiso propio de la matriz 7.16, no `manage_users`.
-        data: { permission: 'view_audit_log', title: 'Historial y auditoría de usuarios', parent: { label: 'Administración de usuarios', path: '/usuarios' } },
+        data: {
+          permission: 'view_audit_log',
+          title: 'Historial y auditoría de usuarios',
+          parent: { label: 'Administración de usuarios', path: '/usuarios' },
+        },
         loadComponent: () => import('./features/user-management/user-audit/user-audit').then((m) => m.UserAudit),
       },
       {

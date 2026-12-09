@@ -43,7 +43,7 @@ __screenshots__/
 .DS_Store
 Thumbs.db
 
-# Variables locales de la pila del backend (dev-env/levantar-backend.ps1)
+# Pila local del backend: fuera del repo
 /dev-env
 /dev-env/.env
 

@@ -30,8 +30,8 @@ Código: `src/app/app.config.ts`, `src/main.ts`, `src/index.html`, `src/app/app.
 
 - `environment.apiUrl` es el origen del Gateway del backend y sale de `api-url.ts`:
   - **Desarrollo**: `''`. Las llamadas van a rutas relativas (`/auth/...`, `/users/...`) que el
-    proxy de `ng serve` (`proxy.conf.js`) reenvía al Gateway (puerto 8080 por defecto,
-    configurable con `GATEWAY_URL`). Para el navegador es el mismo origen y no depende del CORS del
+    proxy de `ng serve` (`proxy.conf.js`) reenvía al Gateway de la variable `API_URL` (o
+    `GATEWAY_URL`); sin ella no reenvía nada y lo avisa. Para el navegador es el mismo origen y no depende del CORS del
     Gateway.
   - **Producción** (p. ej. Vercel): portal y Gateway son orígenes distintos y hace falta la URL
     absoluta, sin `/` final. No se escribe a mano: `scripts/set-api-url.mjs` (lo corren `pnpm build` y
@@ -67,8 +67,8 @@ Código: `src/environments/environment.ts`, `environment.mx.ts`, `api-url.ts`
 | `gestion-de-roles`, `/nuevo`, `/:code` | `manage_roles` | Por permiso, no por rol: un DEV limpio no tiene roles y el backend pide `manage_roles` para administrarlos. |
 | `usuarios`, `usuarios/:userId` | `manage_users` | El alta es un modal de `usuarios`, sin ruta propia |
 | `usuarios/auditoria` | `view_audit_log` | Permiso propio según la matriz 7.16 del DED |
-| `bitacoras/captura`, `/contabilizacion`, `/intentos` | `view_logs` | Maqueta ([bitacoras.md](bitacoras.md)); `bitacoras` redirige a captura |
-| `bitacoras/replica-articulos` | `retry_item_replication` | Maqueta; solo Administrador (matriz 7.16) |
+| `bitacoras/captura` | `view_dashboard` | El que exige `GET /sales/captures/summary` ([bitacoras.md](bitacoras.md)); `bitacoras` redirige aquí |
+| `bitacoras/contabilizacion`, `/intentos` | `send_netsuite_sales` | El que exige `/netsuite/sales/*` |
 | `bitacoras/administracion` | `view_audit_log` | Reutiliza `UserAudit` (`GET /audit-log`) |
 
 - Orden: `usuarios/auditoria` se declara antes de `usuarios/:userId`, que si no la capturaría.

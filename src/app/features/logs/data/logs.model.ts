@@ -1,33 +1,13 @@
 import { BatchStatus, DocumentIntegrationStatus, DocumentResult, PostingDaySummary, SendRequestStatus } from './logs-api.service';
 
 /** Bitácoras del portal según el DED (§5, CU 13, 7.16 y 7.29); `administracion` usa `GET /audit-log`. */
-export type LogKind = 'captura' | 'contabilizacion' | 'replica' | 'intentos';
+export type LogKind = 'captura' | 'contabilizacion' | 'intentos';
 
 /** Texto y color de `nz-tag`. */
 export interface TagMeta {
   label: string;
   color: string;
 }
-
-export type ReplicationStatus = 'publicado' | 'pendiente' | 'error';
-
-/** Fila de la bitácora de réplica de artículos (maqueta: el back aún no la expone). */
-export interface ReplicationLogEntry {
-  id: string;
-  itemCode: string;
-  itemName: string;
-  storeName: string;
-  status: ReplicationStatus;
-  attempts: number;
-  lastError: string | null;
-  updatedAt: string;
-}
-
-export const REPLICATION_STATUS_META: Record<ReplicationStatus, TagMeta> = {
-  publicado: { label: 'Publicado', color: 'success' },
-  pendiente: { label: 'Pendiente', color: 'blue' },
-  error: { label: 'Con error', color: 'error' },
-};
 
 /** Estado de un día en la carga a NetSuite, calculado con los conteos del resumen. */
 export type PostingDayStatus = 'fallas' | 'en_proceso' | 'avisos' | 'contabilizado';

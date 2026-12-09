@@ -76,10 +76,9 @@ describe('app.routes · gestión de roles', () => {
 
 describe('app.routes · bitácoras', () => {
   it.each([
-    ['bitacoras/captura', 'view_logs', 'captura'],
-    ['bitacoras/contabilizacion', 'view_logs', 'contabilizacion'],
-    ['bitacoras/intentos', 'view_logs', 'intentos'],
-    ['bitacoras/replica-articulos', 'retry_item_replication', 'replica'],
+    ['bitacoras/captura', 'view_dashboard', 'captura'],
+    ['bitacoras/contabilizacion', 'send_netsuite_sales', 'contabilizacion'],
+    ['bitacoras/intentos', 'send_netsuite_sales', 'intentos'],
   ])('"%s" exige %s y pasa kind="%s" al visor', async (path, permission, kind) => {
     const route = childRoute(path);
 
@@ -94,6 +93,10 @@ describe('app.routes · bitácoras', () => {
     expect(route.canActivate).toContain(permissionGuard);
     expect(route.data?.['permission']).toBe('view_audit_log');
     expect(await route.loadComponent!()).toBe(UserAudit);
+  });
+
+  it('no hay ruta de réplica de artículos (maqueta, fuera de main)', () => {
+    expect(shellChildren().some((r) => r.path === 'bitacoras/replica-articulos')).toBe(false);
   });
 
   it('"bitacoras" redirige a la bitácora de captura', () => {

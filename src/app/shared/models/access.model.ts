@@ -19,12 +19,11 @@ export type PermissionKey =
   | 'manage_roles'
   | 'view_audit_log'
   | 'view_catalogs'
+  | 'send_netsuite_sales'
   | 'capture_sales'
   | 'create_reconciliation'
   | 'match_reconciliation'
-  | 'undo_reconciliation'
-  | 'view_logs'
-  | 'retry_item_replication';
+  | 'undo_reconciliation';
 
 /** Entrada de `GET /permissions`: `code` → `key`, `description` → `label`, `module` → `group`. */
 export interface PermissionDef {

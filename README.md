@@ -12,21 +12,20 @@ ng serve
 
 Once the server is running, open your browser and navigate to `http://localhost:4200/`. The application will automatically reload whenever you modify any of the source files.
 
-## Backend local (Gateway DEV)
+## Conexión con el backend
 
-El portal habla con el Gateway del backend (`coctel_midd`, rama `DEV`). `ng serve` reenvía `/auth`, `/users`,
-`/roles`, `/permissions`, `/audit-log` y `/sales` a `http://localhost:8080` (`proxy.conf.js`; si ese puerto está
-ocupado, pon `GATEWAY_PORT=8082` en `dev-env/.env` —lo usan el script del backend, `ng serve` y las pruebas— o define `GATEWAY_URL`).
+El portal habla con el Gateway del backend (`coctel_midd`). El origen del Gateway sale siempre de la variable
+`API_URL` (sin `/` final):
 
-Para levantar la pila con la **base de datos local** (Postgres del perfil `local-db`; sin tocar el repo del
-backend) y sembrar las 26 cuentas demo. Usa una copia limpia de `origin/DEV` en `..\coctel_midd_dev_origin`
-(`git archive origin/DEV | tar -x -C ..\coctel_midd_dev_origin` desde el repo del back):
+- **`pnpm start`** (Colombia, por defecto; México: `pnpm start:mx`): `ng serve` reenvía `/auth`, `/users`, `/roles`,
+  `/permissions`, `/audit-log`, `/sales`, `/catalogs`, `/reconciliations`, `/reconciliation/` y `/netsuite/` al
+  Gateway de `API_URL` (`proxy.conf.js`). Sin `API_URL` el proxy avisa en consola y no reenvía nada.
 
-```bash
-powershell -ExecutionPolicy Bypass -File dev-env/levantar-backend.ps1
-```
+  ```powershell
+  $env:API_URL = 'https://<gateway>'; pnpm start
+  ```
 
-Detalle en `dev-env/` (`.env.example`, `seed-demo-users.sql`). Las cuentas de desarrollo están en `dev-env/seed-demo-users.sql` (no se muestran en el login).
+- **`pnpm build`** (despliegue): ver abajo.
 
 ## Despliegue en Vercel
 

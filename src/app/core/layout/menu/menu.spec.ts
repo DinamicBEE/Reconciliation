@@ -12,12 +12,7 @@ import { Menu } from './menu';
 @Component({ template: '' })
 class Stub {}
 
-const ALL_PERMISSIONS: PermissionKey[] = [
-  'view_dashboard',
-  'view_reconciliation',
-  'manage_users',
-  'manage_roles',
-];
+const ALL_PERMISSIONS: PermissionKey[] = ['view_dashboard', 'view_reconciliation', 'manage_users', 'manage_roles'];
 
 interface MountOptions {
   expanded?: boolean;
@@ -32,12 +27,7 @@ describe('Menu', () => {
   let toggle: ReturnType<typeof vi.fn>;
   let startTour: ReturnType<typeof vi.fn>;
 
-  async function mount({
-    expanded = true,
-    permissions = ALL_PERMISSIONS,
-    hasRole = vi.fn(() => false),
-    tour = null,
-  }: MountOptions = {}) {
+  async function mount({ expanded = true, permissions = ALL_PERMISSIONS, hasRole = vi.fn(() => false), tour = null }: MountOptions = {}) {
     logout = vi.fn();
     startTour = vi.fn(() => Promise.resolve());
     const activeTour = signal(tour);
@@ -78,8 +68,7 @@ describe('Menu', () => {
   }
 
   describe('enlace "Roles y permisos"', () => {
-    const rolesLink = (el: HTMLElement) =>
-      el.querySelector<HTMLAnchorElement>('a[href="/gestion-de-roles"]');
+    const rolesLink = (el: HTMLElement) => el.querySelector<HTMLAnchorElement>('a[href="/gestion-de-roles"]');
 
     it('con manage_roles y sin el rol ADMIN muestra el enlace', async () => {
       const hasRole = vi.fn(() => false);
@@ -104,19 +93,10 @@ describe('Menu', () => {
   });
 
   describe('tooltips de navegación', () => {
-    const NAMES = [
-      'Dashboard',
-      'Conciliación',
-      'Catálogos',
-      'Usuarios',
-      'Roles y permisos',
-      'Cerrar sesión',
-    ];
+    const NAMES = ['Dashboard', 'Conciliación', 'Catálogos', 'Usuarios', 'Roles y permisos', 'Cerrar sesión'];
 
     const items = (el: HTMLElement) =>
-      Array.from(el.querySelectorAll<HTMLElement>('.app-menu__link')).filter((e) =>
-        NAMES.includes(e.getAttribute('aria-label') ?? ''),
-      );
+      Array.from(el.querySelectorAll<HTMLElement>('.app-menu__link')).filter((e) => NAMES.includes(e.getAttribute('aria-label') ?? ''));
 
     it('no usa el atributo title nativo', async () => {
       const el = await mount({ expanded: false });
@@ -149,7 +129,8 @@ describe('Menu', () => {
       const nav = el.querySelector('nav');
 
       expect(nav?.getAttribute('aria-label')).toBe('Principal');
-      expect(nav!.querySelectorAll('ul > li > a').length).toBe(5);
+      // 5 módulos + "Captura" del submenú Bitácoras, que muestra view_dashboard.
+      expect(nav!.querySelectorAll('ul > li > a').length).toBe(6);
     });
 
     it('"Cerrar sesión" es una acción fuera del <nav>', async () => {
@@ -181,8 +162,7 @@ describe('Menu', () => {
   });
 
   describe('botón de expandir/contraer', () => {
-    const toggleButton = (el: HTMLElement) =>
-      el.querySelector<HTMLButtonElement>('.app-menu__toggle')!;
+    const toggleButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('.app-menu__toggle')!;
 
     it('mantiene un nombre fijo y expone el estado con aria-expanded', async () => {
       const collapsed = await mount({ expanded: false });
@@ -207,7 +187,7 @@ describe('Menu', () => {
   });
 
   describe('grupo "Bitácoras"', () => {
-    const LOG_PERMISSIONS: PermissionKey[] = ['view_logs', 'retry_item_replication', 'view_audit_log'];
+    const LOG_PERMISSIONS: PermissionKey[] = ['view_dashboard', 'send_netsuite_sales', 'view_audit_log'];
     const groupButton = (el: HTMLElement) => el.querySelector<HTMLButtonElement>('button[aria-controls="app-menu-logs"]');
     const sublist = (el: HTMLElement) => el.querySelector<HTMLUListElement>('ul#app-menu-logs')!;
     const sublinks = (el: HTMLElement) =>
@@ -231,21 +211,20 @@ describe('Menu', () => {
       expect(sublist(el).hidden).toBe(true);
     });
 
-    it('con todos los permisos lista las cinco bitácoras en orden', async () => {
+    it('con todos los permisos lista las cuatro bitácoras en orden', async () => {
       const el = await mount({ permissions: LOG_PERMISSIONS });
 
       expect(sublinks(el)).toEqual([
         { label: 'Captura', href: '/bitacoras/captura' },
         { label: 'Contabilización', href: '/bitacoras/contabilizacion' },
         { label: 'Historial de intentos', href: '/bitacoras/intentos' },
-        { label: 'Réplica de artículos', href: '/bitacoras/replica-articulos' },
         { label: 'Administración', href: '/bitacoras/administracion' },
       ]);
     });
 
     it.each([
-      ['view_logs', ['Captura', 'Contabilización', 'Historial de intentos']],
-      ['retry_item_replication', ['Réplica de artículos']],
+      ['view_dashboard', ['Captura']],
+      ['send_netsuite_sales', ['Contabilización', 'Historial de intentos']],
       ['view_audit_log', ['Administración']],
     ] as [PermissionKey, string[]][])('con solo %s muestra únicamente sus entradas', async (permission, labels) => {
       const el = await mount({ permissions: [permission] });
@@ -255,7 +234,7 @@ describe('Menu', () => {
     });
 
     it('sin permisos de bitácoras no muestra el grupo', async () => {
-      const el = await mount({ permissions: ALL_PERMISSIONS });
+      const el = await mount({ permissions: ['view_reconciliation', 'manage_users', 'manage_roles'] });
 
       expect(groupButton(el)).toBeNull();
       expect(el.querySelector('#app-menu-logs')).toBeNull();

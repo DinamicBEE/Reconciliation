@@ -418,7 +418,7 @@ Detalle funcional en MASTER, "Patrón: refresh token de un solo uso…".
 | R3 (H3) | Robo de tokens por XSS | Cualquier script inyectado lee `sessionStorage` | Confirmar con backend si el refresh token puede ir en cookie `HttpOnly; Secure; SameSite` y el access token solo en memoria. Mientras, minimizar superficie XSS (CSP) | Revisión de diseño con backend (decisión D3) |
 | R4 | Sin cabeceras de seguridad en el despliegue | Clickjacking, carga de scripts no previstos | Agregar en `vercel.json`: `Content-Security-Policy` (incluyendo `connect-src` del Gateway y Google Fonts mientras se usen), `frame-ancestors 'none'`, `Referrer-Policy`, `X-Content-Type-Options` | Inspeccionar cabeceras de la URL desplegada |
 | R5 (H6) | Acceso inconsistente | En un DEV sin roles predefinidos, `ADMIN`/`CONTABILIDAD` pueden no existir | Migrar a permisos cuando el backend los exponga | Prueba de guard con permisos sin rol |
-| R6 (H12) | Credenciales publicadas | El bloque "Cuentas de desarrollo" del login se despliega en Vercel junto con las contraseñas | Mostrarlo solo en desarrollo (p. ej. bandera en `environment` o `isDevMode()`), y confirmar que esas cuentas no existen fuera de `dev-env/` | Build de producción sin el texto de las cuentas (buscarlo en `dist/`) |
+| R6 (H12) | Credenciales publicadas | El bloque "Cuentas de desarrollo" del login se despliega en Vercel junto con las contraseñas | Resuelto en main: el login no muestra cuentas de desarrollo | Build de producción sin el texto de las cuentas (buscarlo en `dist/`) |
 | R7 (H13) | Inyección de fórmulas en CSV | Un folio/cliente con `=HYPERLINK(...)` se ejecuta al abrir la exportación | Prefijar `'` a celdas que empiecen con `= + - @ \t \r` en `escapeCsv` | Prueba unitaria de `sale-list-export.util.ts` |
 
 R1 y R2 caen en el paso 1 de la hoja de ruta (§15); R6 y R7 son igual de pequeños y conviene
@@ -469,8 +469,7 @@ Reglas:
 - Componentes zoneless: después de cambiar estado, `await fixture.whenStable()` o
   `fixture.detectChanges()`; no depender de zone.js.
 - E2E: locators accesibles (`getByRole`, `getByLabel`); evitar clases `.ant-*`. Backend simulado
-  con `page.route` para flujos deterministas; contra el Gateway local solo con las cuentas sembradas
-  de `dev-env/` (nunca entornos reales). Ver `.claude/agents/angular-e2e.md`.
+  con `page.route` para flujos deterministas (nunca contra entornos reales). Ver `.claude/agents/angular-e2e.md`.
 - Datos de prueba: builders pequeños en el propio spec; no reutilizar los mocks grandes de la app
   como fixtures (cambian por razones de demo).
 
@@ -642,5 +641,5 @@ Cada paso es independiente y pequeño. No se reestructura todo el repositorio de
 | D7 | Nivel de accesibilidad exigido (supuesto WCAG 2.2 AA) | Confirmar con producto |
 | D8 | Navegadores soportados (supuesto: Chrome/Edge/Firefox de escritorio, versiones vigentes) | Confirmar; alinea con E2E |
 | D9 | Signal Forms: ¿piloto en un formulario pequeño? (ADR-0003) | Sí, uno solo, tras tener E2E |
-| D11 | ¿Las cuentas demo del login existen en algún entorno desplegado (Vercel)? | Confirmar urgente; ocultarlas en producción en cualquier caso |
+| D11 | ¿Las cuentas demo del login existen en algún entorno desplegado (Vercel)? | Resuelto: el login de main no las muestra |
 | D10 | Moneda/IVA por país (MASTER deuda #6) | Fuera de alcance de arquitectura; requiere producto |
