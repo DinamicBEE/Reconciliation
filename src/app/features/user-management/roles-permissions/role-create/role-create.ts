@@ -1,4 +1,16 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, TemplateRef, untracked, viewChild } from '@angular/core';
+import {
+  ChangeDetectionStrategy,
+  Component,
+  computed,
+  effect,
+  inject,
+  input,
+  linkedSignal,
+  signal,
+  TemplateRef,
+  untracked,
+  viewChild,
+} from '@angular/core';
 import { rxResource, toSignal } from '@angular/core/rxjs-interop';
 import { AbstractControl, FormControl, ReactiveFormsModule, ValidationErrors, Validators } from '@angular/forms';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
@@ -116,7 +128,6 @@ export class RoleCreate {
   // uno (o a vacío en el alta) — `linkedSignal`, no un `effect` que copie.
   protected readonly selected = linkedSignal<ReadonlySet<PermissionKey>>(() => new Set(this.original()?.permissions ?? []));
   protected readonly selectedCount = computed(() => this.selected().size);
-  protected readonly totalPermissions = computed(() => this.catalog.permissions().length);
 
   protected readonly modules = computed<PermissionModule[]>(() => {
     const selected = this.selected();
@@ -127,8 +138,13 @@ export class RoleCreate {
     }));
   });
 
-  // Resumen del modal: solo los módulos con al menos un permiso marcado.
-  protected readonly summary = computed(() => this.modules().filter((m) => m.selectedCount > 0));
+  // Resumen del modal: módulos con al menos un permiso marcado y cuáles son.
+  protected readonly summary = computed(() => {
+    const selected = this.selected();
+    return this.modules()
+      .filter((m) => m.selectedCount > 0)
+      .map((m) => ({ ...m, selectedItems: m.items.filter((p) => selected.has(p.key)) }));
+  });
 
   // Edición: qué cambia respecto del rol cargado (alimenta la confirmación).
   protected readonly nameChanged = computed(() => {
@@ -147,9 +163,7 @@ export class RoleCreate {
     const original = this.original()?.permissions ?? new Set<PermissionKey>();
     return [...original].filter((p) => !this.selected().has(p)).map((p) => this.catalog.permissionLabel(p));
   });
-  protected readonly permissionsChanged = computed(
-    () => this.addedPermissions().length > 0 || this.removedPermissions().length > 0,
-  );
+  protected readonly permissionsChanged = computed(() => this.addedPermissions().length > 0 || this.removedPermissions().length > 0);
 
   // Personas con el rol (misma colección que "Administración de usuarios").
   protected readonly assignedUsers = computed(() => {
@@ -167,9 +181,7 @@ export class RoleCreate {
     this.nameValue(); // re-evaluar al escribir (la validez del control no es un signal)
     this.descriptionValue();
     if (!this.nameControl.valid || !this.descriptionControl.valid || this.selectedCount() === 0 || this.saving()) return false;
-    return this.isEdit()
-      ? !!this.original() && (this.nameChanged() || this.descriptionChanged() || this.permissionsChanged())
-      : true;
+    return this.isEdit() ? !!this.original() && (this.nameChanged() || this.descriptionChanged() || this.permissionsChanged()) : true;
   });
 
   protected readonly canDelete = computed(() => this.isEdit() && !!this.original() && this.assignedUsers().length === 0);

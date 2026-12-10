@@ -1,4 +1,4 @@
-import { WritableSignal, signal } from '@angular/core';
+import { TemplateRef, WritableSignal, signal } from '@angular/core';
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { Router, provideRouter, withComponentInputBinding } from '@angular/router';
 import { RouterTestingHarness } from '@angular/router/testing';
@@ -36,9 +36,7 @@ describe('RoleCreate — nombre duplicado', () => {
 
   async function setup(code?: string) {
     rolesApi = {
-      getRole: vi.fn((c: string) =>
-        of({ code: c, name: ROLES.find((r) => r.id === c)?.label ?? c, defaultPermissions: [] }),
-      ),
+      getRole: vi.fn((c: string) => of({ code: c, name: ROLES.find((r) => r.id === c)?.label ?? c, defaultPermissions: [] })),
     };
 
     await TestBed.configureTestingModule({
@@ -291,7 +289,7 @@ describe('RoleCreate — guardado, baja y estados', () => {
     it('pinta los permisos agrupados por módulo con el contador en 0', () => {
       expect(el.querySelectorAll('nz-collapse-panel')).toHaveLength(2);
       expect(el.querySelectorAll('.role-create__module-count')[0]?.textContent?.trim()).toBe('0 / 2');
-      expect(counter()).toBe('0 permisos asignados de 3');
+      expect(counter()).toBe('0 permisos');
     });
 
     it('no permite guardar sin nombre o sin permisos', async () => {
@@ -300,7 +298,7 @@ describe('RoleCreate — guardado, baja y estados', () => {
       expect(saveButton().disabled).toBe(true);
 
       await click(permissionCheckbox('view_dashboard'));
-      expect(counter()).toBe('1 permiso asignado de 3');
+      expect(counter()).toBe('1 permiso');
       expect(saveButton().disabled).toBe(false);
 
       await typeName('');
@@ -317,11 +315,55 @@ describe('RoleCreate — guardado, baja y estados', () => {
     it('el checkbox del módulo marca y desmarca todos sus permisos', async () => {
       const moduleCheckbox = el.querySelector<HTMLElement>('.permission-table thead label[nz-checkbox]')!;
       await click(moduleCheckbox);
-      expect(counter()).toBe('2 permisos asignados de 3');
+      expect(counter()).toBe('2 permisos');
       expect(el.querySelectorAll('.role-create__module-count')[0]?.textContent?.trim()).toBe('2 / 2');
 
       await click(moduleCheckbox);
-      expect(counter()).toBe('0 permisos asignados de 3');
+      expect(counter()).toBe('0 permisos');
+    });
+
+    it('el contador de permisos es un chip: warning en 0 y success con al menos uno', async () => {
+      const chip = el.querySelector('.role-create__counter')!;
+      expect(chip.classList).toContain('chip');
+      expect(chip.classList).toContain('chip--warning');
+      expect(chip.classList).not.toContain('chip--success');
+
+      await click(permissionCheckbox('view_dashboard'));
+      expect(chip.classList).toContain('chip--success');
+      expect(chip.classList).not.toContain('chip--warning');
+    });
+
+    it('el contador de la descripción va dentro de la caja del textarea y la describe', () => {
+      const box = el.querySelector('.role-create__description-box')!;
+      const hint = box.querySelector('.role-create__counter-hint')!;
+      expect(box.contains(descriptionInput())).toBe(true);
+      expect(descriptionInput().getAttribute('aria-describedby')).toBe(hint.id);
+      expect(descriptionHint()).toBe('0 / 300');
+    });
+
+    it('la casilla va en la primera columna y la del header explica que marca o desmarca toda la tabla', () => {
+      const headCells = el.querySelectorAll('.permission-table thead th');
+      expect(headCells[0].classList).toContain('permission-table__check');
+      expect(el.querySelector('.permission-table tbody td')!.classList).toContain('permission-table__check');
+      const headCheckbox = headCells[0].querySelector('label[nz-checkbox]')!;
+      expect(headCheckbox.hasAttribute('nz-tooltip')).toBe(true);
+      expect(headCheckbox.textContent).toContain('Seleccionar o deseleccionar todos los permisos de Dashboard');
+    });
+
+    it('el modal de confirmación lista los permisos marcados de cada módulo', async () => {
+      await typeName('Auditoría externa');
+      await click(permissionCheckbox('view_dashboard'));
+      await click(permissionCheckbox('manage_users'));
+      await click(saveButton());
+
+      const view = (lastConfirm().nzContent as TemplateRef<unknown>).createEmbeddedView({});
+      view.detectChanges();
+      const root = view.rootNodes.find((n: Node) => n instanceof Element) as Element;
+      const items = Array.from(root.querySelectorAll('.role-confirm__permissions li')).map((li) =>
+        li.textContent?.replace(/\s+/g, ' ').trim(),
+      );
+      expect(items).toEqual(['Ver dashboard view_dashboard', 'Administrar usuarios manage_users']);
+      view.destroy();
     });
 
     it('pide confirmación antes de crear y no llama al backend todavía', async () => {
@@ -419,7 +461,7 @@ describe('RoleCreate — guardado, baja y estados', () => {
       expect(el.querySelector('.role-create__code')?.textContent?.replace(/\s+/g, ' ')).toContain('Código: CONTABILIDAD');
       expect(permissionCheckbox('view_dashboard').classList).toContain('ant-checkbox-wrapper-checked');
       expect(permissionCheckbox('export_reports').classList).not.toContain('ant-checkbox-wrapper-checked');
-      expect(counter()).toBe('1 permiso asignado de 3');
+      expect(counter()).toBe('1 permiso');
       expect(buttonByText('Guardar cambios').disabled).toBe(true);
     });
 
@@ -670,9 +712,7 @@ describe('RoleCreate — guía', () => {
 
   it('cada paso de la guía apunta a un elemento de la pantalla, salvo la intro y "Ver guía" del menú', async () => {
     const el = await open('/gestion-de-roles/nuevo');
-    const missing = ROLE_CREATE_TOUR.steps
-      .filter((step) => step.element && !el.querySelector(step.element))
-      .map((step) => step.element);
+    const missing = ROLE_CREATE_TOUR.steps.filter((step) => step.element && !el.querySelector(step.element)).map((step) => step.element);
 
     expect(ROLE_CREATE_TOUR.id).toBe('nuevo-rol');
     expect(missing).toEqual(['[data-tour="tour-replay"]']);

@@ -38,13 +38,15 @@ export const ROLE_CREATE_TOUR: TourDefinition = {
     {
       element: '[data-tour="role-module-all"]',
       title: 'Marcar todo un módulo',
-      description: 'Esta casilla marca o desmarca todos los permisos del módulo. También puedes marcar los permisos uno por uno en cada fila.',
-      side: 'left',
+      description:
+        'Esta casilla marca o desmarca todos los permisos del módulo. También puedes marcar los permisos uno por uno en cada fila.',
+      side: 'right',
     },
     {
       element: '[data-tour="role-counter"]',
       title: 'Permisos asignados',
-      description: 'Cuántos permisos lleva el rol de todos los disponibles. Un rol necesita al menos un permiso.',
+      description:
+        'Cuántos permisos lleva el rol: en amarillo si no tiene ninguno y en verde con al menos uno. Un rol necesita al menos un permiso.',
       side: 'bottom',
     },
     {
