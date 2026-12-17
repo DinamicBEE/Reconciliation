@@ -1,15 +1,17 @@
 import { Injectable, computed, inject, signal } from '@angular/core';
-import { Observable, catchError, map, of, throwError } from 'rxjs';
+import { Observable, catchError, finalize, map, of, throwError } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { CreateUserRequest, UpdateUserRequest, UpdateUserRolesRequest, UserDetailDto, UsersApiService } from './users-api.service';
 import {
   AppUser,
   AppUserAddress,
+  LAST_ADMIN_MESSAGE,
   MANAGER_PERMISSION,
   PermissionKey,
   RoleId,
   UserStatus,
   fullName,
+  isActiveAdmin,
 } from './user-management.model';
 
 const BACKEND_STATUS_TO_LOCAL: Record<string, UserStatus> = {
@@ -111,10 +113,13 @@ export interface UpdateUserProfileInput {
   ubicacionIds: number[];
 }
 
-// Siguiente id local `uNNNN` (mínimo 4 dígitos): uno más que el mayor de la lista.
-function nextLocalId(users: readonly AppUser[]): string {
-  const max = users.reduce((acc, u) => Math.max(acc, Number(/^u(\d+)$/.exec(u.id)?.[1] ?? 0)), 0);
-  return `u${String(max + 1).padStart(4, '0')}`;
+/**
+ * Id local `uNNNN` derivado del id del backend: estable entre recargas, así `/usuarios/:userId` sobrevive a F5.
+ *
+ * @see docs/codigo/usuarios.md#sincronizacion-con-backend
+ */
+export function localUserId(backendUserId: number): string {
+  return `u${String(backendUserId).padStart(4, '0')}`;
 }
 
 /**
@@ -131,6 +136,11 @@ export class UserManagementService {
   private readonly usersSignal = signal<AppUser[]>([]);
 
   readonly allUsers = this.usersSignal.asReadonly();
+
+  private readonly listSynced = signal(false);
+  private readonly pendingInserts = signal(0);
+  /** `true` cuando terminó la primera sincronización con `GET /users` (con éxito o no) y sus altas. */
+  readonly loaded = computed(() => this.listSynced() && this.pendingInserts() === 0);
 
   /** Registro de la sesión actual, resuelto por correo (ADR-0001, punto 5); `null` si no hay registro. */
   readonly currentAppUser = computed<AppUser | null>(() => {
@@ -281,7 +291,7 @@ export class UserManagementService {
     return this.usersApi.createUser(request).pipe(
       map((result) => {
         const user: AppUser = {
-          id: nextLocalId(this.usersSignal()),
+          id: localUserId(result.id),
           firstName: input.firstName.trim(),
           lastName: input.lastName.trim(),
           email: result.email,
@@ -367,15 +377,20 @@ export class UserManagementService {
         for (const id of byBackendId.keys()) {
           if (!knownBackendIds.has(id)) this.fetchAndInsertUser(id);
         }
+        this.listSynced.set(true);
       },
-      error: () => {},
+      error: () => this.listSynced.set(true),
     });
   }
 
   // Inserta una cuenta del backend sin registro local; no duplica si otra sync la insertó antes.
   // Ver docs/codigo/usuarios.md#sincronizacion-con-backend.
   private fetchAndInsertUser(backendUserId: number): void {
-    this.usersApi.getUserDetail(backendUserId).subscribe({
+    this.pendingInserts.update((n) => n + 1);
+    this.usersApi
+      .getUserDetail(backendUserId)
+      .pipe(finalize(() => this.pendingInserts.update((n) => n - 1)))
+      .subscribe({
       next: (detail) => {
         if (this.usersSignal().some((u) => u.backendUserId === backendUserId)) return;
         this.usersSignal.update((list) => [this.buildUserFromDetail(detail), ...list]);
@@ -390,7 +405,7 @@ export class UserManagementService {
     const managerId = detail.manager ? (this.findByBackendUserId(detail.manager.id)?.id ?? null) : null;
 
     return {
-      id: nextLocalId(this.usersSignal()),
+      id: localUserId(detail.id),
       firstName: detail.firstName,
       lastName: detail.lastName,
       email: detail.email,
@@ -579,6 +594,10 @@ export class UserManagementService {
     if (!rolesChanged && !permissionsChanged) {
       return of(user);
     }
+    if (this.leavesNoActiveAdmin(userId, { permissions })) {
+      this.restoreSelection(userId);
+      return throwError(() => new Error(LAST_ADMIN_MESSAGE));
+    }
 
     const request: UpdateUserRolesRequest = {
       ...(rolesChanged ? { roleIds } : {}),
@@ -607,9 +626,7 @@ export class UserManagementService {
       // Ante un rechazo se re-emite con arreglos nuevos para que los selectores (ngModel)
       // vuelvan a mostrar los roles guardados.
       catchError((err: unknown) => {
-        this.usersSignal.update((list) =>
-          list.map((u) => (u.id === userId ? { ...u, roleIds: [...u.roleIds], permissions: [...u.permissions] } : u)),
-        );
+        this.restoreSelection(userId);
         return throwError(() => err);
       }),
     );
@@ -628,6 +645,9 @@ export class UserManagementService {
     }
     if (user.status === status) {
       return throwError(() => new Error('El usuario ya tiene ese estado.'));
+    }
+    if (this.leavesNoActiveAdmin(userId, { status })) {
+      return throwError(() => new Error(LAST_ADMIN_MESSAGE));
     }
     if (!user.backendUserId) {
       return throwError(() => new Error('Este usuario no está vinculado a una cuenta real del backend.'));
@@ -778,6 +798,9 @@ export class UserManagementService {
     if (!user.backendUserId) {
       return throwError(() => new Error('Este usuario no está vinculado a una cuenta real del backend.'));
     }
+    if (this.leavesNoActiveAdmin(userId, null)) {
+      return throwError(() => new Error(LAST_ADMIN_MESSAGE));
+    }
 
     return this.usersApi.deleteUser(user.backendUserId).pipe(
       map(() => {
@@ -788,6 +811,26 @@ export class UserManagementService {
           return next;
         });
       }),
+    );
+  }
+
+  /**
+   * Indica si el cambio dejaría al portal sin administrador activo (el back responde 409 `LAST_ADMIN_REQUIRED`).
+   *
+   * @param change - Estado o permisos resultantes; `null` es la baja. Antes de `loaded()` responde `false`.
+   * @see docs/codigo/usuarios.md#ultimo-administrador
+   */
+  leavesNoActiveAdmin(userId: string, change: Partial<Pick<AppUser, 'status' | 'permissions'>> | null): boolean {
+    const user = this.findUser(userId);
+    if (!this.loaded() || !user || !isActiveAdmin(user)) return false;
+    if (change && isActiveAdmin({ ...user, ...change })) return false;
+    return !this.usersSignal().some((u) => u.id !== userId && isActiveAdmin(u));
+  }
+
+  // Re-emite con arreglos nuevos para que los selectores (ngModel) vuelvan a lo guardado.
+  private restoreSelection(userId: string): void {
+    this.usersSignal.update((list) =>
+      list.map((u) => (u.id === userId ? { ...u, roleIds: [...u.roleIds], permissions: [...u.permissions] } : u)),
     );
   }
 }

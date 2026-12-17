@@ -29,6 +29,9 @@ export const ERROR_CODE_MESSAGES: Record<string, string> = {
   INVALID_USER_STATUS: 'El estado indicado no es válido.',
   ROLE_ASSIGNMENT_FORBIDDEN: 'No tienes permiso para asignar roles a un usuario.',
   CANNOT_DELETE_SELF: 'No puedes eliminar tu propia cuenta.',
+  // Usuarios y roles: quitar permisos, inactivar, bloquear o dar de baja al último administrador.
+  LAST_ADMIN_REQUIRED:
+    'Debe quedar al menos un usuario activo que pueda administrar usuarios y roles. Asigna ese acceso a otra persona antes de quitárselo a esta cuenta.',
 };
 
 /**
@@ -101,8 +104,9 @@ export function backendErrorMessage(err: unknown): string | null {
 }
 
 /**
- * Motivo de un cierre de sesión no pedido: `idle_timeout` (lo detecta `POST /auth/refresh`) o `invalid_token` (401 en otra llamada).
+ * Motivo de un cierre de sesión no pedido: `idle_timeout` (lo detecta `POST /auth/refresh`), `invalid_token` (401 en otra llamada)
+ * o `sessions_closed` (la persona cerró todas sus sesiones desde su propio detalle).
  *
  * @see docs/codigo/sesion-y-acceso.md#cierre-de-sesion
  */
-export type SessionEndReason = 'idle_timeout' | 'invalid_token';
+export type SessionEndReason = 'idle_timeout' | 'invalid_token' | 'sessions_closed';
