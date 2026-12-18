@@ -3,12 +3,32 @@ import { Injectable, inject } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../../environments/environment';
 import { SKIP_HTTP_ERROR_ALERT } from '../../../core/interceptors/http-error-alert.interceptor';
-import { CaptureStatus } from '../../sales-dashboard/data/sales-api.service';
+import { CaptureStatus, FolioRange } from '../../sales-dashboard/data/sales-api.service';
 
 /** Días máximos que aceptan los resúmenes de captura y de NetSuite. */
 export const LOG_MAX_DAYS = 31;
 
-/** Fila de `GET /sales/captures/summary`: una tienda y un día de negocio. */
+/**
+ * Dónde no coinciden dos niveles del día (DED 7.29): capturado < declarado, contabilizado < capturado
+ * o el origen omitió folios.
+ */
+export type CaptureGap = 'CAPTURE' | 'ACCOUNTING' | 'FOLIO_GAP';
+
+/** Documentos del día por estado de la carga a NetSuite. */
+export interface CaptureNetsuiteStates {
+  pending: number;
+  inProcess: number;
+  posted: number;
+  postedWithWarning: number;
+  failed: number;
+  excluded: number;
+}
+
+/**
+ * Fila de `GET /sales/captures/summary`: una tienda y un día de negocio.
+ *
+ * @see docs/codigo/ventas.md#servicio-de-folios
+ */
 export interface CaptureDaySummary {
   ubicacionId: number;
   businessDate: string; // yyyy-MM-dd
@@ -21,7 +41,17 @@ export interface CaptureDaySummary {
   capturedCount: number;
   capturedAmount: number;
   difference: number | null; // declarados menos guardados; null sin declaración
+  sentCount: number;
+  sentAmount: number;
+  accountedCount: number;
+  accountedAmount: number;
+  netsuite: CaptureNetsuiteStates;
+  gaps: CaptureGap[];
   openIssues: number;
+  /** Folios no recibidos según la última corrida que leyó el día completo; `null` no es 0. */
+  notReceivedFolios: number | null;
+  /** Un rango por serie (prefijo y tipo), unificado de todas las corridas del día. */
+  folioRanges: FolioRange[];
 }
 
 /** Fila de `GET /netsuite/sales/summary`: documentos de una tienda y un día por estado de integración. */

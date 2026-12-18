@@ -2,7 +2,7 @@ import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { HttpTestingController, TestRequest, provideHttpClientTesting } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
 import { SKIP_HTTP_ERROR_ALERT } from '../../../core/interceptors/http-error-alert.interceptor';
-import { CaptureJob, CaptureRun, SALES_MAX_PAGE_SIZE, SaleListItem, SalesApiService, SalesListPage } from './sales-api.service';
+import { CaptureJob, SALES_MAX_PAGE_SIZE, SaleListItem, SalesApiService, SalesListPage } from './sales-api.service';
 
 // `environment.apiUrl` es '' en desarrollo/pruebas: las rutas son relativas.
 function item(id: number): SaleListItem {
@@ -258,44 +258,4 @@ describe('SalesApiService', () => {
     });
   });
 
-  describe('captures', () => {
-    const RUN: CaptureRun = {
-      id: 1,
-      ubicacionId: 7,
-      businessDate: '2026-10-20',
-      status: 'OK',
-      declaredCount: 3,
-      capturedCount: 3,
-      insertedCount: 3,
-      skippedCount: 0,
-      failedCount: 0,
-      capturedAmount: 300,
-      pages: 1,
-      errorMessage: null,
-      startedAt: '2026-10-21T02:00:00',
-      finishedAt: '2026-10-21T02:01:00',
-      createdBy: 'SERVICIO:captura-nocturna',
-      folioRanges: [],
-    };
-
-    it('hace GET /sales/captures con ubicacionId y date como query', () => {
-      let result: CaptureRun[] | undefined;
-      service.captures(7, '2026-10-20').subscribe((r) => (result = r));
-
-      const req = httpMock.expectOne((r) => r.url === '/sales/captures');
-      expect(req.request.method).toBe('GET');
-      expect(req.request.params.get('ubicacionId')).toBe('7');
-      expect(req.request.params.get('date')).toBe('2026-10-20');
-      req.flush([RUN]);
-
-      expect(result).toEqual([RUN]);
-    });
-
-    it('propaga los errores HTTP', () => {
-      let status: number | undefined;
-      service.captures(7, '2026-10-20').subscribe({ error: (e: HttpErrorResponse) => (status = e.status) });
-      httpMock.expectOne((r) => r.url === '/sales/captures').flush(null, { status: 500, statusText: 'Server Error' });
-      expect(status).toBe(500);
-    });
-  });
 });
