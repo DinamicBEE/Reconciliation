@@ -10,6 +10,7 @@ import { NzDrawerModule } from 'ng-zorro-antd/drawer';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzTagModule } from 'ng-zorro-antd/tag';
+import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ReconciliationStatusTag } from '../../shared/components/reconciliation-status-tag/reconciliation-status-tag';
 import { IntegrationStatusTag } from '../../shared/components/integration-status-tag/integration-status-tag';
@@ -28,7 +29,15 @@ import {
 } from './data/sales-dashboard.service';
 import { IntegrationStatus, SaleListItem } from './data/sales-api.service';
 import { buildSaleListCsv } from './data/sale-list-export.util';
-import { cardLabel, customerDocumentLabel, dianCodesLabel, resultTypeLabel, taxLabel } from './data/sale-detail.util';
+import {
+  cardLabel,
+  customerDocumentLabel,
+  dianCodesLabel,
+  effectiveIntegrationStatus,
+  integrationIssue,
+  resultTypeLabel,
+  taxLabel,
+} from './data/sale-detail.util';
 import { MoneyPipe } from '../../core/country/money.pipe';
 import { SalesCatalogService } from './data/sales-catalog.service';
 import { CaptureJobService } from './data/capture-job.service';
@@ -56,6 +65,7 @@ import { CaptureJobCard } from './capture-job-card/capture-job-card';
     NzButtonModule,
     NzTooltipModule,
     NzTagModule,
+    NzAlertModule,
     ReconciliationStatusTag,
     IntegrationStatusTag,
     ReprocessModal,
@@ -172,10 +182,19 @@ export class SalesDashboard {
   protected readonly taxLabel = taxLabel;
   protected readonly resultTypeLabel = resultTypeLabel;
 
+  /** Error de NetSuite de la venta abierta que pide acción (banner del Drawer). */
+  protected readonly saleIssue = computed(() => integrationIssue(this.service.saleDetail()?.integration));
+
   // Un backend anterior no trae el estado: la nota crédito sigue siendo excluida.
   protected integrationOf(sale: SaleListItem): IntegrationStatus | null {
     if (sale.integrationStatus) return sale.integrationStatus;
     return sale.documentType === 'CREDIT_NOTE' ? { code: 'EXCLUDED', description: 'Excluida — registro manual' } : null;
+  }
+
+  // En el Drawer manda el detalle: un error que pide acción no se pinta "Pendiente".
+  protected drawerIntegrationOf(sale: SaleListItem): IntegrationStatus | null {
+    const detailStatus = this.service.saleDetail()?.integration?.status ?? null;
+    return effectiveIntegrationStatus(detailStatus ?? this.integrationOf(sale), this.saleIssue());
   }
 
   protected tenderMediaText(sale: SaleListItem): string {

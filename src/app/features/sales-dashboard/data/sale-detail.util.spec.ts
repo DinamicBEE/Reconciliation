@@ -1,5 +1,13 @@
-import { SaleDetail } from './sales-api.service';
-import { cardLabel, customerDocumentLabel, dianCodesLabel, resultTypeLabel, taxLabel } from './sale-detail.util';
+import { SaleDetail, SaleIntegration } from './sales-api.service';
+import {
+  cardLabel,
+  customerDocumentLabel,
+  dianCodesLabel,
+  effectiveIntegrationStatus,
+  integrationIssue,
+  resultTypeLabel,
+  taxLabel,
+} from './sale-detail.util';
 
 type Customer = NonNullable<SaleDetail['customer']>;
 
@@ -95,9 +103,9 @@ describe('taxLabel', () => {
 
 describe('resultTypeLabel', () => {
   it.each([
-    ['recoverable', 'Error recuperable (se reintenta solo)'],
-    ['functional', 'Error funcional (lo corrige el negocio)'],
-    ['support', 'Error de soporte'],
+    ['recoverable', 'Recuperable (se reintenta solo)'],
+    ['functional', 'Funcional (requiere acción del administrador)'],
+    ['support', 'De soporte (requiere atención de soporte)'],
     ['warning', 'Advertencia'],
     ['skipped', 'Omitida'],
     ['excluded', 'Excluida'],
@@ -112,5 +120,72 @@ describe('resultTypeLabel', () => {
   it('sin tipo (null o vacío) devuelve null', () => {
     expect(resultTypeLabel(null)).toBeNull();
     expect(resultTypeLabel('')).toBeNull();
+  });
+});
+
+describe('integrationIssue', () => {
+  function integration(overrides: Partial<SaleIntegration> = {}): SaleIntegration {
+    return {
+      status: { code: 'PENDING', description: 'Pendiente' },
+      netsuiteTransaction: null,
+      postedAt: null,
+      resultCode: null,
+      resultType: null,
+      message: null,
+      ...overrides,
+    };
+  }
+
+  it('sin integración, sin código o contabilizada no hay error', () => {
+    expect(integrationIssue(null)).toBeNull();
+    expect(integrationIssue(integration())).toBeNull();
+    expect(integrationIssue(integration({ status: { code: 'POSTED', description: 'Contabilizada' }, resultCode: 'ITEM_NOT_FOUND' }))).toBeNull();
+  });
+
+  it('un código conocido trae el dato que falta y la acción del back', () => {
+    expect(integrationIssue(integration({ resultCode: 'STORE_NOT_MAPPED', message: 'm' }))).toEqual({
+      severity: 'error',
+      title: 'Requiere acción del administrador',
+      missingData: 'Homologación de la tienda (storeId) a una ubicación activa de NetSuite',
+      action: 'Homologar la tienda en NetSuite y reprocesar el día',
+      code: 'STORE_NOT_MAPPED',
+      message: 'm',
+    });
+  });
+
+  it('un código nuevo usa el tipo; sin tipo, soporte', () => {
+    expect(integrationIssue(integration({ resultCode: 'NETSUITE_SAVE_ERROR', resultType: 'recoverable' }))?.severity).toBe('warning');
+    expect(integrationIssue(integration({ resultCode: 'NUEVO', resultType: 'functional' }))?.action).toBe(
+      'Corregir el dato que indica el motivo y reprocesar el día',
+    );
+    expect(integrationIssue(integration({ resultCode: 'NUEVO' }))?.title).toBe('Requiere atención de soporte');
+  });
+
+  it('una advertencia u omitida no pide acción; un FAILED sin código sí', () => {
+    expect(integrationIssue(integration({ resultCode: 'X', resultType: 'warning' }))).toBeNull();
+    expect(integrationIssue(integration({ resultType: 'skipped' }))).toBeNull();
+    expect(integrationIssue(integration({ status: { code: 'FAILED', description: 'Con error' } }))?.title).toBe('Requiere atención de soporte');
+  });
+});
+
+describe('effectiveIntegrationStatus', () => {
+  const failed = integrationIssue({
+    status: { code: 'PENDING', description: 'Pendiente' },
+    netsuiteTransaction: null,
+    postedAt: null,
+    resultCode: 'ITEM_NOT_FOUND',
+    resultType: 'functional',
+    message: null,
+  });
+
+  it('un error que pide acción pasa "Pendiente" a "Con error"', () => {
+    expect(effectiveIntegrationStatus({ code: 'PENDING', description: 'Pendiente' }, failed)).toEqual({ code: 'FAILED', description: 'Con error' });
+  });
+
+  it('sin error, o ya FAILED, deja el estado del back', () => {
+    const pending = { code: 'PENDING', description: 'Pendiente' };
+    expect(effectiveIntegrationStatus(pending, null)).toBe(pending);
+    const back = { code: 'FAILED', description: 'Fallida' };
+    expect(effectiveIntegrationStatus(back, failed)).toBe(back);
   });
 });

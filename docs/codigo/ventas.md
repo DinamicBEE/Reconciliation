@@ -121,14 +121,35 @@ Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashb
 - Drawer: "Contabilización" (tag) en el resumen para toda venta. Con `GET /sales/{id}` →
   `integration` y algún dato (transacción, código o mensaje), la sección "Integración con NetSuite"
   muestra la Cash Sale, la fecha de contabilización (hora de Bogotá tal cual), el código y el tipo
-  (`resultTypeLabel`: recuperable, funcional —lo corrige el negocio—, soporte, advertencia, omitida,
-  excluida) y el mensaje completo.
+  (`resultTypeLabel`: recuperable, funcional —requiere acción del administrador—, de soporte,
+  advertencia, omitida, excluida) y el mensaje completo.
 - La CSV de exportación agrega la columna "NetSuite".
 - Falta en el back: la conciliación (CON-xxxx) que relaciona la venta (CAP42) y el dato faltante,
   acción requerida y responsable de 7.32 (NS28).
 
 Código: `data/sales-api.service.ts` (`IntegrationStatus`, `SaleIntegration`),
 `shared/components/integration-status-tag/`, `data/sale-detail.util.ts` (`resultTypeLabel`).
+
+<a id="error-de-integracion"></a>
+### Error que pide acción en el Drawer (QA 10-Dic D1–D3)
+
+- `integrationIssue(integration)` decide si hay un error que pide acción: no lo hay si la venta está
+  contabilizada, contabilizada con advertencia o excluida, ni si el tipo es `warning` o `skipped`.
+- Guía por código: espejo de `ErrorGuidance` del back (capture-service, DED 7.29 y 7.32) con el dato
+  que falta y la acción requerida. Un código que no está en la tabla usa el `resultType`; sin tipo, o
+  con estado `FAILED`, es de soporte (mismo criterio que el back). Si el back agrega códigos o cambia
+  textos, actualizar `CODE_GUIDANCE` en `sale-detail.util.ts`.
+- Funcional → "Requiere acción del administrador"; soporte → "Requiere atención de soporte"
+  (ambos en rojo); recuperable → "Se reintentará solo" (ámbar, no cambia el estado).
+- Por qué hace falta: el back puede dejar la venta en `PENDING` con `resultCode` (p. ej.
+  `STORE_NOT_MAPPED`, que se rechaza antes de enviarse). En el Drawer, un error rojo pinta el tag
+  "Contabilización" como "Con error" (`effectiveIntegrationStatus`); la tabla sigue mostrando el estado
+  del back, porque `GET /sales` no trae el código.
+- El banner vive en un contenedor `role="status"` que siempre está en el DOM, para que el lector de
+  pantalla lo anuncie cuando llega el detalle (aviso de tipo banner: `polite`, no `alert`).
+- `STORE_NOT_MAPPED` agrega el tag "Sin homologar en NetSuite" bajo la ubicación. El `storeId` que
+  NetSuite rechaza es `location.store_id_api`, y `GET /sales/{id}` no lo trae (`store.id` es el id de
+  la ubicación en el portal): mostrar "storeId N" depende del back.
 
 <a id="servicio-de-folios"></a>
 ## Servicio de folios en la Bitácora de captura (DED 3.2 y 7.29; guía de integración 7.5)
