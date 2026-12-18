@@ -73,7 +73,8 @@ Código: `src/app/shared/models/sale.model.ts`, `src/app/features/sales-dashboar
   "Acciones"), folio con fecha y hora como subtítulo (celda principal), cliente truncado a 95px,
   texto a 13px y padding lateral de 4px (8px a la izquierda de los importes). La fila abre el detalle
   con clic, Enter o Espacio (`tabindex="0"`), así que no hace falta el botón "Ver detalles".
-- "Capturas del día": ver [#historial-de-capturas](#historial-de-capturas).
+- Los folios por día ya no están aquí: viven en la Bitácora de captura, ver
+  [#servicio-de-folios](#servicio-de-folios).
 - Drawer: el resumen sale de la fila y el resto de `GET /sales/{id}` (ver
   [#detalle-de-venta](#detalle-de-venta)).
 
@@ -129,30 +130,35 @@ Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashb
 Código: `data/sales-api.service.ts` (`IntegrationStatus`, `SaleIntegration`),
 `shared/components/integration-status-tag/`, `data/sale-detail.util.ts` (`resultTypeLabel`).
 
-<a id="historial-de-capturas"></a>
-## Capturas del día y folios (DED 3.2 y 7.29)
+<a id="servicio-de-folios"></a>
+## Servicio de folios en la Bitácora de captura (DED 3.2 y 7.29; guía de integración 7.5)
 
-- Botón "Capturas del día" en la barra de "Resumen de venta" (permiso de la pantalla,
-  `view_dashboard`). Abre un drawer (60%) con tienda y día de negocio: arranca con la tienda
-  filtrada (o la primera de la sesión) y el último día del rango (o ayer).
-- Cada consulta muestra un `nz-spin` "Consultando capturas…" con `aria-busy` y un texto
-  `role="status"` para lectores de pantalla; sin corridas, la tabla dice "No hay capturas el día
-  dd/MM/yyyy" (fecha en el `LOCALE_ID` de la app).
-- `GET /sales/captures?ubicacionId&date` (Capture Service): corridas manuales y automáticas, la más
-  reciente primero. Tabla con inicio, origen (`captureOriginLabel`: manual con su usuario, captura en
-  vivo o nocturna), resultado, declarados, recibidos, nuevos, con error, importe y un `.chip` con los
-  folios no recibidos (aviso ámbar si > 0; "—" si ninguna serie se leyó completa).
-- Cada corrida se expande (la más reciente abre expandida) y muestra su error y sus series de folios
-  (`FolioRanges`): prefijo, tipo, desde, hasta, recibidos, no recibidos y los rangos no recibidos.
-  `FolioRanges` es un componente aparte porque `nz-table` toma como suyo cualquier `<thead>`
-  anidado en su contenido.
-- Aviso fijo: los folios no recibidos son un aviso de la numeración del facturador que aclara
-  SoftLogic; por sí solos no indican que falte una venta.
-- Falta (otro punto del análisis): el listado de días `GET /sales/captures/summary` como pantalla de
-  bitácora.
+- Indicación de negocio (17-Dic-2026): el botón "Capturas del día" sale de "Resumen de venta" y los
+  folios pasan a la Bitácora de captura (`/bitacoras/captura`), sin el botón "Ver capturas".
+  "Reprocesar" se queda en el Dashboard.
+- Motivo técnico: el back (DEV `76255e5`) eliminó `GET /sales/captures` (historial por corrida). Los
+  folios vienen ahora unificados por día en `GET /sales/captures/summary` (`view_dashboard`):
+  `folioRanges` (un rango por `prefix` y `docType`), `notReceivedFolios` y `FOLIO_GAP` en `gaps`.
+- Columna "Folios" (solo lo recibido): por serie, «H23E · Factura» y «197100–197480 · 374 recibidos»
+  (un solo folio se muestra una vez: «204 · 1 recibido»).
+- Columna "Folios faltantes" (sustituye al número de "No recibidos", sin repetir lo de "Folios"):
+  - con faltantes: `nz-tag` ámbar «N faltantes» (la etiqueta de `FOLIO_GAP` de la guía) y, por cada serie
+    con `missingCount > 0`, su prefijo y tipo con los rangos de `missingRanges` en ámbar. Se ven los 3
+    primeros rangos y «y N más»; la lista completa va en tooltip y en un `.visually-hidden`.
+  - `0`: «Ninguno». `null` (ninguna corrida leyó el día completo): «—» con tooltip.
+- Sin columna "Declarados" (17-Dic-2026): el encabezado "Diferencia" lleva tooltip «Documentos que
+  declara Facturiza menos los capturados».
+- `null` no es 0: sin una corrida que leyera el día completo, `notReceivedFolios` y `missingCount`
+  llegan `null` y se muestra "—". Sin documentos, `folioRanges` llega vacío y también se ve "—".
+- Los folios no recibidos son un aviso de la numeración del facturador que aclara SoftLogic: no cambian
+  el estado de la captura ni son un error del usuario.
+- El modelo (`CaptureDaySummary`) ya trae también lo del 7.3 (`sentCount`, `accountedCount`,
+  `netsuite`, `gaps`), que todavía no se pinta; los `folioRanges` de los lotes de NetSuite y
+  `GET /sales/captures/errors` (7.4) quedan pendientes.
 
-Código: `features/sales-dashboard/capture-history/`, `data/capture-run.util.ts`,
-`data/sales-api.service.ts` (`CaptureRun`, `FolioRange`, `captures`).
+Código: `features/logs/capture-log/`, `features/logs/data/logs-api.service.ts` (`CaptureDaySummary`,
+`CaptureGap`), `features/sales-dashboard/data/sales-api.service.ts` (`FolioRange`),
+`data/capture-run.util.ts` (`CAPTURE_STATUS_META`, `folioDocTypeLabel`).
 
 <a id="api-de-ventas"></a>
 ## `GET /sales`: paginación y filtros

@@ -86,22 +86,6 @@
 
       <span class="toolbar__spacer"></span>
 
-      <!-- Corridas de captura y folios de una tienda y un día (DED 3.2 y 7.29) -->
-      <button
-        nz-button
-        type="button"
-        (click)="openCaptureHistory()"
-        nz-tooltip
-        nzTooltipTitle="Corridas de captura de una tienda y un día, con sus rangos de folios"
-      >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M9 4h6a1 1 0 0 1 1 1v1H8V5a1 1 0 0 1 1-1Z" />
-          <path stroke-linecap="round" stroke-linejoin="round" d="M8 5H6a1 1 0 0 0-1 1v14a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V6a1 1 0 0 0-1-1h-2" />
-          <path stroke-linecap="round" d="M9 11h6M9 15h4" />
-        </svg>
-        Capturas del día
-      </button>
-
       <!-- Reprocesar (CU14): rango, empresa y ubicación en un modal; corre en segundo plano -->
       @if (access.canReprocessSales()) {
         <button
@@ -218,7 +202,6 @@
   </nz-card>
 </div>
 
-<app-capture-history [(open)]="historyOpen" [initialStoreId]="reprocessStoreId()" [initialDate]="historyDate()" />
 
 @if (access.canReprocessSales()) {
   <app-reprocess-modal [(open)]="reprocessOpen" [initialRange]="service.dateRange()" [initialStoreId]="reprocessStoreId()" />

@@ -21,7 +21,6 @@ import { CaptureJobService } from './data/capture-job.service';
 import { CaptureJob, SaleDetail, SaleIntegration, SaleListItem, SalesApiService } from './data/sales-api.service';
 import { SalesCatalogService } from './data/sales-catalog.service';
 import { DateRangeFilter, SalesDashboardService } from './data/sales-dashboard.service';
-import { CaptureHistory } from './capture-history/capture-history';
 import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { SalesDashboard } from './sales-dashboard';
 
@@ -193,7 +192,7 @@ describe('SalesDashboard', () => {
   let salesCatalog: { ensureLoaded: ReturnType<typeof vi.fn>; integrationLoading: WritableSignal<boolean> };
   let captureJobs: ReturnType<typeof createCaptureJobsStub>;
   let message: { info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
-  let salesApi: { captures: ReturnType<typeof vi.fn> };
+  let salesApi: Partial<SalesApiService>;
 
   async function setup(granted: PermissionKey[] = ['view_dashboard'], country: CountryProfile = ACTIVE_COUNTRY) {
     service = createServiceStub();
@@ -201,7 +200,7 @@ describe('SalesDashboard', () => {
     salesCatalog = { ensureLoaded: vi.fn(), integrationLoading: signal(false) };
     captureJobs = createCaptureJobsStub();
     message = { info: vi.fn(), create: vi.fn() };
-    salesApi = { captures: vi.fn(() => of([])) };
+    salesApi = {};
 
     TestBed.configureTestingModule({
       imports: [SalesDashboard],
@@ -247,7 +246,6 @@ describe('SalesDashboard', () => {
         },
         { provide: NzMessageService, useValue: message },
         { provide: CaptureJobService, useValue: captureJobs },
-        // "Capturas del día" tiene su propia spec; aquí solo se espía la consulta.
         { provide: SalesApiService, useValue: salesApi },
         {
           provide: OrganizationCatalogService,
@@ -984,42 +982,9 @@ describe('SalesDashboard', () => {
   });
 
   describe('Capturas del día', () => {
-    const history = () => fixture.debugElement.query(By.directive(CaptureHistory)).componentInstance as CaptureHistory;
-
-    it('el botón lleva icono + label y el historial arranca cerrado, sin consultar', async () => {
+    it('ya no está en el Dashboard: los folios viven en la Bitácora de captura', async () => {
       await setup();
-      const button = buttonByText('Capturas del día')!;
-      expect(button.firstElementChild?.tagName.toLowerCase()).toBe('svg');
-      expect(history().open()).toBe(false);
-      expect(salesApi.captures).not.toHaveBeenCalled();
-    });
-
-    it('abre con la tienda filtrada y el último día del rango, y consulta sus corridas', async () => {
-      await setup();
-      service.dateRange.set([new Date(2026, 9, 18), new Date(2026, 9, 20)]);
-      service.effectiveStore.set(8);
-      await render();
-
-      buttonByText('Capturas del día')!.click();
-      await render();
-
-      expect(history().open()).toBe(true);
-      expect(history().initialStoreId()).toBe(8);
-      expect(history().initialDate()).toEqual(new Date(2026, 9, 20));
-      expect(salesApi.captures).toHaveBeenCalledWith(8, '2026-10-20');
-    });
-
-    it('sin rango abre con el día de ayer y, con "Todas", sin tienda inicial', async () => {
-      vi.useFakeTimers({ toFake: ['Date'] });
-      vi.setSystemTime(new Date(2026, 10, 1, 9, 30));
-      await setup();
-
-      buttonByText('Capturas del día')!.click();
-      await render();
-
-      expect(history().initialStoreId()).toBeNull();
-      const date = history().initialDate()!;
-      expect([date.getFullYear(), date.getMonth(), date.getDate()]).toEqual([2026, 9, 31]);
+      expect(buttonByText('Capturas del día')).toBeUndefined();
     });
   });
 

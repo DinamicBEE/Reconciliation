@@ -224,10 +224,10 @@ export interface CaptureJob {
 }
 
 /**
- * Rango de folios que recibió una corrida en una serie (prefijo y tipo de documento).
+ * Rango de folios de una serie (prefijo y tipo de documento) en un día, de `GET /sales/captures/summary`.
  *
  * @remarks Los folios no recibidos son un aviso de la numeración del facturador (lo aclara SoftLogic).
- * @see docs/codigo/ventas.md#historial-de-capturas
+ * @see docs/codigo/ventas.md#servicio-de-folios
  */
 export interface FolioRange {
   prefix: string;
@@ -235,35 +235,10 @@ export interface FolioRange {
   folioMin: number;
   folioMax: number;
   receivedCount: number;
-  /** `0` numeración continua; `null` si la corrida solo leyó lo nuevo (captura en vivo). */
+  /** `0` numeración continua; `null` si solo hubo lecturas parciales (captura en vivo). */
   missingCount: number | null;
   /** Rangos no recibidos separados por coma (`197190-197196`); `null` si no hay o la lectura fue parcial. */
   missingRanges: string | null;
-}
-
-/**
- * Corrida de captura de una ubicación y un día (`GET /sales/captures`), manual o automática.
- *
- * @see docs/codigo/ventas.md#historial-de-capturas
- */
-export interface CaptureRun {
-  id: number;
-  ubicacionId: number;
-  businessDate: string; // yyyy-MM-dd
-  status: CaptureStatus;
-  declaredCount: number | null; // null si Facturiza no respondió
-  capturedCount: number;
-  insertedCount: number;
-  skippedCount: number;
-  failedCount: number;
-  capturedAmount: number;
-  pages: number;
-  errorMessage: string | null;
-  startedAt: string;
-  finishedAt: string | null;
-  /** `MANUAL:usuario <id>`, `SERVICIO:captura-en-vivo` o `SERVICIO:captura-nocturna`. */
-  createdBy: string;
-  folioRanges: FolioRange[];
 }
 
 /**
@@ -290,11 +265,6 @@ export class SalesApiService {
   /** Avance de una carga (permiso `view_dashboard`); 404 si no existe o el servicio se reinició. */
   captureJob(jobId: string): Observable<CaptureJob> {
     return this.http.get<CaptureJob>(`${this.apiUrl}/sales/capture/jobs/${encodeURIComponent(jobId)}`, { context: skipAlert() });
-  }
-
-  /** Corridas de captura de una ubicación y un día, la más reciente primero (permiso `view_dashboard`). */
-  captures(ubicacionId: number, date: string): Observable<CaptureRun[]> {
-    return this.http.get<CaptureRun[]>(`${this.apiUrl}/sales/captures`, { params: { ubicacionId, date } });
   }
 
   /** Detalle completo de una venta; `id` es el de la fila de `GET /sales`. 404 si no existe. */
