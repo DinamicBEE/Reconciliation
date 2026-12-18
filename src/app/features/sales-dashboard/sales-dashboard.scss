@@ -173,6 +173,16 @@
   overflow-wrap: anywhere;
 }
 
+// Región viva siempre presente para que se anuncie; vacía no suma el gap del Drawer.
+.sale-drawer__issue:empty {
+  margin-bottom: -20px;
+}
+
+.sale-drawer__issue-line {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+
 .sale-drawer__note {
   font-size: 12px;
   margin: 12px 0 0;

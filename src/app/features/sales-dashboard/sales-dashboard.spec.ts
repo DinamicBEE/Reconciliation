@@ -624,6 +624,77 @@ describe('SalesDashboard', () => {
 
         expect(section('Integración con NetSuite')).toBeUndefined();
       });
+
+      describe('error que pide acción (QA D1–D3)', () => {
+        const banner = () => drawer().querySelector<HTMLElement>('.sale-drawer__issue nz-alert');
+        const summaryTag = () =>
+          Array.from(section('Resumen de la venta')!.querySelectorAll<HTMLElement>('.info-field'))
+            .find((f) => norm(f.querySelector('.info-field__label')?.textContent) === 'Contabilización')
+            ?.querySelector('nz-tag');
+        const pendingStoreNotMapped = () =>
+          integration({
+            status: { code: 'PENDING', description: 'Pendiente' },
+            resultCode: 'STORE_NOT_MAPPED',
+            message: 'La tienda no corresponde a una ubicación activa.',
+          });
+
+        it('con código de error y estado "Pendiente" muestra banner rojo y el tag "Con error"', async () => {
+          await open(
+            saleDetail({ integration: pendingStoreNotMapped() }),
+            sale(7, { integrationStatus: { code: 'PENDING', description: 'Pendiente' } }),
+          );
+
+          expect(banner()!.querySelector('.ant-alert-error')).not.toBeNull();
+          expect(norm(banner()!.textContent)).toContain(
+            'Requiere acción del administrador: Homologar la tienda en NetSuite y reprocesar el día',
+          );
+          expect(norm(banner()!.textContent)).toContain('Código: STORE_NOT_MAPPED');
+          expect(norm(summaryTag()!.textContent)).toBe('Con error');
+          expect(summaryTag()!.classList).toContain('ant-tag-error');
+        });
+
+        it('STORE_NOT_MAPPED marca la sede como sin homologar', async () => {
+          await open(saleDetail({ integration: pendingStoreNotMapped() }));
+
+          expect(norm(section('Resumen de la venta')!.querySelector('.sale-drawer__unmapped')?.textContent)).toBe(
+            'Sin homologar en NetSuite',
+          );
+        });
+
+        it('el tipo funcional se lee como acción, no como "lo corrige el negocio"', async () => {
+          await open(saleDetail({ integration: integration() }));
+
+          expect(fields('Integración con NetSuite')['Tipo']).toBe('Funcional (requiere acción del administrador)');
+        });
+
+        it('un recuperable avisa en ámbar sin cambiar el estado', async () => {
+          await open(
+            saleDetail({
+              integration: integration({
+                status: { code: 'SENT', description: 'Enviada' },
+                resultCode: 'USAGE_LIMIT_REACHED',
+                resultType: 'recoverable',
+              }),
+            }),
+            sale(7, { integrationStatus: { code: 'SENT', description: 'Enviada' } }),
+          );
+
+          expect(banner()!.querySelector('.ant-alert-warning')).not.toBeNull();
+          expect(norm(banner()!.textContent)).toContain('Se reintentará solo');
+          expect(norm(summaryTag()!.textContent)).toBe('Enviada');
+        });
+
+        it('una venta contabilizada con advertencia no muestra banner; la región viva sigue', async () => {
+          await open(
+            saleDetail({
+              integration: integration({ status: { code: 'POSTED_WITH_WARNING', description: 'Con advertencia' }, resultType: 'warning' }),
+            }),
+          );
+
+          expect(banner()).toBeNull();
+          expect(drawer().querySelector('.sale-drawer__issue')!.getAttribute('role')).toBe('status');
+        });
+      });
     });
 
     it('sin detalle (aún no llega) solo muestra el resumen de la fila y los importes', async () => {

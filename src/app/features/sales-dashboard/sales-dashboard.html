@@ -217,6 +217,22 @@
   <ng-container *nzDrawerContent>
     @if (service.selectedSale(); as sale) {
       <div class="sale-drawer">
+        <!-- Error de NetSuite que pide acción: quién actúa y qué hacer (7.29, 7.32) -->
+        <div class="sale-drawer__issue" role="status">
+          @if (saleIssue(); as issue) {
+            <nz-alert [nzType]="issue.severity" nzShowIcon [nzMessage]="issueTitle" [nzDescription]="issueBody" />
+            <ng-template #issueTitle>{{ issue.title }}: {{ issue.action }}</ng-template>
+            <ng-template #issueBody>
+              @if (issue.missingData) {
+                <p class="sale-drawer__issue-line"><strong>Dato que falta</strong>: {{ issue.missingData }}</p>
+              }
+              @if (issue.code) {
+                <p class="sale-drawer__issue-line"><strong>Código</strong>: <span class="font-mono">{{ issue.code }}</span></p>
+              }
+            </ng-template>
+          }
+        </div>
+
         <section class="sale-drawer__section">
           <h3 class="sale-drawer__heading">Resumen de la venta</h3>
           <div class="info-fields">
@@ -243,7 +259,7 @@
             </div>
 
             <!-- Contabilización en NetSuite; la nota crédito queda excluida (CU4 paso 5, 7.29) -->
-            @if (integrationOf(sale); as integration) {
+            @if (drawerIntegrationOf(sale); as integration) {
               <div class="info-field">
                 <span class="info-field__head">
                   <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -281,7 +297,12 @@
                 </svg>
                 <span class="info-field__label">{{ country.vocabulary.location }}</span>
               </span>
-              <span class="info-field__value">{{ sale.store.name }}</span>
+              <span class="info-field__value sale-drawer__wrap">{{ sale.store.name }}</span>
+              @if (saleIssue()?.code === 'STORE_NOT_MAPPED') {
+                <div class="info-field__value-row">
+                  <nz-tag class="sale-drawer__unmapped" nzColor="warning">Sin homologar en NetSuite</nz-tag>
+                </div>
+              }
             </div>
 
             <div class="info-field">
