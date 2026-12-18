@@ -43,10 +43,13 @@ días (`LOG_MAX_DAYS`; el front no pide mientras el rango no sea válido, `range
 <a id="bitacora-de-captura"></a>
 ## Bitácora de captura
 
-- Una fila por ubicación y día: corridas, declarados contra capturados (conteo e importe), diferencia,
-  problemas abiertos, estado de la última corrida (`OK`, `INCOMPLETE`, `ERROR`, `RUNNING`) y su error.
-- "Ver capturas" abre el historial de corridas que ya existía (`CaptureHistory`, `GET /sales/captures`)
-  con la ubicación y el día de la fila.
+- Una fila por ubicación y día: corridas, capturados (conteo e importe), diferencia con lo declarado por
+  Facturiza (tooltip en el encabezado; sin columna "Declarados"), problemas abiertos, estado de la última
+  corrida (`OK`, `INCOMPLETE`, `ERROR`, `RUNNING`) y su error.
+- "Folios" y "Folios faltantes": rangos por serie y faltantes de `folioRanges` (guía de integración 7.5).
+  Detalle en [ventas.md#servicio-de-folios](ventas.md#servicio-de-folios).
+- Sin "Ver capturas": el back eliminó `GET /sales/captures` (historial por corrida) y el panel
+  "Capturas del día" salió del Resumen de venta.
 
 <a id="bitacora-de-contabilizacion"></a>
 ## Bitácora de contabilización
