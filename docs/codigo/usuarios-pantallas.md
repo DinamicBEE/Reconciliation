@@ -30,7 +30,10 @@ Código: `src/app/features/user-management/user-list/**`.
 ## Detalle: carga del usuario y detalle del backend
 
 La pantalla atiende `/usuarios/:userId`; el alta no es una ruta sino un modal
-([#alta-de-usuario](#alta-de-usuario)). `notFound()` indica un id inexistente o eliminado.
+([#alta-de-usuario](#alta-de-usuario)). La pantalla llama a `syncFromBackend` al abrir: tras F5 o
+una entrada directa la lista está vacía. Mientras no termina (`UserManagementService.loaded`) se ve
+"Cargando usuario…" (`loadingUser()`); `notFound()` solo se activa después, con un id inexistente o
+eliminado. Ver [`usuarios.md#sincronizacion-con-backend`](usuarios.md#sincronizacion-con-backend).
 
 - **Detalle del backend.** `GET /users/{id}` se pide con `rxResource` keyed en el
   `backendUserId` de la cuenta, no en `user()`: `user()` se arma a partir de ese detalle y
@@ -115,13 +118,17 @@ Código: `user-detail.ts`, `user-detail.html`, `user-detail.scss`.
   solo `manage_users` incluso un cambio solo de permisos responde 403 `ROLE_ASSIGNMENT_FORBIDDEN`.
   Sin el permiso la sección es de solo lectura (`canEditAccess`). Cambiar los roles reinicia el
   borrador de permisos a la unión de los defaults de esos roles. Se envía solo lo que cambió; la
-  respuesta es autoritativa y el borrador se alinea con ella. Si falla, vuelve a lo guardado.
+  respuesta es autoritativa y el borrador se alinea con ella. Si falla, vuelve a lo guardado. Si
+  el borrador dejaría al portal sin administrador activo, se muestra el aviso y "Guardar permisos"
+  queda deshabilitado (`draftLeavesNoAdmin`); ver [`usuarios.md#ultimo-administrador`](usuarios.md#ultimo-administrador).
 - **Estado.** `StatusChip` emite la intención y la pantalla confirma; `PATCH /users/{id}/status`.
   En todas las confirmaciones `nzOnOk` devuelve una `Promise`, así el modal gira hasta la respuesta.
 - **Correo.** `POST /users/{id}/verify-email` sin confirmación: es de bajo riesgo y el botón solo se
   ve mientras el correo no está verificado.
-- **Sesiones.** `POST /users/{id}/close-sessions`: la persona puede volver a entrar y el access token
-  ya emitido sigue vivo hasta 15 min.
+- **Sesiones.** `POST /users/{id}/close-sessions` tras confirmar (el foco inicial va en "Cancelar"):
+  la persona puede volver a entrar y el access token ya emitido sigue vivo hasta 15 min. En la propia
+  cuenta el back revoca también el refresh token de esta sesión, así que el aviso lo dice y, al
+  confirmar, la sesión se cierra con `invalidateSession('sessions_closed')` (login con aviso).
 - **Contraseña.** `POST /users/{id}/reset-password` genera una temporal, obliga a cambiarla al entrar
   y cierra todas las sesiones. La temporal se muestra en el toast y en "Organización" mientras siga
   pendiente; es de solo lectura (el front nunca la define) y se copia para entregarla por el medio
@@ -132,7 +139,8 @@ Código: `user-detail.ts`, `user-detail.html`, `user-detail.scss`.
   los avisa el interceptor.
 - **Baja.** `DELETE /users/{id}` es lógica: la cuenta deja de entrar y sale de la lista, su historial
   se conserva y su correo queda libre. Nadie puede darse de baja a sí mismo (409
-  `CANNOT_DELETE_SELF`, `isSelf`). Ver [`usuarios.md#acciones-administrativas`](usuarios.md#acciones-administrativas).
+  `CANNOT_DELETE_SELF`, `isSelf`) ni dar de baja al último administrador activo (409
+  `LAST_ADMIN_REQUIRED`, `isLastAdmin`); el botón queda deshabilitado con el motivo en el tooltip. Ver [`usuarios.md#acciones-administrativas`](usuarios.md#acciones-administrativas).
 
 Código: `user-detail.ts`, `user-detail.html`.
 

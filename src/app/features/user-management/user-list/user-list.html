@@ -132,21 +132,22 @@
                       <path stroke-linecap="round" d="M8 11V7a4 4 0 0 1 8 0v4" />
                     </svg>
                   </button>
-                  <button
-                    nz-button
-                    nzType="text"
-                    nzDanger
-                    type="button"
-                    [disabled]="isSelf(user)"
-                    (click)="onDeleteClick(user)"
-                    nz-tooltip
-                    [nzTooltipTitle]="isSelf(user) ? 'No puedes eliminar tu propia cuenta' : 'Eliminar'"
-                    aria-label="Eliminar"
-                  >
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m3 0-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 7h14Z" />
-                    </svg>
-                  </button>
+                  <!-- El tooltip va en el <span>: un botón disabled no dispara hover -->
+                  <span nz-tooltip [nzTooltipTitle]="deleteHint(user)">
+                    <button
+                      nz-button
+                      nzType="text"
+                      nzDanger
+                      type="button"
+                      [disabled]="isSelf(user) || isLastAdmin(user)"
+                      (click)="onDeleteClick(user)"
+                      aria-label="Eliminar"
+                    >
+                      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m3 0-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 7h14Z" />
+                      </svg>
+                    </button>
+                  </span>
                 </div>
               </td>
             </tr>

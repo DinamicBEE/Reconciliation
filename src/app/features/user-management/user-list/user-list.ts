@@ -13,7 +13,7 @@ import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { HttpErrorResponse } from '@angular/common/http';
-import { AppUser, RoleId, STATUS_META, STATUS_OPTIONS, UserStatus, fullName } from '../data/user-management.model';
+import { AppUser, LAST_ADMIN_MESSAGE, RoleId, STATUS_META, STATUS_OPTIONS, UserStatus, fullName } from '../data/user-management.model';
 import { AccessCatalogService } from '../../../core/auth/access-catalog.service';
 import { AccessControlService } from '../../../core/auth/access-control.service';
 import { RoleFilter, StatusFilter, UserManagementService } from '../data/user-management.service';
@@ -149,6 +149,10 @@ export class UserList {
 
   // --- Estado: `PATCH /users/{id}/status` tras confirmar; el modal gira hasta la respuesta ---
   protected onStatusChangeRequest(user: AppUser, next: UserStatus): void {
+    if (this.service.leavesNoActiveAdmin(user.id, { status: next })) {
+      this.message.warning(LAST_ADMIN_MESSAGE, { nzDuration: 6000 });
+      return;
+    }
     const label = STATUS_META[next].label;
     this.modal.confirm({
       nzTitle: 'Cambiar estado',
@@ -197,9 +201,19 @@ export class UserList {
     });
   }
 
-  // Sin baja propia (409 CANNOT_DELETE_SELF): se deshabilita el botón.
+  // Sin baja propia (409 CANNOT_DELETE_SELF) ni del último administrador (409 LAST_ADMIN_REQUIRED).
   protected isSelf(user: AppUser): boolean {
     return this.service.currentAppUser()?.id === user.id;
+  }
+
+  protected isLastAdmin(user: AppUser): boolean {
+    return this.service.leavesNoActiveAdmin(user.id, null);
+  }
+
+  protected deleteHint(user: AppUser): string {
+    if (this.isSelf(user)) return 'No puedes eliminar tu propia cuenta';
+    if (this.isLastAdmin(user)) return 'Es el último administrador activo; no se puede eliminar';
+    return 'Eliminar';
   }
 
   // `DELETE /users/{id}`: baja lógica (conserva historial, libera el correo).

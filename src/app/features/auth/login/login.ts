@@ -18,6 +18,7 @@ const BLOCKED_MESSAGE = 'Usuario bloqueado por intentos fallidos. Contacte al ad
 const CONNECTION_ERROR_MESSAGE = 'No se pudo conectar con el servidor. Intenta de nuevo.';
 const IDLE_TIMEOUT_MESSAGE = 'Tu sesión se cerró por inactividad. Inicia sesión de nuevo para continuar.';
 const INVALID_TOKEN_MESSAGE = 'Tu sesión ya no es válida. Inicia sesión de nuevo para continuar.';
+const SESSIONS_CLOSED_MESSAGE = 'Cerraste todas tus sesiones activas. Inicia sesión de nuevo para continuar.';
 
 @Component({
   selector: 'app-login',
@@ -43,6 +44,7 @@ export class Login {
     const reason = this.auth.sessionEndReason();
     if (reason === 'idle_timeout') return IDLE_TIMEOUT_MESSAGE;
     if (reason === 'invalid_token') return INVALID_TOKEN_MESSAGE;
+    if (reason === 'sessions_closed') return SESSIONS_CLOSED_MESSAGE;
     return null;
   });
 

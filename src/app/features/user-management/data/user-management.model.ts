@@ -35,7 +35,7 @@ export interface AppUserAddress {
  * @see docs/codigo/usuarios.md#modelo-appuser
  */
 export interface AppUser {
-  /** Id local `uXXXX`; no es el id del backend. */
+  /** Id de ruta `uXXXX`, derivado de `backendUserId` (`localUserId`); las llamadas usan `backendUserId`. */
   id: string;
   firstName: string;
   lastName: string;
@@ -188,6 +188,22 @@ export const STATUS_OPTIONS: { value: UserStatus; label: string }[] = [
  * @see docs/codigo/usuarios.md#organizacion-y-responsables
  */
 export const MANAGER_PERMISSION: PermissionKey = 'manage_users';
+
+/**
+ * Permisos que, juntos y con la cuenta activa, hacen a alguien administrador del portal.
+ *
+ * @see docs/codigo/usuarios.md#ultimo-administrador
+ */
+export const ADMIN_PERMISSIONS: readonly PermissionKey[] = ['manage_users', 'manage_roles'];
+
+/** Indica si la cuenta está activa y tiene todos los {@link ADMIN_PERMISSIONS}. */
+export function isActiveAdmin(user: Pick<AppUser, 'status' | 'permissions'>): boolean {
+  return user.status === 'active' && ADMIN_PERMISSIONS.every((p) => user.permissions.includes(p));
+}
+
+/** Aviso cuando un cambio dejaría al portal sin administrador activo (409 `LAST_ADMIN_REQUIRED`). */
+export const LAST_ADMIN_MESSAGE =
+  'Debe quedar al menos un usuario activo que pueda administrar usuarios y roles. Asigna ese acceso a otra persona antes de quitárselo a esta cuenta.';
 
 /** Etiqueta en español de cada {@link AuditAction}. */
 export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {

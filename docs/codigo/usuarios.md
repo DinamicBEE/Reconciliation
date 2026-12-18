@@ -108,8 +108,8 @@ Código: `src/app/features/user-management/data/user-management.service.ts`.
 <a id="sincronizacion-con-backend"></a>
 ## Sincronización del registro local con `GET /users`
 
-`syncFromBackend` lo dispara `UserList` al entrar; no es una fuente en vivo. El backend es la fuente
-de verdad:
+`syncFromBackend` lo disparan `UserList`, `UserDetail` (entrada directa o F5 en `/usuarios/:userId`)
+y las pantallas de roles; no es una fuente en vivo. El backend es la fuente de verdad:
 
 1. Cada registro con `backendUserId` toma de `UserSummaryDto` roles, permisos, estado,
    `emailVerified`, `lastLoginAt`, `mustChangePassword`, subsidiarias y ubicaciones.
@@ -123,15 +123,23 @@ de verdad:
 Lo que el backend no modela (avatar, 2FA, última actividad) cae a su valor por defecto. Los errores
 se ignoran: se conserva lo último conocido. `findUserByEmail` compara sin mayúsculas ni espacios.
 
+- **Id de ruta estable.** `localUserId(backendUserId)` da `u` + el id del backend con 4 dígitos
+  mínimo (`12` → `u0012`). Antes dependía del orden en que llegaban los `GET /users/{id}` en
+  paralelo, así que tras recargar `/usuarios/u0003` podía caer en otra persona.
+- **`loaded`.** Es `true` cuando respondió el primer `GET /users` (con éxito o no) y terminaron sus
+  `fetchAndInsertUser`. El detalle muestra "Cargando usuario…" hasta entonces y "no existe" solo
+  después; `leavesNoActiveAdmin` responde `false` mientras no haya cargado (la lista podría estar
+  incompleta y bloquear de más; el back igual valida).
+
 Código: `user-management.service.ts` (`syncFromBackend`, `fetchAndInsertUser`,
-`buildUserFromDetail`, `findByBackendUserId`, `findUserByEmail`).
+`buildUserFromDetail`, `localUserId`, `loaded`, `findByBackendUserId`, `findUserByEmail`).
 
 <a id="alta-de-usuario"></a>
 ## Alta de usuario y contraseña temporal
 
 `POST /users` (CU6 pasos 1-2). El backend genera `id`, roles y permisos efectivos (copia de los
-defaults de los roles) y `temporaryPassword`; el front no genera nada salvo el id local `uXXXX`
-(4 dígitos, consecutivo desde `u0001` en el orden en que llegan las cuentas).
+defaults de los roles) y `temporaryPassword`; el front no genera nada: el id de ruta `uXXXX` sale
+del id del backend (`localUserId`, ver [#sincronizacion-con-backend](#sincronizacion-con-backend)).
 
 - `roleIds` solo se respeta si quien da de alta tiene `manage_roles` (claim `permissions` del JWT,
   no por rol); si no, 403 `ROLE_ASSIGNMENT_FORBIDDEN`.
@@ -220,6 +228,31 @@ acción no aplica (mismo estado, correo ya verificado). Las de `/users/{id}` pid
 404 `USER_NOT_FOUND` aplica a todas.
 
 Código: `user-management.service.ts`, `users-api.service.ts`.
+
+<a id="ultimo-administrador"></a>
+## Último administrador activo (409 `LAST_ADMIN_REQUIRED`)
+
+Regla del back (`AdminAccessGuard`, DED 7.16 / CU6 paso 8): siempre debe quedar al menos un usuario
+**activo** (estado `ACTIVE`, sin baja) con `manage_users` **y** `manage_roles`. Si una operación lo
+rompe, responde 409 `LAST_ADMIN_REQUIRED` y no guarda nada. La validan quitar permisos o roles
+(`PATCH /users/{id}/roles`), inactivar o bloquear (`PATCH /users/{id}/status`), dar de baja
+(`DELETE /users/{id}`) y editar los permisos de un rol (`PATCH /roles/{code}`).
+
+En el front:
+
+- `isActiveAdmin` y `ADMIN_PERMISSIONS` (`user-management.model.ts`) replican la definición.
+- `UserManagementService.leavesNoActiveAdmin(userId, change)` dice si el cambio (permisos o estado
+  resultantes; `null` = baja) dejaría al portal sin administrador, mirando el resto de la lista.
+  `changeRoles`, `setStatus` y `deleteUser` lo comprueban antes de llamar y fallan con
+  `LAST_ADMIN_MESSAGE` (y `changeRoles` re-emite la selección guardada).
+- UI: en "Seguridad y acceso" el borrador que dejaría al portal sin administrador muestra el aviso y
+  deshabilita "Guardar permisos"; "Eliminar" queda deshabilitado con tooltip en el detalle y en la
+  lista; el cambio de estado avisa y no abre la confirmación.
+- `ERROR_CODE_MESSAGES` tiene el texto del 409 por si el back lo detecta antes que el front (lista
+  incompleta, otra sesión, edición de un rol).
+
+Código: `user-management.model.ts`, `user-management.service.ts` (`leavesNoActiveAdmin`),
+`user-detail.ts`, `user-list.ts`, `core/auth/auth-errors.ts`.
 
 <a id="contrato-users-api"></a>
 ## Contrato de `/users/**` tal como lo consume el front (DTOs y paginación)

@@ -136,6 +136,18 @@ nz-tabs,
   margin: 0;
 }
 
+// Aviso del último administrador, junto al botón que bloquea.
+.role-field__warning {
+  margin: 0 0 12px;
+  padding: 8px 12px;
+  font-size: 13px;
+  // Texto en foreground: el amarillo del tag no da contraste AA sobre su fondo claro.
+  color: var(--color-foreground);
+  background: var(--color-tag-warning-bg);
+  border: 1px solid var(--color-tag-warning-border);
+  border-radius: 6px;
+}
+
 // 4 columnas fijas, un grupo de permisos por columna; las sobrantes quedan vacías
 // a propósito para no tocar el grid al agregar un grupo.
 .permission-groups {
