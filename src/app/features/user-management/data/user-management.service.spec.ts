@@ -3,8 +3,8 @@ import { TestBed } from '@angular/core/testing';
 import { of } from 'rxjs';
 import { AuthService } from '../../../core/auth/auth.service';
 import { MOCK_USERS } from '../../../../testing/fixtures/users.fixture';
-import { AppUser, MANAGER_PERMISSION, RoleId } from './user-management.model';
-import { CreateUserInput, UserManagementService } from './user-management.service';
+import { AppUser, LAST_ADMIN_MESSAGE, MANAGER_PERMISSION, RoleId } from './user-management.model';
+import { CreateUserInput, UserManagementService, localUserId } from './user-management.service';
 import { NewUserResult, UsersApiService } from './users-api.service';
 
 function newUserResult(id: number, roles: RoleId[], permissions: string[]): NewUserResult {
@@ -96,5 +96,87 @@ describe('UserManagementService · candidatos a responsable', () => {
     service.createUser(input(['TESORERIA'])).subscribe((u) => (created = u));
 
     expect(service.managerCandidates()[0]).toBe(created);
+  });
+});
+
+describe('UserManagementService · último administrador y sincronización', () => {
+  let service: UserManagementService;
+  let usersApi: Record<string, ReturnType<typeof vi.fn>>;
+
+  const admin = (id: string, over: Partial<AppUser> = {}): AppUser => ({
+    ...MOCK_USERS[0],
+    id,
+    backendUserId: Number(id.slice(1)),
+    status: 'active',
+    permissions: ['manage_users', 'manage_roles', 'view_audit_log'],
+    ...over,
+  });
+
+  beforeEach(() => {
+    usersApi = {
+      listAllUsers: vi.fn(() => of([])),
+      updateUserRoles: vi.fn(),
+      changeStatus: vi.fn(),
+      deleteUser: vi.fn(),
+    };
+    TestBed.configureTestingModule({
+      providers: [
+        { provide: AuthService, useValue: { currentUser: signal(null), renewSession: vi.fn(() => of(null)) } },
+        { provide: UsersApiService, useValue: usersApi },
+      ],
+    });
+    service = TestBed.inject(UserManagementService);
+  });
+
+  // Siembra la lista como si ya hubiera terminado la sincronización.
+  function seed(users: AppUser[]): void {
+    service['usersSignal'].set(users);
+    service['listSynced'].set(true);
+  }
+
+  it('el id de ruta se deriva del id del backend', () => {
+    expect(localUserId(7)).toBe('u0007');
+    expect(localUserId(12345)).toBe('u12345');
+  });
+
+  it('loaded es false hasta que responde GET /users', () => {
+    expect(service.loaded()).toBe(false);
+    service.syncFromBackend();
+    expect(service.loaded()).toBe(true);
+  });
+
+  it('con un solo administrador activo, quitarle permisos, inactivarlo o darlo de baja deja al portal sin administrador', () => {
+    seed([admin('u0001'), admin('u0002', { status: 'inactive' })]);
+
+    expect(service.leavesNoActiveAdmin('u0001', { permissions: ['view_audit_log'] })).toBe(true);
+    expect(service.leavesNoActiveAdmin('u0001', { status: 'blocked' })).toBe(true);
+    expect(service.leavesNoActiveAdmin('u0001', null)).toBe(true);
+    expect(service.leavesNoActiveAdmin('u0001', { permissions: ['manage_users', 'manage_roles'] })).toBe(false);
+  });
+
+  it('con otro administrador activo el cambio se permite', () => {
+    seed([admin('u0001'), admin('u0002')]);
+
+    expect(service.leavesNoActiveAdmin('u0001', null)).toBe(false);
+  });
+
+  it('changeRoles no llama al backend si dejaría al portal sin administrador', () => {
+    seed([admin('u0001')]);
+
+    let error: unknown;
+    service.changeRoles('u0001', ['AUXILIAR' as RoleId], ['view_dashboard']).subscribe({ error: (e) => (error = e) });
+
+    expect(usersApi['updateUserRoles']).not.toHaveBeenCalled();
+    expect((error as Error).message).toBe(LAST_ADMIN_MESSAGE);
+  });
+
+  it('setStatus y deleteUser tampoco llaman al backend con el último administrador', () => {
+    seed([admin('u0001')]);
+
+    service.setStatus('u0001', 'inactive').subscribe({ error: () => {} });
+    service.deleteUser('u0001').subscribe({ error: () => {} });
+
+    expect(usersApi['changeStatus']).not.toHaveBeenCalled();
+    expect(usersApi['deleteUser']).not.toHaveBeenCalled();
   });
 });

@@ -1,4 +1,6 @@
-@if (notFound()) {
+@if (loadingUser()) {
+  <p class="text-muted" role="status">Cargando usuario…</p>
+} @else if (notFound()) {
   <p>
     Este usuario no existe o fue eliminado.
     <a routerLink="/usuarios">Volver a usuarios</a>
@@ -21,20 +23,18 @@
           Editar
         }
       </button>
-      <button
-        nz-button
-        nzDanger
-        type="button"
-        [disabled]="isSelf()"
-        (click)="onDeleteClick()"
+      <!-- El tooltip va en el <span>: un botón disabled no dispara hover -->
+      <span
         nz-tooltip
-        [nzTooltipTitle]="isSelf() ? 'No puedes eliminar tu propia cuenta' : null"
+        [nzTooltipTitle]="isSelf() ? 'No puedes eliminar tu propia cuenta' : isLastAdmin() ? 'Es el último administrador activo; no se puede eliminar' : null"
       >
-        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m3 0-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 7h14Z" />
-        </svg>
-        Eliminar usuario
-      </button>
+        <button nz-button nzDanger type="button" [disabled]="isSelf() || isLastAdmin()" (click)="onDeleteClick()">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M9 7V5a2 2 0 0 1 2-2h2a2 2 0 0 1 2 2v2m3 0-1 13a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 7h14Z" />
+          </svg>
+          Eliminar usuario
+        </button>
+      </span>
     </div>
 
 
@@ -801,8 +801,19 @@
                   }
                 </div>
 
+                @if (draftLeavesNoAdmin()) {
+                  <p class="role-field__warning" role="alert">{{ lastAdminMessage }}</p>
+                }
+
                 <div class="user-form__actions">
-                  <button nz-button nzType="primary" type="button" [nzLoading]="savingAccess()" [disabled]="!canEditAccess()" (click)="onSaveRolesAndPermissions()">
+                  <button
+                    nz-button
+                    nzType="primary"
+                    type="button"
+                    [nzLoading]="savingAccess()"
+                    [disabled]="!canEditAccess() || draftLeavesNoAdmin()"
+                    (click)="onSaveRolesAndPermissions()"
+                  >
                     <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                       <path stroke-linecap="round" stroke-linejoin="round" d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2Z" />
                       <path stroke-linecap="round" stroke-linejoin="round" d="M17 21v-8H7v8M7 3v5h8" />

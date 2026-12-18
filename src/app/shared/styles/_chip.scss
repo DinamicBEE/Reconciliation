@@ -23,6 +23,13 @@
     background: transparent;
   }
 
+  // Correcto (p. ej. rol con permisos): tokens fijos de tag, no siguen la paleta.
+  &--success {
+    border-color: var(--color-tag-success-border);
+    color: var(--color-tag-success-fg);
+    background: var(--color-tag-success-bg);
+  }
+
   // Aviso (p. ej. folios no recibidos): tokens fijos de tag, no siguen la paleta.
   &--warning {
     border-color: var(--color-tag-warning-border);

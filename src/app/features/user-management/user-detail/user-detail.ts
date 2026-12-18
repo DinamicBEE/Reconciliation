@@ -21,6 +21,7 @@ import {
   AppUser,
   AuditLogEntry,
   GENDER_OPTIONS,
+  LAST_ADMIN_MESSAGE,
   PermissionKey,
   PHONE_PATTERN,
   RoleId,
@@ -33,6 +34,7 @@ import { AuditLogService } from '../data/audit-log.service';
 import { UserManagementService, backendStatusToLocal, organizationIdsFromDetail } from '../data/user-management.service';
 import { AccessCatalogService } from '../../../core/auth/access-catalog.service';
 import { AccessControlService } from '../../../core/auth/access-control.service';
+import { AuthService } from '../../../core/auth/auth.service';
 import { avatarTokensFor, initialsFor } from '../../../shared/utils/avatar-color.util';
 import { StatusChip } from '../status-chip/status-chip';
 import { parseIsoDate, toIsoDate, toIsoDateOrNull } from '../../../shared/utils/iso-date.util';
@@ -89,6 +91,7 @@ export class UserDetail {
   private readonly message = inject(NzMessageService);
   private readonly modal = inject(NzModalService);
   private readonly router = inject(Router);
+  private readonly auth = inject(AuthService);
 
   protected readonly fullName = fullName;
   protected readonly statusMeta = STATUS_META;
@@ -218,8 +221,9 @@ export class UserDetail {
     };
   }
 
-  // Ningún usuario con ese `:userId` (inexistente o eliminado).
-  protected readonly notFound = computed(() => this.user() === null);
+  // Tras recargar, la lista llega con `syncFromBackend`: "no existe" solo cuando terminó.
+  protected readonly loadingUser = computed(() => !this.service.loaded() && this.user() === null);
+  protected readonly notFound = computed(() => this.service.loaded() && this.user() === null);
 
   // Pestaña "Historial" (`GET /users/{id}/audit-log`): exige `view_audit_log`.
   // Ver docs/codigo/usuarios-pantallas.md#historial-y-auditoria
@@ -318,6 +322,17 @@ export class UserDetail {
   protected readonly draftRoleIds = linkedSignal<RoleId[]>(() => [...(this.user()?.roleIds ?? [])]);
   protected readonly draftPermissions = linkedSignal<Set<PermissionKey>>(() => new Set(this.user()?.permissions ?? []));
 
+  // Regla del último administrador (409 `LAST_ADMIN_REQUIRED`). Ver docs/codigo/usuarios.md#ultimo-administrador
+  protected readonly lastAdminMessage = LAST_ADMIN_MESSAGE;
+  protected readonly draftLeavesNoAdmin = computed(() => {
+    const id = this.userId();
+    return !!id && this.service.leavesNoActiveAdmin(id, { permissions: [...this.draftPermissions()] });
+  });
+  protected readonly isLastAdmin = computed(() => {
+    const id = this.userId();
+    return !!id && this.service.leavesNoActiveAdmin(id, null);
+  });
+
   // --- Modo edición de "Información general" (ambas sub-cards; no "Seguridad y acceso") ---
   // Ver docs/codigo/usuarios-pantallas.md#detalle-edicion-y-guardado
   protected readonly isEditing = linkedSignal<boolean>(() => this.resetOnAccountChange(false));
@@ -334,6 +349,8 @@ export class UserDetail {
     });
     // Combos de "Organización" — se piden una vez por sesión.
     this.catalog.ensureLoaded();
+    // Entrada directa o F5 en `/usuarios/:userId`: la lista aún no está cargada.
+    this.service.syncFromBackend();
 
     // Sincroniza los formularios con `user()`, leído con tracking a propósito.
     // Ver docs/codigo/usuarios-pantallas.md#detalle-formularios
@@ -532,6 +549,10 @@ export class UserDetail {
     const user = this.user();
     if (!user) return;
 
+    if (this.service.leavesNoActiveAdmin(user.id, { status: next })) {
+      this.message.warning(LAST_ADMIN_MESSAGE, { nzDuration: 6000 });
+      return;
+    }
     const label = STATUS_META[next].label;
     this.modal.confirm({
       nzTitle: 'Cambiar estado',
@@ -585,22 +606,42 @@ export class UserDetail {
     this.message.error(text);
   }
 
+  // `POST /users/{id}/close-sessions` revoca todos los refresh tokens, también los de esta sesión si es la propia.
+  // Ver docs/codigo/usuarios-pantallas.md#detalle-seguridad-y-acceso
   protected onCloseSessionsClick(): void {
-    const id = this.userId();
-    if (!id) return;
+    const user = this.user();
+    if (!user) return;
+    const self = this.isSelf();
 
-    // `POST /users/{id}/close-sessions`: el access token ya emitido vive hasta 15 min.
-    this.closingSessions.set(true);
-    this.service.closeSessions(id).subscribe({
-      next: (updated) => {
-        this.closingSessions.set(false);
-        this.message.success('Sesiones activas cerradas.');
-        if (updated.backendUserId) this.refreshBackendDetail();
-      },
-      error: (err: unknown) => {
-        this.closingSessions.set(false);
-        this.showMutationError(err);
-      },
+    this.modal.confirm({
+      nzTitle: self ? '¿Cerrar todas tus sesiones?' : 'Cerrar sesiones',
+      nzContent: self
+        ? 'Se cerrarán todas tus sesiones activas, <b>incluida esta</b>: volverás a la pantalla de inicio de sesión.'
+        : `¿Cerrar las ${user.activeSessions} sesiones activas de <b>${fullName(user)}</b>? Tendrá que volver a iniciar sesión en cuanto venza su acceso actual (hasta 15 minutos).`,
+      nzOkText: 'Cerrar sesiones',
+      nzOkDanger: true,
+      nzAutofocus: 'cancel',
+      nzOnOk: () =>
+        new Promise<void>((resolve, reject) => {
+          this.closingSessions.set(true);
+          this.service.closeSessions(user.id).subscribe({
+            next: (updated) => {
+              this.closingSessions.set(false);
+              resolve();
+              if (self) {
+                this.auth.invalidateSession('sessions_closed');
+                return;
+              }
+              this.message.success('Sesiones activas cerradas.');
+              if (updated.backendUserId) this.refreshBackendDetail();
+            },
+            error: (err: unknown) => {
+              this.closingSessions.set(false);
+              this.showMutationError(err);
+              reject();
+            },
+          });
+        }),
     });
   }
 

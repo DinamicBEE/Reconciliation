@@ -106,6 +106,7 @@ describe('UserList · guía', () => {
             roleFilter: signal('all'),
             statusFilter: signal('all'),
             currentAppUser: signal(null),
+            leavesNoActiveAdmin: () => false,
           },
         },
         {

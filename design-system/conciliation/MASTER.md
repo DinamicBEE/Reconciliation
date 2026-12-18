@@ -3346,12 +3346,11 @@ con breadcrumb, también cabe en 72px.
 4. **Drawer "Integración con NetSuite"**: `.info-fields` (Cash Sale, contabilizada, código, tipo) y el
    mensaje en un bloque `--color-muted` de radio 8px. Un valor que debe leerse completo (el tipo de error)
    usa `.sale-drawer__wrap` en vez del `ellipsis` de `.info-field__value`.
-5. **"Capturas del día"**: botón de barra (icono de portapapeles + label) que abre un drawer al **60%**:
-   tienda y día (label 13px semibold + control), `nz-spin` "Consultando capturas…" en cada consulta
-   (con `aria-busy` y un `role="status"`), "No hay capturas el día dd/MM/yyyy" sin datos, un aviso ámbar con borde izquierdo de 4px (tokens
-   `--color-tag-warning-*`) y una `nz-table` `small` con filas expandibles (`nzExpand`). La serie de
-   folios va en un componente aparte (`FolioRanges`): **un `<thead>` dentro del contenido de `nz-table` se
-   toma como encabezado de la tabla externa** — gotcha encontrado al verificar.
+5. **Folios por día en la Bitácora de captura** (sustituye al drawer "Capturas del día", retirado del
+   Dashboard el 17-Dic-2026): "Folios" solo con lo recibido (`.cell-list` por serie: `.cell-title` prefijo
+   y tipo + `.cell-subtitle` rango y recibidos, sin partir línea) y "Folios faltantes" con un `nz-tag`
+   `warning` «N faltantes» y, por serie, los rangos en `--color-tag-warning-fg` (3 visibles + «y N más» con
+   tooltip); «Ninguno» con 0 y "—" con `null`. Ver `docs/codigo/ventas.md#servicio-de-folios`.
 6. **`.chip--warning`** (`_chip.scss`): variante de aviso del chip de solo lectura con los tokens fijos de
    tag (folios no recibidos > 0).
 7. **Descripción del rol**: `textarea` junto al nombre con contador "N / 300" y `field-sizing: content`

@@ -122,6 +122,9 @@ Código: `src/app/core/auth/auth.service.ts`,
   - `idle_timeout`: lo detecta `POST /auth/refresh` (401 `SESSION_IDLE_TIMEOUT`).
   - `invalid_token`: un 401 en cualquier otra llamada autenticada (token revocado, reloj
     desincronizado), ver `authTokenInterceptor`.
+  - `sessions_closed`: la persona usó "Cerrar sesiones" en su propio detalle. El back revocó también
+    el refresh token de esta sesión, así que el front la cierra en el acto en lugar de esperar a que
+    falle el siguiente refresh (hasta 15 min).
 - El `effect()` de `App` observa `sessionEndReason` y navega a `/login`, porque los guards solo
   actúan al navegar y la pantalla actual quedaría abierta sin sesión. Vive en `App` y no en
   `Shell` para cubrir también `/cambiar-password`.

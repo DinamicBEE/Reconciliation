@@ -1,4 +1,5 @@
 @use '../../../../shared/styles/data-table';
+@use '../../../../shared/styles/chip';
 
 .role-create {
   display: flex;
@@ -8,9 +9,11 @@
 
 // --- Barra superior: nombre + contador + crear ------------------------------
 .role-create__bar {
+  // Alto de la etiqueta + gap: chip y botón se centran con el input (32px), no con la etiqueta.
+  --field-offset: 26px;
+
   display: flex;
-  flex-wrap: wrap;
-  align-items: flex-end;
+  align-items: flex-start;
   gap: 16px 24px;
   padding: 20px 24px;
 }
@@ -26,7 +29,7 @@
 .role-create__label {
   font-size: 13px;
   font-weight: 600;
-  color: var(--color-muted-foreground);
+  color: var(--color-foreground);
 }
 
 .role-create__error {
@@ -39,24 +42,30 @@
 }
 
 .role-create__counter {
-  display: inline-flex;
-  align-items: baseline;
-  gap: 8px;
-  padding: 4px 14px;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  background: var(--color-muted);
+  flex-shrink: 0;
+  margin-top: calc(var(--field-offset) + 5px);
 }
 
-.role-create__counter-value {
-  font-size: 20px;
-  font-weight: 600;
-  color: var(--color-primary);
+// 120 × 40 con icono y texto centrados.
+.role-create__save.ant-btn {
+  flex-shrink: 0;
+  min-width: 120px;
+  height: 40px;
+  margin-top: calc(var(--field-offset) - 4px);
+  padding: 0 16px;
+  justify-content: center;
 }
 
-.role-create__counter-label {
-  font-size: 13px;
-  color: var(--color-foreground);
+// Deshabilitado en el secundario de la paleta (no gris); la opacidad marca que no responde.
+.role-create__save.ant-btn[disabled],
+.role-create__save.ant-btn[disabled]:hover,
+.role-create__save.ant-btn[disabled]:focus,
+.role-create__save.ant-btn[disabled]:active {
+  background: var(--color-secondary) !important;
+  border-color: var(--color-secondary) !important;
+  color: var(--color-on-secondary) !important;
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
 .role-create__state {
@@ -169,17 +178,37 @@
   border-radius: 8px;
   overflow: hidden;
 
-  li {
-    display: flex;
-    justify-content: space-between;
-    gap: 16px;
-    padding: 6px 12px;
+  > li {
+    padding: 8px 12px;
     border-bottom: 1px solid var(--color-border);
 
     &:last-child {
       border-bottom: 0;
     }
   }
+}
+
+.role-confirm__module {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  font-weight: 600;
+}
+
+.role-confirm__permissions {
+  margin: 4px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  font-weight: 400;
+
+  li + li {
+    margin-top: 2px;
+  }
+}
+
+.role-confirm__code {
+  font-size: 11px;
+  color: var(--color-muted-foreground);
 }
 
 .role-create__code,
@@ -191,8 +220,24 @@
   flex-basis: 320px;
 }
 
+// Caja del textarea: el contador se posiciona sobre su esquina inferior derecha.
+.role-create__description-box {
+  position: relative;
+  display: block;
+
+  .role-create__counter-hint {
+    position: absolute;
+    right: 12px;
+    bottom: 6px;
+    pointer-events: none;
+    line-height: 1;
+  }
+}
+
 // Crece con el texto; sin `field-sizing` (mejora progresiva) queda en 2 líneas con scroll.
+// `padding-bottom` deja libre la línea del contador.
 .role-create__description {
+  padding-bottom: 22px;
   field-sizing: content;
   width: 100%;
   height: auto;

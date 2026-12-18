@@ -47,7 +47,7 @@
       <nz-alert class="log-viewer__alert" nzType="error" nzShowIcon [nzMessage]="message" [nzAction]="retryTpl" />
     }
 
-    <!-- Declarado por el facturador contra capturado, por ubicación y día -->
+    <!-- Captura y folios por ubicación y día -->
     <div class="table-bleed" role="region" aria-label="Bitácora de captura" tabindex="0">
       <nz-table
         #tbl
@@ -61,13 +61,15 @@
           <tr>
             <th>Ubicación y día</th>
             <th class="text-center" style="width: 90px">Corridas</th>
-            <th class="text-right">Declarados</th>
             <th class="text-right">Capturados</th>
-            <th class="text-right">Diferencia</th>
+            <th class="text-right">
+              <span class="th-hint" tabindex="0" nz-tooltip nzTooltipTitle="Documentos que declara Facturiza menos los capturados">Diferencia</span>
+            </th>
             <th class="text-center" style="width: 110px">Problemas</th>
             <th class="text-center" style="width: 130px">Estado</th>
             <th class="col-truncate" style="--col-max-width: 260px">Última corrida</th>
-            <th style="width: 150px"><span class="visually-hidden">Acciones</span></th>
+            <th style="min-width: 240px">Folios</th>
+            <th style="min-width: 220px">Folios faltantes</th>
           </tr>
         </thead>
         <tbody>
@@ -80,7 +82,6 @@
               <td class="cell-indicator">
                 <span class="chip font-mono">{{ row.runCount }}</span>
               </td>
-              <td class="text-right font-mono">{{ row.declaredCount ?? '—' }}</td>
               <td class="text-right font-mono">
                 <span class="cell-title">{{ row.capturedCount }}</span>
                 <span class="cell-subtitle">{{ row.capturedAmount | money }}</span>
@@ -98,14 +99,50 @@
                   <span class="cell-subtitle">{{ row.lastError }}</span>
                 }
               </td>
+              <!-- Servicio de folios (guía de integración 7.5): un rango por serie, unificado por día -->
               <td>
-                <button nz-button nzSize="small" type="button" (click)="openHistory(row)">
-                  <svg aria-hidden="true" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2">
-                    <path stroke-linecap="round" stroke-linejoin="round" d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12Z" />
-                    <circle cx="12" cy="12" r="3" />
-                  </svg>
-                  Ver capturas
-                </button>
+                @if (row.folioRanges.length) {
+                  <ul class="cell-list folio-list">
+                    @for (range of row.folioRanges; track range.prefix + range.docType) {
+                      <li>
+                        <span class="cell-title font-mono">{{ range.prefix }} · {{ docTypeLabel(range.docType) }}</span>
+                        <span class="cell-subtitle font-mono">
+                          {{ range.folioMin }}@if (range.folioMax !== range.folioMin) {–{{ range.folioMax }}} · {{ range.receivedCount }}
+                          {{ range.receivedCount === 1 ? 'recibido' : 'recibidos' }}
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                } @else {
+                  <span class="text-muted">—</span>
+                }
+              </td>
+              <!-- Faltantes (FOLIO_GAP): aviso para SoftLogic, no un error -->
+              <td>
+                @if (row.notReceivedFolios === null) {
+                  <span class="text-muted" tabindex="0" nz-tooltip nzTooltipTitle="Sin lectura completa del día">—</span>
+                } @else if (row.notReceivedFolios === 0) {
+                  <span class="text-muted">Ninguno</span>
+                } @else {
+                  <nz-tag nzColor="warning" class="folio-gap__tag">
+                    {{ row.notReceivedFolios }} {{ row.notReceivedFolios === 1 ? 'faltante' : 'faltantes' }}
+                  </nz-tag>
+                  <ul class="cell-list folio-list">
+                    @for (gap of missingSeries(row); track gap.key) {
+                      <li>
+                        <span class="cell-title font-mono">{{ gap.label }}</span>
+                        <span class="folio-gap__ranges font-mono">
+                          {{ gap.shown }}
+                          @if (gap.rest.length) {
+                            <span class="folio-gap__more" tabindex="0" nz-tooltip [nzTooltipTitle]="gap.all">
+                              y {{ gap.rest.length }} más<span class="visually-hidden">: {{ gap.rest.join(', ') }}</span>
+                            </span>
+                          }
+                        </span>
+                      </li>
+                    }
+                  </ul>
+                }
               </td>
             </tr>
           }
@@ -127,5 +164,3 @@
     Reintentar
   </button>
 </ng-template>
-
-<app-capture-history [(open)]="historyOpen" [initialStoreId]="historyStoreId()" [initialDate]="historyDate()" />

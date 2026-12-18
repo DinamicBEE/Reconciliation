@@ -34,7 +34,6 @@ import { SalesCatalogService } from './data/sales-catalog.service';
 import { CaptureJobService } from './data/capture-job.service';
 import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { CaptureJobCard } from './capture-job-card/capture-job-card';
-import { CaptureHistory } from './capture-history/capture-history';
 
 /**
  * "Resumen de venta": tabla de `GET /sales` con filtros, exportación y "Reprocesar" por rango.
@@ -61,7 +60,6 @@ import { CaptureHistory } from './capture-history/capture-history';
     IntegrationStatusTag,
     ReprocessModal,
     CaptureJobCard,
-    CaptureHistory,
   ],
   providers: [SalesDashboardService],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -221,18 +219,6 @@ export class SalesDashboard {
   protected openReprocess(): void {
     // Defensa en profundidad: el botón ya se oculta sin `capture_sales`.
     if (this.access.canReprocessSales()) this.reprocessOpen.set(true);
-  }
-
-  // "Capturas del día" abre con la tienda filtrada y el último día del rango (o ayer).
-  protected readonly historyOpen = signal(false);
-  protected readonly historyDate = signal<Date | null>(null);
-
-  protected openCaptureHistory(): void {
-    const range = this.service.dateRange();
-    const yesterday = new Date();
-    yesterday.setDate(yesterday.getDate() - 1);
-    this.historyDate.set(range ? range[1] : yesterday);
-    this.historyOpen.set(true);
   }
 
   protected reprocessStoreId(): number | null {

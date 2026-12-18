@@ -32,7 +32,15 @@ function summary(ubicacionId: number, businessDate: string, overrides: Partial<C
     capturedCount: 20,
     capturedAmount: 2000,
     difference: 0,
+    sentCount: 20,
+    sentAmount: 2000,
+    accountedCount: 20,
+    accountedAmount: 2000,
+    netsuite: { pending: 0, inProcess: 0, posted: 20, postedWithWarning: 0, failed: 0, excluded: 0 },
+    gaps: [],
     openIssues: 0,
+    notReceivedFolios: 0,
+    folioRanges: [],
     ...overrides,
   };
 }
@@ -40,7 +48,17 @@ function summary(ubicacionId: number, businessDate: string, overrides: Partial<C
 const DAYS = [
   summary(7, '2026-10-19'),
   summary(7, '2026-10-20', { lastStatus: 'ERROR', lastError: 'Facturiza no respondió a tiempo', difference: 3, openIssues: 2 }),
-  summary(8, '2026-10-20', { lastStatus: 'INCOMPLETE', declaredCount: null, difference: null }),
+  summary(8, '2026-10-20', {
+    lastStatus: 'INCOMPLETE',
+    declaredCount: null,
+    difference: null,
+    gaps: ['FOLIO_GAP'],
+    notReceivedFolios: 12,
+    folioRanges: [
+      { prefix: 'H23E', docType: 1, folioMin: 197100, folioMax: 197480, receivedCount: 374, missingCount: 12, missingRanges: '197190-197195,197301,197355,197400-197402,197450' },
+      { prefix: 'NC', docType: 2, folioMin: 50, folioMax: 50, receivedCount: 1, missingCount: 0, missingRanges: null },
+    ],
+  }),
 ];
 
 describe('CaptureLog', () => {
@@ -135,7 +153,7 @@ describe('CaptureLog', () => {
     expect(count()).toBe('3 registros');
   });
 
-  it('nombra la tienda y pinta declarados, capturados, diferencia y estado', async () => {
+  it('nombra la tienda y pinta capturados, diferencia y estado, sin la columna Declarados', async () => {
     await respond();
 
     const texts = rows().map((row) => norm(row.textContent));
@@ -146,6 +164,8 @@ describe('CaptureLog', () => {
     expect(texts[2]).toContain('Polanco');
     expect(texts[2]).toContain('Incompleta');
     expect(texts[2]).toContain('—');
+    const headers = Array.from(el.querySelectorAll('thead th')).map((th) => norm(th.textContent));
+    expect(headers).not.toContain('Declarados');
   });
 
   it('al elegir tienda vuelve a pedir con ubicacionId', async () => {
@@ -219,18 +239,32 @@ describe('CaptureLog', () => {
     expect(count()).toBe('0 registros');
   });
 
-  it('"Ver capturas" abre las capturas del día de esa tienda', async () => {
+  it('separa lo recibido de lo faltante: "Folios" sin faltantes y "Folios faltantes" por serie', async () => {
     await respond();
 
-    Array.from(rows()[2].querySelectorAll('button'))
-      .find((b) => norm(b.textContent) === 'Ver capturas')!
-      .click();
-    await render();
+    const cells = Array.from(rows()[2].querySelectorAll('td'));
+    const folios = norm(cells.at(-2)!.textContent);
+    const gaps = cells.at(-1)!;
+    expect(folios).toContain('H23E · Factura');
+    expect(folios).toContain('197100–197480 · 374 recibidos');
+    expect(folios).toContain('NC · Nota crédito');
+    expect(folios).toContain('50 · 1 recibido');
+    expect(folios).not.toContain('Falta');
 
-    const history = httpMock.expectOne((r) => r.url === `${environment.apiUrl}/sales/captures`);
-    expect(history.request.params.get('ubicacionId')).toBe('8');
-    expect(history.request.params.get('date')).toBe('2026-10-20');
-    history.flush([]);
-    await fixture.whenStable();
+    expect(norm(gaps.querySelector('nz-tag')?.textContent)).toBe('12 faltantes');
+    expect(norm(gaps.textContent)).toContain('H23E · Factura 197190-197195, 197301, 197355 y 2 más');
+    expect(norm(gaps.querySelector('.visually-hidden')?.textContent)).toBe(': 197400-197402, 197450');
+    expect(norm(gaps.textContent)).not.toContain('NC · Nota crédito');
+    expect(el.textContent).not.toContain('Ver capturas');
+  });
+
+  it('"Ninguno" con 0 faltantes y "—" sin lectura completa del día, nunca "0"', async () => {
+    await respond([summary(7, '2026-10-20'), summary(7, '2026-10-19', { notReceivedFolios: null })]);
+
+    expect(norm(Array.from(rows()[0].querySelectorAll('td')).at(-1)!.textContent)).toBe('Ninguno');
+    const cells = rows()[1].querySelectorAll('td');
+    expect(norm(cells[cells.length - 1].textContent)).toBe('—');
+    expect(norm(cells[cells.length - 2].textContent)).toBe('—');
+    expect(rows()[1].querySelector('nz-tag.folio-gap__tag')).toBeNull();
   });
 });

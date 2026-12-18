@@ -6,25 +6,31 @@
       nz-tooltip
       [nzTooltipTitle]="
         assignedUsers().length
-          ? 'No se puede eliminar: ' + assignedUsers().length + (assignedUsers().length === 1 ? ' usuario tiene' : ' usuarios tienen') + ' este rol asignado'
+          ? 'No se puede eliminar: ' +
+            assignedUsers().length +
+            (assignedUsers().length === 1 ? ' usuario tiene' : ' usuarios tienen') +
+            ' este rol asignado'
           : ''
       "
     >
       <button nz-button nzDanger type="button" [disabled]="!canDelete()" (click)="onDelete()">
         <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3" />
+          <path
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            d="M4 7h16M10 11v6M14 11v6M5 7l1 12a2 2 0 0 0 2 2h8a2 2 0 0 0 2-2l1-12M9 7V4h6v3"
+          />
         </svg>
         Eliminar rol
       </button>
     </span>
-
   </ng-template>
 
   <!-- Barra de nombre + crear -->
   <nz-card class="table-card" [nzBodyStyle]="{ padding: '0' }">
     <section class="role-create__bar">
       <label class="role-create__field" data-tour="role-name">
-        <span class="role-create__label">Nombre del rol</span>
+        <span class="role-create__label">Nombre del rol <span aria-hidden="true">*</span></span>
         <input
           nz-input
           type="text"
@@ -33,6 +39,7 @@
           [formControl]="nameControl"
           [nzStatus]="nameControl.invalid && nameControl.touched ? 'error' : ''"
           (keydown.enter)="onSave()"
+          required
         />
         @if (roleCode()) {
           <span class="role-create__code text-muted">
@@ -57,27 +64,44 @@
 
       <label class="role-create__field role-create__field--description" data-tour="role-description">
         <span class="role-create__label">Descripción <span class="text-muted">(opcional)</span></span>
-        <textarea
-          nz-input
-          class="role-create__description"
-          placeholder="Para qué sirve el rol y a quién se asigna"
-          [maxlength]="descriptionMaxLength"
-          [formControl]="descriptionControl"
-        ></textarea>
-        <span class="role-create__counter-hint text-muted">{{ descriptionControl.value.length }} / {{ descriptionMaxLength }}</span>
+        <!-- El contador va dentro del área del textarea, abajo a la derecha -->
+        <span class="role-create__description-box">
+          <textarea
+            nz-input
+            class="role-create__description"
+            placeholder="Para qué sirve el rol y a quién se asigna"
+            aria-describedby="role-description-count"
+            [maxlength]="descriptionMaxLength"
+            [formControl]="descriptionControl"
+          ></textarea>
+          <span id="role-description-count" class="role-create__counter-hint text-muted">
+            {{ descriptionControl.value.length }} / {{ descriptionMaxLength }}
+          </span>
+        </span>
       </label>
 
       <span class="role-create__spacer"></span>
 
-      <div class="role-create__counter" aria-live="polite" data-tour="role-counter">
-        <span class="role-create__counter-value font-mono">{{ selectedCount() }}</span>
-        <span class="role-create__counter-label">
-          {{ selectedCount() === 1 ? 'permiso asignado' : 'permisos asignados' }}
-          <span class="text-muted">de {{ totalPermissions() }}</span>
-        </span>
-      </div>
+      <span
+        class="chip role-create__counter"
+        [class.chip--warning]="selectedCount() === 0"
+        [class.chip--success]="selectedCount() > 0"
+        aria-live="polite"
+        data-tour="role-counter"
+      >
+        {{ selectedCount() }} {{ selectedCount() === 1 ? 'permiso' : 'permisos' }}
+      </span>
 
-      <button nz-button nzType="primary" type="button" data-tour="role-save" [disabled]="!canSave()" [nzLoading]="saving()" (click)="onSave()">
+      <button
+        nz-button
+        nzType="primary"
+        type="button"
+        class="role-create__save"
+        data-tour="role-save"
+        [disabled]="!canSave()"
+        [nzLoading]="saving()"
+        (click)="onSave()"
+      >
         @if (isEdit()) {
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M5 13l4 4L19 7" />
@@ -124,34 +148,32 @@
             <table class="permission-table">
               <thead>
                 <tr>
-                  <th class="permission-table__label">Código</th>
-                  <th class="permission-table__label">Descripción</th>
                   <th class="permission-table__check" [attr.data-tour]="first ? 'role-module-all' : null">
                     <label
                       nz-checkbox
+                      nz-tooltip
+                      nzTooltipTitle="Selecciona o deselecciona todos los permisos de esta tabla"
                       [nzChecked]="mod.selectedCount === mod.items.length"
                       [nzIndeterminate]="mod.selectedCount > 0 && mod.selectedCount < mod.items.length"
                       (nzCheckedChange)="toggleModule(mod, $event)"
                     >
-                      <span class="visually-hidden">Seleccionar todos los permisos de {{ mod.module }}</span>
+                      <span class="visually-hidden">Seleccionar o deseleccionar todos los permisos de {{ mod.module }}</span>
                     </label>
                   </th>
+                  <th class="permission-table__label">Código</th>
+                  <th class="permission-table__label">Descripción</th>
                 </tr>
               </thead>
               <tbody>
                 @for (perm of mod.items; track perm.key) {
                   <tr>
-                    <td class="permission-table__label permission-table__code font-mono">{{ perm.key }}</td>
-                    <td class="permission-table__label">{{ perm.label }}</td>
                     <td class="permission-table__check">
-                      <label
-                        nz-checkbox
-                        [nzChecked]="isSelected(perm.key)"
-                        (nzCheckedChange)="toggle(perm.key, $event)"
-                      >
+                      <label nz-checkbox [nzChecked]="isSelected(perm.key)" (nzCheckedChange)="toggle(perm.key, $event)">
                         <span class="visually-hidden">{{ perm.label }}</span>
                       </label>
                     </td>
+                    <td class="permission-table__label permission-table__code font-mono">{{ perm.key }}</td>
+                    <td class="permission-table__label">{{ perm.label }}</td>
                   </tr>
                 }
               </tbody>
@@ -182,8 +204,18 @@
       <ul class="role-confirm__list">
         @for (mod of summary(); track mod.module) {
           <li>
-            <span>{{ mod.module }}</span>
-            <span class="font-mono">{{ mod.selectedCount }} {{ mod.selectedCount === 1 ? 'permiso' : 'permisos' }}</span>
+            <div class="role-confirm__module">
+              <span>{{ mod.module }}</span>
+              <span class="font-mono">{{ mod.selectedCount }} {{ mod.selectedCount === 1 ? 'permiso' : 'permisos' }}</span>
+            </div>
+            <!-- Permisos marcados del módulo -->
+            <ul class="role-confirm__permissions">
+              @for (perm of mod.selectedItems; track perm.key) {
+                <li>
+                  {{ perm.label }} <span class="role-confirm__code font-mono">{{ perm.key }}</span>
+                </li>
+              }
+            </ul>
           </li>
         }
       </ul>
@@ -200,8 +232,8 @@
         <p class="role-confirm__impact">
           @if (assignedUsers().length) {
             El cambio se aplica también a las <strong>{{ assignedUsers().length }}</strong>
-            {{ assignedUsers().length === 1 ? 'persona que tiene' : 'personas que tienen' }} este rol (salvo permisos que
-            les dé otro rol o que tengan asignados de forma directa).
+            {{ assignedUsers().length === 1 ? 'persona que tiene' : 'personas que tienen' }} este rol (salvo permisos que les dé otro rol o
+            que tengan asignados de forma directa).
           } @else {
             Ninguna persona tiene este rol asignado.
           }
