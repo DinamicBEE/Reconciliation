@@ -92,6 +92,42 @@
   font-size: 15px;
 }
 
+// Productos y Pagos: el texto parte línea y los importes no. Sin `nzScroll`, que congela los anchos.
+// @see docs/codigo/ventas.md#tablas-del-drawer
+.sale-drawer__table ::ng-deep {
+  .ant-table-content {
+    overflow-x: auto;
+  }
+
+  .ant-table-thead > tr > th,
+  .ant-table-tbody > tr > td {
+    padding-inline: 4px;
+    font-size: 13px;
+  }
+
+  .ant-table-tbody > tr > td.text-right {
+    white-space: nowrap;
+  }
+}
+
+// El signo no se separa de su importe.
+.sale-drawer__signed {
+  white-space: nowrap;
+}
+
+.sale-drawer__copy {
+  flex: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
 // MASTER.md "`.sale-drawer__row`: 2 secciones en la misma fila"
 .sale-drawer__row {
   display: grid;

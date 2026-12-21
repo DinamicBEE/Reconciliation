@@ -106,6 +106,20 @@ Código: `src/app/features/sales-dashboard/sales-dashboard.*`, `data/sales-dashb
 Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashboard.service.ts`,
 `data/sale-detail.util.ts`.
 
+<a id="tablas-del-drawer"></a>
+### Tablas, CUFE y signos en el Drawer (QA 10-Dic D5, D6, D8, D11–D13)
+
+- Productos y Pagos (`.sale-drawer__table`) van **sin `nzScroll`**: con él, ng-zorro mide las columnas
+  al abrir y les fija el ancho, así que al cambiar el zoom o la ventana no se reajustan y aparece scroll
+  horizontal. El texto parte línea y los importes no; `overflow-x: auto` queda como último recurso.
+- Productos: "Impuesto línea" es el de la línea completa, no el unitario; "Subtotal" es sin impuesto. En
+  Pagos, "Importe" sigue siendo lo cobrado, con impuesto y propina.
+- Descuentos y propinas: el back manda los importes en positivo; el signo sale de `kind` (`DISCOUNT` "−",
+  cualquier otro "+").
+- "Total" también está en el resumen: el del desglose y, mientras llega el detalle, el de la fila.
+- "Copiar" (CUFE) copia el valor completo. El botón dice "Copiado" 2 s y un `role="status"` fuera del
+  botón lo anuncia; si el navegador lo impide, avisa con un mensaje de error.
+
 <a id="integracion-netsuite"></a>
 ## Estado de integración con NetSuite (CU7 pasos 2 y 5)
 

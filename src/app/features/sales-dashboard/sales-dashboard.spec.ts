@@ -191,7 +191,7 @@ describe('SalesDashboard', () => {
   let permissions: WritableSignal<PermissionKey[]>;
   let salesCatalog: { ensureLoaded: ReturnType<typeof vi.fn>; integrationLoading: WritableSignal<boolean> };
   let captureJobs: ReturnType<typeof createCaptureJobsStub>;
-  let message: { info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  let message: { info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let salesApi: Partial<SalesApiService>;
 
   async function setup(granted: PermissionKey[] = ['view_dashboard'], country: CountryProfile = ACTIVE_COUNTRY) {
@@ -199,7 +199,7 @@ describe('SalesDashboard', () => {
     permissions = signal(granted);
     salesCatalog = { ensureLoaded: vi.fn(), integrationLoading: signal(false) };
     captureJobs = createCaptureJobsStub();
-    message = { info: vi.fn(), create: vi.fn() };
+    message = { info: vi.fn(), create: vi.fn(), error: vi.fn() };
     salesApi = {};
 
     TestBed.configureTestingModule({
@@ -493,7 +493,7 @@ describe('SalesDashboard', () => {
           norm(f.querySelector('.info-field__value')?.textContent),
         ]),
       );
-    // Sin el placeholder ni la fila de medición que agrega `nzScroll` (celdas vacías).
+    // Sin el placeholder de la tabla vacía.
     const tableRowsOf = (heading: string) =>
       Array.from(section(heading)!.querySelectorAll('tbody tr'))
         .filter((tr) => !tr.classList.contains('ant-table-placeholder'))
@@ -521,6 +521,17 @@ describe('SalesDashboard', () => {
         'Impuestos',
         'Importes',
       ]);
+    });
+
+    it('el resumen muestra el total: el del detalle y, mientras llega, el de la fila', async () => {
+      const row = sale(7);
+      await open(null, row);
+      expect(fields('Resumen de la venta')['Total']).toBe(money(row.total));
+
+      const detail = saleDetail();
+      service.saleDetail.set(detail);
+      await render();
+      expect(fields('Resumen de la venta')['Total']).toBe(money(detail.breakdown!.total));
     });
 
     describe('Contabilización', () => {
@@ -764,6 +775,48 @@ describe('SalesDashboard', () => {
         expect(section('Comprobante fiscal')!.querySelector('.sale-drawer__cufe')!.getAttribute('title')).toBe('cufe-abc-123');
       });
 
+      describe('copiar CUFE', () => {
+        const copyButton = () => section('Comprobante fiscal')!.querySelector<HTMLButtonElement>('.sale-drawer__copy');
+        const status = () => norm(section('Comprobante fiscal')!.querySelector('[role="status"]')?.textContent);
+        const clickCopy = async (writeText: () => Promise<void>) => {
+          const spy = vi.fn(writeText);
+          vi.stubGlobal('navigator', { clipboard: { writeText: spy } });
+          copyButton()!.click();
+          await Promise.resolve();
+          await render();
+          return spy;
+        };
+
+        afterEach(() => vi.unstubAllGlobals());
+
+        it('copia el valor completo y lo confirma en el botón y al lector de pantalla', async () => {
+          await open();
+          expect(norm(copyButton()!.textContent)).toBe('Copiar CUFE');
+
+          const spy = await clickCopy(() => Promise.resolve());
+
+          expect(spy).toHaveBeenCalledWith('cufe-abc-123');
+          expect(norm(copyButton()!.textContent)).toBe('Copiado CUFE');
+          expect(status()).toBe('CUFE copiado');
+        });
+
+        it('si el navegador lo impide, avisa del fallo', async () => {
+          await open();
+
+          await clickCopy(() => Promise.reject(new Error('denegado')));
+
+          expect(norm(copyButton()!.textContent)).toBe('Copiar CUFE');
+          expect(status()).toBe('No se pudo copiar el CUFE');
+          expect(message.error).toHaveBeenCalledOnce();
+        });
+
+        it('sin CUFE no hay botón', async () => {
+          await open(saleDetail({ fiscal: { ...saleDetail().fiscal!, cufe: null } }));
+
+          expect(copyButton()).toBeNull();
+        });
+      });
+
       it('sin datos fiscales muestra "—" en cada campo', async () => {
         await open(
           saleDetail({
@@ -803,6 +856,13 @@ describe('SalesDashboard', () => {
         ]);
       });
 
+      it('los encabezados distinguen el impuesto de la línea y el subtotal sin impuesto', async () => {
+        await open();
+
+        const headers = Array.from(section('Productos')!.querySelectorAll('thead th')).map((th) => norm(th.textContent));
+        expect(headers).toEqual(['Producto', 'Cantidad', 'Precio unitario', 'Impuesto línea', 'Subtotal']);
+      });
+
       it('sin líneas capturadas muestra el aviso', async () => {
         await open(saleDetail({ lines: [] }));
 
@@ -833,8 +893,8 @@ describe('SalesDashboard', () => {
         await open();
 
         expect(tableRowsOf('Descuentos y propinas')).toEqual([
-          ['Descuento', 'Cliente frecuente', `${formatNumber(10, ACTIVE_COUNTRY.locale, '1.0-2')} %`, money(5)],
-          ['Propina / recargo', '—', '—', money(7)],
+          ['Descuento', 'Cliente frecuente', `${formatNumber(10, ACTIVE_COUNTRY.locale, '1.0-2')} %`, `− ${money(5)}`],
+          ['Propina / recargo', '—', '—', `+ ${money(7)}`],
         ]);
       });
 
