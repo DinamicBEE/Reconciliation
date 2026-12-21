@@ -243,8 +243,15 @@ Código: `src/app/features/sales-dashboard/data/sales-catalog.service.ts`.
   permiso el botón no se muestra; `openReprocess()` repite la comprobación.
 - El botón abre `ReprocessModal`, precargado con el rango y la ubicación de los filtros. "Todas las
   ubicaciones" manda las de la empresa que tiene la sesión; la relación ubicación → empresa sale de
-  `GET /catalogs/ubicaciones` (`OrganizationCatalogService`). El modal muestra cuántas capturas son
+  `GET /catalogs/ubicaciones` (`OrganizationCatalogService`). El modal muestra cuántas consultas son
   (ubicaciones × días); el back acepta hasta 5000 por carga.
+- <a id="unidades-del-reproceso"></a>**Unidades.** El back cuenta "capturas" (una por ubicación y día) y "documentos". En pantalla,
+  `captureUnits` las nombra según el alcance: un solo día → "3 de 8 ubicaciones"; una sola ubicación →
+  "3 de 7 días"; varios de ambos → "5 de 24 consultas (8 ubicaciones × 3 días)", porque el back no dice
+  cuántas ubicaciones completas van. Los documentos se llaman "ventas" e incluyen notas crédito.
+- La descripción del modal no dice "no modifica las existentes": al reprocesar, `SaleWriterServiceImp.backfill`
+  completa datos que falten en ventas ya guardadas (CUFE, voucher, cliente…). Un folio con contenido
+  distinto no se sobrescribe.
 - `POST /sales/capture/jobs` responde 202 al instante con el `jobId`. `CaptureJobService` (en `root`,
   para que siga al cambiar de pantalla) consulta `GET /sales/capture/jobs/{jobId}` cada 2 s
   (`timer` + `takeWhile(..., true)`) hasta que deja de estar en `RUNNING`. El `jobId` vive en
@@ -257,7 +264,7 @@ Código: `src/app/features/sales-dashboard/data/sales-catalog.service.ts`.
   - mientras corre, muestra un `<progress>` nativo (`capturesDone` de `capturesTotal`; sin total
     queda indeterminado) con su conteo;
   - al terminar, muestra el resumen en un `role="status"` siempre presente en el DOM, y las
-    capturas con problemas (ubicación, día y motivo) en un `<details>`.
+    consultas con problemas (ubicación, día y motivo) en un `<details>`.
   - Estilo mínimo del `<progress>` (`accent-color`, ancho): `background` o `border-radius`
     apagarían el estilo de la plataforma.
 - Si la carga trajo documentos nuevos, `newSalesTick` sube y la pantalla recarga la tabla.

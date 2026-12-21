@@ -200,7 +200,7 @@ describe('CaptureJobService', () => {
       expect(service.newSalesTick()).toBe(1);
       expect(message.create).toHaveBeenCalledExactlyOnceWith(
         'success',
-        'El reproceso terminó correctamente. 5 documentos recibidos: 3 nuevos, 2 ya existían.',
+        'El reproceso terminó correctamente. 5 ventas recibidas: 3 nuevas, 2 ya existían.',
         { nzDuration: 4500 },
       );
       expect(stored()).toBeNull();
@@ -223,7 +223,7 @@ describe('CaptureJobService', () => {
       service.start(REQUEST, SCOPE).subscribe();
       vi.advanceTimersByTime(CAPTURE_JOB_POLL_MS);
 
-      expect(message.create).toHaveBeenCalledWith('warning', expect.stringContaining('1 captura con problemas'), { nzDuration: 8000 });
+      expect(message.create).toHaveBeenCalledWith('warning', expect.stringContaining('1 consulta con problemas'), { nzDuration: 8000 });
       expect(service.newSalesTick()).toBe(1);
     });
 

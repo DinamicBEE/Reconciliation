@@ -104,7 +104,19 @@ describe('CaptureJobCard', () => {
     });
 
     it('muestra los conteos parciales', () => {
-      expect(norm(el.querySelector('.capture-job__counts')?.textContent)).toBe('1 de 4 capturas · 2 nuevos · 1 ya existían');
+      expect(norm(el.querySelector('.capture-job__counts')?.textContent)).toBe('1 de 4 consultas (2 ubicaciones × 2 días) · 2 ventas nuevas · 1 ya existían');
+    });
+
+    it('con un solo día avanza por ubicaciones y con una sola ubicación, por días', async () => {
+      const counts = () => norm(el.querySelector('.capture-job__counts')?.textContent);
+      await show(job({ locationsRequested: 8, daysRequested: 1, capturesTotal: 8, capturesDone: 3, insertedCount: 1 }));
+      expect(counts()).toBe('3 de 8 ubicaciones · 1 venta nueva · 1 ya existían');
+
+      await show(job({ locationsRequested: 1, daysRequested: 7, capturesTotal: 7, capturesDone: 3 }));
+      expect(counts()).toContain('3 de 7 días ·');
+
+      await show(job({ locationsRequested: 400, daysRequested: 1, capturesTotal: 12400, capturesDone: 12000 }));
+      expect(counts()).toMatch(/^12[.,]000 de 12[.,]400 ubicaciones ·/);
     });
 
     it('agrega los fallidos cuando los hay', async () => {
@@ -142,11 +154,11 @@ describe('CaptureJobCard', () => {
       expect(title()).toBe('Reproceso terminado');
       expect(card()!.classList).toContain('capture-job--success');
       expect(bar()).toBeNull();
-      expect(norm(status()?.textContent)).toBe('El reproceso terminó correctamente. 5 documentos recibidos: 3 nuevos, 2 ya existían.');
+      expect(norm(status()?.textContent)).toBe('El reproceso terminó correctamente. 5 ventas recibidas: 3 nuevas, 2 ya existían.');
       expect(el.querySelector('details')).toBeNull();
     });
 
-    it('INCOMPLETE lista las capturas con problemas en un <details>', async () => {
+    it('INCOMPLETE lista las consultas con problemas en un <details>', async () => {
       const problems: CaptureJobProblem[] = [
         { ubicacionId: 7, businessDate: '2026-10-19', status: 'INCOMPLETE', errorMessage: 'Facturiza declaró 6 y llegaron 5' },
         { ubicacionId: 99, businessDate: '2026-10-20', status: 'RUNNING', errorMessage: null },
@@ -158,10 +170,10 @@ describe('CaptureJobCard', () => {
       expect(card()!.classList).toContain('capture-job--warning');
       const details = el.querySelector('details')!;
       expect(details.open).toBe(false);
-      expect(norm(details.querySelector('summary')?.textContent)).toBe('Ver 3 capturas con problemas');
+      expect(norm(details.querySelector('summary')?.textContent)).toBe('Ver 3 consultas con problemas');
       expect(Array.from(details.querySelectorAll('li')).map((li) => norm(li.textContent))).toEqual([
         'Centro · 19/10/2026: Facturiza declaró 6 y llegaron 5',
-        '#99 · 20/10/2026: ya la estaba capturando otro proceso',
+        '#99 · 20/10/2026: otro proceso ya la estaba consultando',
         'Polanco · 20/10/2026: incompleta',
       ]);
     });
@@ -173,7 +185,7 @@ describe('CaptureJobCard', () => {
 
       expect(title()).toBe('Reproceso con error');
       expect(card()!.classList).toContain('capture-job--error');
-      expect(norm(el.querySelector('summary')?.textContent)).toBe('Ver 1 captura con problemas');
+      expect(norm(el.querySelector('summary')?.textContent)).toBe('Ver 1 consulta con problemas');
     });
 
     it('"Cerrar" (icono + label) oculta la tarjeta', async () => {
