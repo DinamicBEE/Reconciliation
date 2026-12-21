@@ -120,6 +120,17 @@ Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashb
 - "Copiar" (CUFE) copia el valor completo. El botón dice "Copiado" 2 s y un `role="status"` fuera del
   botón lo anuncia; si el navegador lo impide, avisa con un mensaje de error.
 
+<a id="secciones-del-drawer"></a>
+### Secciones del Drawer
+
+- "Resumen de la venta" siempre está a la vista; las demás son `<details>` nativos. Al abrir una venta están
+  desplegadas Productos e Importes, y también Integración con NetSuite si hay un error que pide acción
+  (`saleIssue()`).
+- El título va directo en `<summary>`, sin `<h3>`: varios lectores de pantalla tratan `summary` como botón y
+  descartan el encabezado que lleve dentro.
+- "Cargando…" y "Reintentar" van fuera de las secciones para que no queden ocultos en una cerrada.
+- Los íconos de títulos y campos salen de `SaleIcon` (`sale-icon/sale-icon.ts`).
+
 <a id="integracion-netsuite"></a>
 ## Estado de integración con NetSuite (CU7 pasos 2 y 5)
 
