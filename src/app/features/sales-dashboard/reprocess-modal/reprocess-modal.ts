@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, effect, inject, input, model, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzDatePickerModule } from 'ng-zorro-antd/date-picker';
@@ -10,7 +10,7 @@ import { CatalogService } from '../../../core/services/catalog.service';
 import { OrganizationCatalogService } from '../../../core/services/organization-catalog.service';
 import { toIsoDate } from '../../../shared/utils/iso-date.util';
 import { CaptureJobService } from '../data/capture-job.service';
-import { describeCaptureJobError } from '../data/capture-result.util';
+import { captureScope, captureUnits, describeCaptureJobError } from '../data/capture-result.util';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -33,6 +33,7 @@ export class ReprocessModal {
   private readonly jobs = inject(CaptureJobService);
   private readonly message = inject(NzMessageService);
   protected readonly country = inject(COUNTRY_PROFILE);
+  private readonly locale = inject(LOCALE_ID);
 
   readonly open = model(false);
   /** Valores con que abre: los filtros de la pantalla. */
@@ -71,8 +72,15 @@ export class ReprocessModal {
     return range ? Math.round((startOfDay(range[1]) - startOfDay(range[0])) / DAY_MS) + 1 : 0;
   });
 
-  /** Ubicaciones × días: cada una es una captura en el historial. */
+  /** Ubicaciones × días: cada una es una consulta a Facturiza. */
   protected readonly captures = computed(() => this.ubicacionIds().length * this.days());
+
+  /** Alcance antes de iniciar, en la misma unidad que usa la tarjeta de avance. */
+  protected readonly scopeHint = computed(() => {
+    const scope = captureScope(this.ubicacionIds().length, this.days());
+    const total = captureUnits(this.captures(), this.ubicacionIds().length, this.days(), this.locale);
+    return `Se ${this.captures() === 1 ? 'consultará' : 'consultarán'} ${scope ? `${scope} = ` : ''}${total}.`;
+  });
 
   protected readonly canStart = computed(
     () => !this.starting() && !this.jobs.running() && this.range() !== null && this.ubicacionIds().length > 0,

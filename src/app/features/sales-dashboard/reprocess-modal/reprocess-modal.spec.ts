@@ -364,7 +364,7 @@ describe('ReprocessModal', () => {
       await fixture.whenStable();
 
       expect(cmp.captures()).toBe(6);
-      expect(norm(hint()?.textContent)).toBe('2 ubicaciones × 3 días = 6 capturas.');
+      expect(norm(hint()?.textContent)).toBe('Se consultarán 2 ubicaciones × 3 días = 6 consultas.');
     });
 
     it('usa el singular para una ubicación y un día', async () => {
@@ -373,7 +373,24 @@ describe('ReprocessModal', () => {
       cmp.onRangeChange([new Date(2026, 9, 20), new Date(2026, 9, 20)]);
       await fixture.whenStable();
 
-      expect(norm(hint()?.textContent)).toBe('1 ubicación × 1 día = 1 captura.');
+      expect(norm(hint()?.textContent)).toBe('Se consultará 1 ubicación.');
+    });
+
+    it('con un solo día cuenta ubicaciones y con una sola ubicación cuenta días', async () => {
+      cmp.onCompanyChange(1);
+      cmp.onRangeChange([new Date(2026, 9, 20), new Date(2026, 9, 20)]);
+      await fixture.whenStable();
+      expect(norm(hint()?.textContent)).toBe('Se consultarán 2 ubicaciones.');
+
+      cmp.storeId.set(12);
+      cmp.onRangeChange([new Date(2026, 9, 19), new Date(2026, 9, 21)]);
+      await fixture.whenStable();
+      expect(norm(hint()?.textContent)).toBe('Se consultarán 3 días.');
+    });
+
+    it('explica qué hace el reproceso', () => {
+      const intro = document.querySelector('.reprocess__intro');
+      expect(norm(intro?.textContent)).toContain('No duplica las que ya existen; si les faltan datos, los completa.');
     });
 
     it('sin rango no hay capturas ni aviso; la "x" del range-picker (huecos) borra el rango', async () => {

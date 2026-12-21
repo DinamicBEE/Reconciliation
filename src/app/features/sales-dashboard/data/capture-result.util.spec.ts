@@ -1,5 +1,5 @@
 import { HttpErrorResponse } from '@angular/common/http';
-import { captureJobCounts, describeCaptureJob, describeCaptureJobError } from './capture-result.util';
+import { captureJobCounts, captureScope, captureUnits, describeCaptureJob, describeCaptureJobError } from './capture-result.util';
 import { CaptureJob } from './sales-api.service';
 
 function job(overrides: Partial<CaptureJob> = {}): CaptureJob {
@@ -30,18 +30,32 @@ function httpError(status: number, error: unknown): HttpErrorResponse {
   return new HttpErrorResponse({ status, error, url: '/sales/capture/jobs' });
 }
 
+describe('captureUnits y captureScope', () => {
+  it.each([
+    [8, 8, 1, '8 ubicaciones', ''],
+    [1, 1, 1, '1 ubicación', ''],
+    [7, 1, 7, '7 días', ''],
+    [1, 1, 7, '1 día', ''],
+    [24, 8, 3, '24 consultas', '8 ubicaciones × 3 días'],
+    [1, 8, 3, '1 consulta', '8 ubicaciones × 3 días'],
+  ])('%i con %i ubicaciones y %i días es "%s"', (count, locations, days, units, scope) => {
+    expect(captureUnits(count, locations, days)).toBe(units);
+    expect(captureScope(locations, days)).toBe(scope);
+  });
+});
+
 describe('captureJobCounts', () => {
   it('resume recibidos, nuevos y existentes', () => {
-    expect(captureJobCounts(job())).toBe('5 documentos recibidos: 3 nuevos, 2 ya existían.');
+    expect(captureJobCounts(job())).toBe('5 ventas recibidas: 3 nuevas, 2 ya existían.');
   });
 
   it('agrega los fallidos cuando los hay', () => {
-    expect(captureJobCounts(job({ failedCount: 1 }))).toBe('5 documentos recibidos: 3 nuevos, 2 ya existían, 1 con error.');
+    expect(captureJobCounts(job({ failedCount: 1 }))).toBe('5 ventas recibidas: 3 nuevas, 2 ya existían, 1 con error.');
   });
 
-  it('usa el singular para un documento', () => {
+  it('usa el singular para una venta', () => {
     expect(captureJobCounts(job({ capturedCount: 1, insertedCount: 1, skippedCount: 0 }))).toBe(
-      '1 documento recibido: 1 nuevo, 0 ya existían.',
+      '1 venta recibida: 1 nueva, 0 ya existían.',
     );
   });
 });
@@ -54,11 +68,11 @@ describe('describeCaptureJob', () => {
   it('OK devuelve éxito con los conteos', () => {
     expect(describeCaptureJob(job())).toEqual({
       level: 'success',
-      text: 'El reproceso terminó correctamente. 5 documentos recibidos: 3 nuevos, 2 ya existían.',
+      text: 'El reproceso terminó correctamente. 5 ventas recibidas: 3 nuevas, 2 ya existían.',
     });
   });
 
-  it('INCOMPLETE devuelve advertencia con cuántas capturas tuvieron problemas', () => {
+  it('INCOMPLETE devuelve advertencia con cuántas consultas tuvieron problemas', () => {
     const problems = [
       { ubicacionId: 7, businessDate: '2026-10-19', status: 'INCOMPLETE' as const, errorMessage: 'Faltan 2' },
       { ubicacionId: 8, businessDate: '2026-10-20', status: 'ERROR' as const, errorMessage: null },
@@ -66,14 +80,14 @@ describe('describeCaptureJob', () => {
     const msg = describeCaptureJob(job({ status: 'INCOMPLETE', failedCount: 1, problems }))!;
     expect(msg.level).toBe('warning');
     expect(msg.text).toBe(
-      'El reproceso terminó incompleto: 2 capturas con problemas. 5 documentos recibidos: 3 nuevos, 2 ya existían, 1 con error.',
+      'El reproceso terminó incompleto: 2 consultas con problemas. 5 ventas recibidas: 3 nuevas, 2 ya existían, 1 con error.',
     );
   });
 
   it('ERROR devuelve error', () => {
     expect(describeCaptureJob(job({ status: 'ERROR', insertedCount: 0 }))).toEqual({
       level: 'error',
-      text: 'El reproceso no pudo capturar nada. Revisa el detalle de las capturas con problemas.',
+      text: 'El reproceso no pudo traer ninguna venta. Revisa el detalle de los problemas.',
     });
   });
 });

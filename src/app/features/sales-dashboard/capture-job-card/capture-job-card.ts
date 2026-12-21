@@ -1,10 +1,10 @@
-import { DecimalPipe } from '@angular/common';
-import { ChangeDetectionStrategy, Component, computed, inject } from '@angular/core';
+import { DecimalPipe, formatNumber } from '@angular/common';
+import { ChangeDetectionStrategy, Component, LOCALE_ID, computed, inject } from '@angular/core';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
 import { CatalogService } from '../../../core/services/catalog.service';
 import { CaptureJobService } from '../data/capture-job.service';
-import { describeCaptureJob } from '../data/capture-result.util';
+import { captureScope, captureUnits, describeCaptureJob } from '../data/capture-result.util';
 
 const TITLE = { RUNNING: 'Reproceso en curso', OK: 'Reproceso terminado', INCOMPLETE: 'Reproceso incompleto', ERROR: 'Reproceso con error' };
 
@@ -23,6 +23,7 @@ const TITLE = { RUNNING: 'Reproceso en curso', OK: 'Reproceso terminado', INCOMP
 export class CaptureJobCard {
   protected readonly jobs = inject(CaptureJobService);
   private readonly catalog = inject(CatalogService);
+  private readonly locale = inject(LOCALE_ID);
 
   protected readonly title = computed(() => {
     if (this.jobs.followError()) return 'Seguimiento del reproceso perdido';
@@ -43,6 +44,20 @@ export class CaptureJobCard {
     const job = this.jobs.job();
     if (this.jobs.followError()) return this.jobs.followError()!;
     return job ? (describeCaptureJob(job)?.text ?? '') : '';
+  });
+
+  /** "3 de 8 ubicaciones"; con varias ubicaciones y días, "5 de 24 consultas (8 ubicaciones × 3 días)". */
+  protected readonly progress = computed(() => {
+    const job = this.jobs.job();
+    if (!job) return '';
+    const scope = captureScope(job.locationsRequested, job.daysRequested);
+    const total = captureUnits(job.capturesTotal, job.locationsRequested, job.daysRequested, this.locale);
+    return `${formatNumber(job.capturesDone, this.locale)} de ${total}${scope ? ` (${scope})` : ''}`;
+  });
+
+  protected readonly problemsLabel = computed(() => {
+    const job = this.jobs.job();
+    return job ? captureUnits(job.problems.length, job.locationsRequested, job.daysRequested) : '';
   });
 
   protected storeName(id: number): string {
