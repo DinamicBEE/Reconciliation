@@ -249,6 +249,19 @@
 
             <div class="info-field">
               <span class="info-field__head">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 9a3 2 0 0 0-3-1.5c-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2A3 2 0 0 1 9 15M12 6v12" />
+                </svg>
+                <span class="info-field__label">Total</span>
+              </span>
+              <span class="info-field__value font-mono sale-drawer__total-value">
+                {{ (service.saleDetail()?.breakdown?.total ?? sale.total) | money }}
+              </span>
+            </div>
+
+            <div class="info-field">
+              <span class="info-field__head">
                 <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v16H4z" />
                   <path stroke-linecap="round" d="M8 9h8M8 13h5" />
@@ -425,7 +438,23 @@
                 </div>
                 <div class="info-field">
                   <span class="info-field__head"><span class="info-field__label">CUFE</span></span>
-                  <span class="info-field__value font-mono sale-drawer__cufe" [attr.title]="fiscal.cufe">{{ fiscal.cufe ?? '—' }}</span>
+                  <div class="info-field__value-row">
+                    <span class="info-field__value font-mono sale-drawer__cufe" [attr.title]="fiscal.cufe">{{ fiscal.cufe ?? '—' }}</span>
+                    @if (fiscal.cufe; as cufe) {
+                      <button nz-button nzType="text" nzSize="small" type="button" class="sale-drawer__copy" (click)="copyCufe(cufe)">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          @if (copiedCufe() === cufe) {
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+                          } @else {
+                            <rect x="9" y="9" width="12" height="12" rx="2" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+                          }
+                        </svg>
+                        <span>{{ copiedCufe() === cufe ? 'Copiado' : 'Copiar' }}<span class="visually-hidden"> CUFE</span></span>
+                      </button>
+                    }
+                  </div>
+                  <span class="visually-hidden" role="status">{{ copyStatus() }}</span>
                 </div>
                 <!-- Consulta pública del documento (CU7 paso 4); abre en otra pestaña -->
                 @if (fiscal.cufe) {
@@ -490,7 +519,7 @@
               [nzFrontPagination]="false"
               [nzShowPagination]="false"
               nzSize="small"
-              [nzScroll]="{ x: 'max-content' }"
+              class="sale-drawer__table"
               nzNoResult="Los productos de esta venta aún no se capturaron."
             >
               <thead>
@@ -498,8 +527,8 @@
                   <th>Producto</th>
                   <th class="text-right">Cantidad</th>
                   <th class="text-right">Precio unitario</th>
-                  <th class="text-right">Impuesto</th>
-                  <th class="text-right">Importe</th>
+                  <th class="text-right">Impuesto línea</th>
+                  <th class="text-right">Subtotal</th>
                 </tr>
               </thead>
               <tbody>
@@ -529,7 +558,7 @@
               [nzFrontPagination]="false"
               [nzShowPagination]="false"
               nzSize="small"
-              [nzScroll]="{ x: 'max-content' }"
+              class="sale-drawer__table"
               nzNoResult="La venta no tiene pagos."
             >
               <thead>
@@ -586,7 +615,7 @@
                       <td class="text-right font-mono">
                         {{ item.percentage === null ? '—' : (item.percentage | number: '1.0-2') + ' %' }}
                       </td>
-                      <td class="text-right font-mono">{{ item.amount | money }}</td>
+                      <td class="text-right font-mono sale-drawer__signed">{{ item.kind === 'DISCOUNT' ? '−' : '+' }} {{ item.amount | money }}</td>
                     </tr>
                   }
                 </tbody>

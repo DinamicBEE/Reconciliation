@@ -185,6 +185,30 @@ export class SalesDashboard {
   /** Error de NetSuite de la venta abierta que pide acción (banner del Drawer). */
   protected readonly saleIssue = computed(() => integrationIssue(this.service.saleDetail()?.integration));
 
+  /** CUFE recién copiado: su botón dice "Copiado" un par de segundos. */
+  protected readonly copiedCufe = signal<string | null>(null);
+  /** Resultado de la copia para el lector de pantalla. */
+  protected readonly copyStatus = signal('');
+  private copyTimer?: ReturnType<typeof setTimeout>;
+
+  protected async copyCufe(cufe: string): Promise<void> {
+    clearTimeout(this.copyTimer);
+    this.copyStatus.set('');
+    try {
+      await navigator.clipboard.writeText(cufe);
+      this.copiedCufe.set(cufe);
+      this.copyStatus.set('CUFE copiado');
+    } catch {
+      this.copiedCufe.set(null);
+      this.copyStatus.set('No se pudo copiar el CUFE');
+      this.message.error('No se pudo copiar el CUFE. Selecciónalo y cópialo manualmente.');
+    }
+    this.copyTimer = setTimeout(() => {
+      this.copiedCufe.set(null);
+      this.copyStatus.set('');
+    }, 2000);
+  }
+
   // Un backend anterior no trae el estado: la nota crédito sigue siendo excluida.
   protected integrationOf(sale: SaleListItem): IntegrationStatus | null {
     if (sale.integrationStatus) return sale.integrationStatus;
