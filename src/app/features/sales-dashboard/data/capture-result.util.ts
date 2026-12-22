@@ -1,3 +1,4 @@
+import { formatNumber } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
 import { CaptureJob } from './sales-api.service';
 
@@ -10,11 +11,28 @@ export interface CaptureMessage {
   text: string;
 }
 
-/** "N documentos recibidos: X nuevos, Y ya existían, Z con error." */
+/**
+ * "N ubicaciones" si es un solo día, "N días" si es una sola ubicación y "N consultas" si hay varios de ambos.
+ *
+ * @param locale - Con él, el conteo lleva separador de miles.
+ * @see docs/codigo/ventas.md#unidades-del-reproceso
+ */
+export function captureUnits(count: number, locations: number, days: number, locale?: string): string {
+  const [one, many] =
+    days <= 1 ? ['ubicación', 'ubicaciones'] : locations === 1 ? ['día', 'días'] : ['consulta', 'consultas'];
+  return `${locale ? formatNumber(count, locale) : count} ${count === 1 ? one : many}`;
+}
+
+/** "4 ubicaciones × 3 días" cuando la unidad es "consultas"; vacío si no hace falta explicarla. */
+export function captureScope(locations: number, days: number): string {
+  return locations > 1 && days > 1 ? `${locations} ubicaciones × ${days} días` : '';
+}
+
+/** "N ventas recibidas: X nuevas, Y ya existían, Z con error." */
 export function captureJobCounts(job: CaptureJob): string {
-  const docs = job.capturedCount === 1 ? 'documento recibido' : 'documentos recibidos';
+  const docs = job.capturedCount === 1 ? 'venta recibida' : 'ventas recibidas';
   const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
-  return `${job.capturedCount} ${docs}: ${plural(job.insertedCount, 'nuevo', 'nuevos')}, ${plural(
+  return `${job.capturedCount} ${docs}: ${plural(job.insertedCount, 'nueva', 'nuevas')}, ${plural(
     job.skippedCount,
     'ya existía',
     'ya existían',
@@ -35,13 +53,15 @@ export function describeCaptureJob(job: CaptureJob): CaptureMessage | null {
     case 'INCOMPLETE':
       return {
         level: 'warning',
-        text: `El reproceso terminó incompleto: ${job.problems.length} ${
-          job.problems.length === 1 ? 'captura' : 'capturas'
-        } con problemas. ${captureJobCounts(job)}`,
+        text: `El reproceso terminó incompleto: ${captureUnits(
+          job.problems.length,
+          job.locationsRequested,
+          job.daysRequested,
+        )} con problemas. ${captureJobCounts(job)}`,
       };
     case 'ERROR':
     default:
-      return { level: 'error', text: 'El reproceso no pudo capturar nada. Revisa el detalle de las capturas con problemas.' };
+      return { level: 'error', text: 'El reproceso no pudo traer ninguna venta. Revisa el detalle de los problemas.' };
   }
 }
 

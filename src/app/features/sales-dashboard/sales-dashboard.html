@@ -217,12 +217,31 @@
   <ng-container *nzDrawerContent>
     @if (service.selectedSale(); as sale) {
       <div class="sale-drawer">
+        <!-- Error de NetSuite que pide acción: quién actúa y qué hacer (7.29, 7.32) -->
+        <div class="sale-drawer__issue" role="status">
+          @if (saleIssue(); as issue) {
+            <nz-alert [nzType]="issue.severity" nzShowIcon [nzMessage]="issueTitle" [nzDescription]="issueBody" />
+            <ng-template #issueTitle>{{ issue.title }}: {{ issue.action }}</ng-template>
+            <ng-template #issueBody>
+              @if (issue.missingData) {
+                <p class="sale-drawer__issue-line"><strong>Dato que falta</strong>: {{ issue.missingData }}</p>
+              }
+              @if (issue.code) {
+                <p class="sale-drawer__issue-line"><strong>Código</strong>: <span class="font-mono">{{ issue.code }}</span></p>
+              }
+            </ng-template>
+          }
+        </div>
+
         <section class="sale-drawer__section">
-          <h3 class="sale-drawer__heading">Resumen de la venta</h3>
+          <h3 class="sale-drawer__heading sale-drawer__title">
+            <app-sale-icon name="document" class="info-field__icon" />
+            Resumen de la venta
+          </h3>
           <div class="info-fields">
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M6 3h9l3 3v15H6z" />
                   <path stroke-linecap="round" d="M9 9h6M9 13h6M9 17h3" />
                 </svg>
@@ -233,7 +252,20 @@
 
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                  <circle cx="12" cy="12" r="9" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M15 9a3 2 0 0 0-3-1.5c-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2A3 2 0 0 1 9 15M12 6v12" />
+                </svg>
+                <span class="info-field__label">Total</span>
+              </span>
+              <span class="info-field__value font-mono sale-drawer__total-value">
+                {{ (service.saleDetail()?.breakdown?.total ?? sale.total) | money }}
+              </span>
+            </div>
+
+            <div class="info-field">
+              <span class="info-field__head">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 4h16v16H4z" />
                   <path stroke-linecap="round" d="M8 9h8M8 13h5" />
                 </svg>
@@ -243,7 +275,7 @@
             </div>
 
             <!-- Contabilización en NetSuite; la nota crédito queda excluida (CU4 paso 5, 7.29) -->
-            @if (integrationOf(sale); as integration) {
+            @if (drawerIntegrationOf(sale); as integration) {
               <div class="info-field">
                 <span class="info-field__head">
                   <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -264,7 +296,7 @@
 
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <rect x="3" y="4" width="18" height="17" rx="2" />
                   <path stroke-linecap="round" d="M16 2v4M8 2v4M3 9h18" />
                 </svg>
@@ -275,18 +307,23 @@
 
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <rect x="3" y="9" width="18" height="12" rx="1" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3 9 12 3l9 6" />
                 </svg>
                 <span class="info-field__label">{{ country.vocabulary.location }}</span>
               </span>
-              <span class="info-field__value">{{ sale.store.name }}</span>
+              <span class="info-field__value sale-drawer__wrap">{{ sale.store.name }}</span>
+              @if (saleIssue()?.code === 'STORE_NOT_MAPPED') {
+                <div class="info-field__value-row">
+                  <nz-tag class="sale-drawer__unmapped" nzColor="warning">Sin homologar en NetSuite</nz-tag>
+                </div>
+              }
             </div>
 
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <circle cx="12" cy="8" r="4" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M4 21v-1a6 6 0 0 1 6-6h4a6 6 0 0 1 6 6v1" />
                 </svg>
@@ -302,7 +339,7 @@
 
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <rect x="3" y="5" width="18" height="14" rx="2" />
                   <path stroke-linecap="round" d="M7 10h4M7 14h7" />
                 </svg>
@@ -313,7 +350,7 @@
 
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <rect x="2" y="5" width="20" height="14" rx="2" />
                   <path d="M2 10h20" />
                 </svg>
@@ -329,7 +366,7 @@
 
             <div class="info-field">
               <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                   <circle cx="12" cy="12" r="9" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M8.5 12.5l2.5 2.5 5-5" />
                 </svg>
@@ -342,74 +379,135 @@
           </div>
         </section>
 
-        <!-- Detalle completo (GET /sales/{id}) -->
+        <!-- Detalle completo (GET /sales/{id}) en secciones colapsables -->
         @if (service.saleDetail(); as detail) {
           @if (detail.customer; as customer) {
-            <section class="sale-drawer__section">
-              <h3 class="sale-drawer__heading">Cliente</h3>
+            <details class="sale-drawer__section sale-drawer__collapse">
+              <summary class="sale-drawer__heading sale-drawer__toggle">
+                <app-sale-icon name="user" class="info-field__icon" />
+                Cliente
+              </summary>
               <div class="info-fields">
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Nombre</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="user" class="info-field__icon" />
+                    <span class="info-field__label">Nombre</span>
+                  </span>
                   <span class="info-field__value">{{ customer.name }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Documento</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="idCard" class="info-field__icon" />
+                    <span class="info-field__label">Documento</span>
+                  </span>
                   <span class="info-field__value font-mono">{{ customerDocument(customer) }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Tipo de persona</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="user" class="info-field__icon" />
+                    <span class="info-field__label">Tipo de persona</span>
+                  </span>
                   <span class="info-field__value">{{ customer.personType?.description ?? '—' }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Régimen fiscal</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="bank" class="info-field__icon" />
+                    <span class="info-field__label">Régimen fiscal</span>
+                  </span>
                   <span class="info-field__value">{{ customer.taxRegime?.description ?? '—' }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Correo</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="mail" class="info-field__icon" />
+                    <span class="info-field__label">Correo</span>
+                  </span>
                   <span class="info-field__value">{{ customer.email ?? '—' }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Teléfono</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="phone" class="info-field__icon" />
+                    <span class="info-field__label">Teléfono</span>
+                  </span>
                   <span class="info-field__value">{{ customer.mobilePhone ?? customer.phone ?? '—' }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Dirección</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="pin" class="info-field__icon" />
+                    <span class="info-field__label">Dirección</span>
+                  </span>
                   <span class="info-field__value">{{ customer.address ?? '—' }}</span>
                 </div>
               </div>
-            </section>
+            </details>
           }
 
           @if (detail.fiscal; as fiscal) {
-            <section class="sale-drawer__section">
-              <h3 class="sale-drawer__heading">Comprobante fiscal</h3>
+            <details class="sale-drawer__section sale-drawer__collapse">
+              <summary class="sale-drawer__heading sale-drawer__toggle">
+                <app-sale-icon name="receipt" class="info-field__icon" />
+                Comprobante fiscal
+              </summary>
               <div class="info-fields">
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Número</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="receipt" class="info-field__icon" />
+                    <span class="info-field__label">Número</span>
+                  </span>
                   <span class="info-field__value font-mono">{{ (fiscal.prefix ?? '') + (fiscal.number ?? '') || '—' }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Facturada</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="calendar" class="info-field__icon" />
+                    <span class="info-field__label">Facturada</span>
+                  </span>
                   <span class="info-field__value font-mono">
                     {{ fiscal.billedAt ? (fiscal.billedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}
                   </span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Resolución DIAN</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="document" class="info-field__icon" />
+                    <span class="info-field__label">Resolución DIAN</span>
+                  </span>
                   <span class="info-field__value font-mono">{{ fiscal.resolutionNumber ?? '—' }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">Medios de pago DIAN</span></span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="card" class="info-field__icon" />
+                    <span class="info-field__label">Medios de pago DIAN</span>
+                  </span>
                   <span class="info-field__value">{{ dianCodesLabel(fiscal.dianPaymentMethods) }}</span>
                 </div>
                 <div class="info-field">
-                  <span class="info-field__head"><span class="info-field__label">CUFE</span></span>
-                  <span class="info-field__value font-mono sale-drawer__cufe" [attr.title]="fiscal.cufe">{{ fiscal.cufe ?? '—' }}</span>
+                  <span class="info-field__head">
+                    <app-sale-icon name="scan" class="info-field__icon" />
+                    <span class="info-field__label">CUFE</span>
+                  </span>
+                  <div class="info-field__value-row">
+                    <span class="info-field__value font-mono sale-drawer__cufe" [attr.title]="fiscal.cufe">{{ fiscal.cufe ?? '—' }}</span>
+                    @if (fiscal.cufe; as cufe) {
+                      <button nz-button nzType="text" nzSize="small" type="button" class="sale-drawer__copy" (click)="copyCufe(cufe)">
+                        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                          @if (copiedCufe() === cufe) {
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 12.5l4.5 4.5L19 7.5" />
+                          } @else {
+                            <rect x="9" y="9" width="12" height="12" rx="2" />
+                            <path stroke-linecap="round" stroke-linejoin="round" d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+                          }
+                        </svg>
+                        <span>{{ copiedCufe() === cufe ? 'Copiado' : 'Copiar' }}<span class="visually-hidden"> CUFE</span></span>
+                      </button>
+                    }
+                  </div>
+                  <span class="visually-hidden" role="status">{{ copyStatus() }}</span>
                 </div>
                 <!-- Consulta pública del documento (CU7 paso 4); abre en otra pestaña -->
                 @if (fiscal.cufe) {
                   <div class="info-field">
-                    <span class="info-field__head"><span class="info-field__label">{{ country.invoice.queryLabel }}</span></span>
+                    <span class="info-field__head">
+                      <app-sale-icon name="external" class="info-field__icon" />
+                      <span class="info-field__label">{{ country.invoice.queryLabel }}</span>
+                    </span>
                     <a
                       class="info-field__value sale-drawer__external"
                       [href]="country.invoice.queryUrl(fiscal.cufe)"
@@ -425,31 +523,46 @@
                   </div>
                 }
               </div>
-            </section>
+            </details>
           }
 
           <!-- Resultado de NetSuite (CU7 paso 5): transacción y motivo del error o advertencia -->
           @if (detail.integration; as integration) {
             @if (integration.netsuiteTransaction || integration.resultCode || integration.message) {
-              <section class="sale-drawer__section">
-                <h3 class="sale-drawer__heading">Integración con NetSuite</h3>
+              <details class="sale-drawer__section sale-drawer__collapse" [open]="saleIssue() !== null">
+                <summary class="sale-drawer__heading sale-drawer__toggle">
+                  <app-sale-icon name="sync" class="info-field__icon" />
+                  Integración con NetSuite
+                </summary>
                 <div class="info-fields">
                   <div class="info-field">
-                    <span class="info-field__head"><span class="info-field__label">Transacción (Cash Sale)</span></span>
+                    <span class="info-field__head">
+                      <app-sale-icon name="receipt" class="info-field__icon" />
+                      <span class="info-field__label">Transacción (Cash Sale)</span>
+                    </span>
                     <span class="info-field__value font-mono">{{ integration.netsuiteTransaction ?? '—' }}</span>
                   </div>
                   <div class="info-field">
-                    <span class="info-field__head"><span class="info-field__label">Contabilizada</span></span>
+                    <span class="info-field__head">
+                      <app-sale-icon name="calendar" class="info-field__icon" />
+                      <span class="info-field__label">Contabilizada</span>
+                    </span>
                     <span class="info-field__value font-mono">
                       {{ integration.postedAt ? (integration.postedAt | date: 'dd/MM/yyyy HH:mm') : '—' }}
                     </span>
                   </div>
                   <div class="info-field">
-                    <span class="info-field__head"><span class="info-field__label">Código</span></span>
+                    <span class="info-field__head">
+                      <app-sale-icon name="code" class="info-field__icon" />
+                      <span class="info-field__label">Código</span>
+                    </span>
                     <span class="info-field__value font-mono" [attr.title]="integration.resultCode">{{ integration.resultCode ?? '—' }}</span>
                   </div>
                   <div class="info-field">
-                    <span class="info-field__head"><span class="info-field__label">Tipo</span></span>
+                    <span class="info-field__head">
+                      <app-sale-icon name="tag" class="info-field__icon" />
+                      <span class="info-field__label">Tipo</span>
+                    </span>
                     @let type = resultTypeLabel(integration.resultType);
                     <span class="info-field__value sale-drawer__wrap" [attr.title]="type">{{ type ?? '—' }}</span>
                   </div>
@@ -457,19 +570,22 @@
                 @if (integration.message) {
                   <p class="sale-drawer__integration-message">{{ integration.message }}</p>
                 }
-              </section>
+              </details>
             }
           }
 
-          <section class="sale-drawer__section">
-            <h3 class="sale-drawer__heading">Productos</h3>
+          <details class="sale-drawer__section sale-drawer__collapse" open>
+            <summary class="sale-drawer__heading sale-drawer__toggle">
+              <app-sale-icon name="box" class="info-field__icon" />
+              Productos
+            </summary>
             <nz-table
               #linesTbl
               [nzData]="detail.lines"
               [nzFrontPagination]="false"
               [nzShowPagination]="false"
               nzSize="small"
-              [nzScroll]="{ x: 'max-content' }"
+              class="sale-drawer__table"
               nzNoResult="Los productos de esta venta aún no se capturaron."
             >
               <thead>
@@ -477,8 +593,8 @@
                   <th>Producto</th>
                   <th class="text-right">Cantidad</th>
                   <th class="text-right">Precio unitario</th>
-                  <th class="text-right">Impuesto</th>
-                  <th class="text-right">Importe</th>
+                  <th class="text-right">Impuesto línea</th>
+                  <th class="text-right">Subtotal</th>
                 </tr>
               </thead>
               <tbody>
@@ -498,17 +614,20 @@
                 }
               </tbody>
             </nz-table>
-          </section>
+          </details>
 
-          <section class="sale-drawer__section">
-            <h3 class="sale-drawer__heading">Pagos</h3>
+          <details class="sale-drawer__section sale-drawer__collapse">
+            <summary class="sale-drawer__heading sale-drawer__toggle">
+              <app-sale-icon name="card" class="info-field__icon" />
+              Pagos
+            </summary>
             <nz-table
               #paymentsTbl
               [nzData]="detail.payments"
               [nzFrontPagination]="false"
               [nzShowPagination]="false"
               nzSize="small"
-              [nzScroll]="{ x: 'max-content' }"
+              class="sale-drawer__table"
               nzNoResult="La venta no tiene pagos."
             >
               <thead>
@@ -537,11 +656,14 @@
                 }
               </tbody>
             </nz-table>
-          </section>
+          </details>
 
           @if (detail.adjustments?.items?.length) {
-            <section class="sale-drawer__section">
-              <h3 class="sale-drawer__heading">Descuentos y propinas</h3>
+            <details class="sale-drawer__section sale-drawer__collapse">
+              <summary class="sale-drawer__heading sale-drawer__toggle">
+                <app-sale-icon name="plusMinus" class="info-field__icon" />
+                Descuentos y propinas
+              </summary>
               <nz-table
                 #adjTbl
                 [nzData]="detail.adjustments!.items"
@@ -565,17 +687,20 @@
                       <td class="text-right font-mono">
                         {{ item.percentage === null ? '—' : (item.percentage | number: '1.0-2') + ' %' }}
                       </td>
-                      <td class="text-right font-mono">{{ item.amount | money }}</td>
+                      <td class="text-right font-mono sale-drawer__signed">{{ item.kind === 'DISCOUNT' ? '−' : '+' }} {{ item.amount | money }}</td>
                     </tr>
                   }
                 </tbody>
               </nz-table>
-            </section>
+            </details>
           }
 
           @if (detail.taxes.length) {
-            <section class="sale-drawer__section">
-              <h3 class="sale-drawer__heading">Impuestos</h3>
+            <details class="sale-drawer__section sale-drawer__collapse">
+              <summary class="sale-drawer__heading sale-drawer__toggle">
+                <app-sale-icon name="percent" class="info-field__icon" />
+                Impuestos
+              </summary>
               <nz-table #taxTbl [nzData]="detail.taxes" [nzFrontPagination]="false" [nzShowPagination]="false" nzSize="small">
                 <thead>
                   <tr>
@@ -596,53 +721,72 @@
                   }
                 </tbody>
               </nz-table>
-            </section>
+            </details>
           }
         }
 
-        <section class="sale-drawer__section">
-          <h3 class="sale-drawer__heading">Importes</h3>
+        <details class="sale-drawer__section sale-drawer__collapse" open>
+          <summary class="sale-drawer__heading sale-drawer__toggle">
+            <app-sale-icon name="sum" class="info-field__icon" />
+            Importes
+          </summary>
           @let breakdown = service.saleDetail()?.breakdown;
           <div class="info-fields">
             <div class="info-field">
-              <span class="info-field__head"><span class="info-field__label">Subtotal</span></span>
+              <span class="info-field__head">
+                <app-sale-icon name="document" class="info-field__icon" />
+                <span class="info-field__label">Subtotal</span>
+              </span>
               <span class="info-field__value font-mono">{{ (breakdown?.subtotal ?? sale.subtotal) | money }}</span>
             </div>
             <div class="info-field">
-              <span class="info-field__head"><span class="info-field__label">Impuestos</span></span>
+              <span class="info-field__head">
+                <app-sale-icon name="percent" class="info-field__icon" />
+                <span class="info-field__label">Impuestos</span>
+              </span>
               <span class="info-field__value font-mono">{{ (breakdown?.taxes ?? sale.taxes) | money }}</span>
             </div>
             @if (breakdown) {
               <div class="info-field">
-                <span class="info-field__head"><span class="info-field__label">Propinas y recargos</span></span>
+                <span class="info-field__head">
+                  <app-sale-icon name="plusMinus" class="info-field__icon" />
+                  <span class="info-field__label">Propinas y recargos</span>
+                </span>
                 <span class="info-field__value font-mono">{{ breakdown.charges | money }}</span>
               </div>
             }
             <div class="info-field">
-              <span class="info-field__head"><span class="info-field__label">Total</span></span>
+              <span class="info-field__head">
+                <app-sale-icon name="coin" class="info-field__icon" />
+                <span class="info-field__label">Total</span>
+              </span>
               <span class="info-field__value font-mono">{{ (breakdown?.total ?? sale.total) | money }}</span>
             </div>
             @if (breakdown) {
               <div class="info-field">
-                <span class="info-field__head"><span class="info-field__label">Total pagado</span></span>
+                <span class="info-field__head">
+                  <app-sale-icon name="check" class="info-field__icon" />
+                  <span class="info-field__label">Total pagado</span>
+                </span>
                 <span class="info-field__value font-mono">{{ breakdown.totalPaid | money }}</span>
               </div>
             }
           </div>
-          @if (service.saleDetailLoading()) {
-            <p class="text-muted sale-drawer__note">Cargando el detalle de la venta…</p>
-          } @else if (service.saleDetailFailed()) {
-            <p class="text-muted sale-drawer__note">
-              No se pudo cargar el detalle de la venta.
-              <button nz-button nzType="link" type="button" (click)="service.reloadSaleDetail()">
-                <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
-                </svg>
-                Reintentar
-              </button>
-            </p>
-          }
-        </section>
+        </details>
+
+        @if (service.saleDetailLoading()) {
+          <p class="text-muted sale-drawer__note">Cargando el detalle de la venta…</p>
+        } @else if (service.saleDetailFailed()) {
+          <p class="text-muted sale-drawer__note">
+            No se pudo cargar el detalle de la venta.
+            <button nz-button nzType="link" type="button" (click)="service.reloadSaleDetail()">
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v6h6M20 20v-6h-6M5.5 15a7 7 0 0 0 12.4 2M18.5 9A7 7 0 0 0 6.1 7" />
+              </svg>
+              Reintentar
+            </button>
+          </p>
+        }
       </div>
     }
   </ng-container>

@@ -26,8 +26,9 @@
         [attr.value]="job.capturesTotal ? job.capturesDone : null"
       ></progress>
       <p class="capture-job__counts">
-        {{ job.capturesDone | number }} de {{ job.capturesTotal | number }} capturas ·
-        {{ job.insertedCount | number }} nuevos · {{ job.skippedCount | number }} ya existían
+        {{ progress() }} ·
+        {{ job.insertedCount | number }} {{ job.insertedCount === 1 ? 'venta nueva' : 'ventas nuevas' }} ·
+        {{ job.skippedCount | number }} ya existían
         @if (job.failedCount) {
           · {{ job.failedCount | number }} con error
         }
@@ -39,12 +40,12 @@
 
     @if (!jobs.running() && job.problems.length) {
       <details class="capture-job__problems">
-        <summary>Ver {{ job.problems.length }} {{ job.problems.length === 1 ? 'captura' : 'capturas' }} con problemas</summary>
+        <summary>Ver {{ problemsLabel() }} con problemas</summary>
         <ul>
           @for (problem of job.problems; track $index) {
             <li>
               {{ storeName(problem.ubicacionId) }} · {{ formatDate(problem.businessDate) }}:
-              {{ problem.errorMessage ?? (problem.status === 'RUNNING' ? 'ya la estaba capturando otro proceso' : 'incompleta') }}
+              {{ problem.errorMessage ?? (problem.status === 'RUNNING' ? 'otro proceso ya la estaba consultando' : 'incompleta') }}
             </li>
           }
         </ul>

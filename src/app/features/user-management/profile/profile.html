@@ -132,7 +132,11 @@
                   </span>
                 }
               } @else {
-                <span class="info-field__value font-mono">{{ u.phone }}</span>
+                @if (u.phone) {
+                  <span class="info-field__value font-mono">{{ u.phone }}</span>
+                } @else {
+                  <span class="info-field__value text-muted">Sin asignar</span>
+                }
               }
             </div>
 

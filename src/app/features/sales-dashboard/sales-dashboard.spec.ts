@@ -191,7 +191,7 @@ describe('SalesDashboard', () => {
   let permissions: WritableSignal<PermissionKey[]>;
   let salesCatalog: { ensureLoaded: ReturnType<typeof vi.fn>; integrationLoading: WritableSignal<boolean> };
   let captureJobs: ReturnType<typeof createCaptureJobsStub>;
-  let message: { info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn> };
+  let message: { info: ReturnType<typeof vi.fn>; create: ReturnType<typeof vi.fn>; error: ReturnType<typeof vi.fn> };
   let salesApi: Partial<SalesApiService>;
 
   async function setup(granted: PermissionKey[] = ['view_dashboard'], country: CountryProfile = ACTIVE_COUNTRY) {
@@ -199,7 +199,7 @@ describe('SalesDashboard', () => {
     permissions = signal(granted);
     salesCatalog = { ensureLoaded: vi.fn(), integrationLoading: signal(false) };
     captureJobs = createCaptureJobsStub();
-    message = { info: vi.fn(), create: vi.fn() };
+    message = { info: vi.fn(), create: vi.fn(), error: vi.fn() };
     salesApi = {};
 
     TestBed.configureTestingModule({
@@ -493,12 +493,24 @@ describe('SalesDashboard', () => {
           norm(f.querySelector('.info-field__value')?.textContent),
         ]),
       );
-    // Sin el placeholder ni la fila de medición que agrega `nzScroll` (celdas vacías).
+    // Sin el placeholder de la tabla vacía.
     const tableRowsOf = (heading: string) =>
       Array.from(section(heading)!.querySelectorAll('tbody tr'))
         .filter((tr) => !tr.classList.contains('ant-table-placeholder'))
         .map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => norm(td.textContent)))
         .filter((cells) => cells.some((cell) => cell !== ''));
+
+    function integration(overrides: Partial<SaleIntegration> = {}): SaleIntegration {
+      return {
+        status: { code: 'FAILED', description: 'Con error' },
+        netsuiteTransaction: null,
+        postedAt: null,
+        resultCode: 'ITEM_NOT_FOUND',
+        resultType: 'functional',
+        message: 'El artículo P-01 no existe en NetSuite.',
+        ...overrides,
+      };
+    }
 
     async function open(detail: SaleDetail | null = saleDetail(), row: SaleListItem = sale(7)): Promise<void> {
       service.selectedSale.set(row);
@@ -521,6 +533,17 @@ describe('SalesDashboard', () => {
         'Impuestos',
         'Importes',
       ]);
+    });
+
+    it('el resumen muestra el total: el del detalle y, mientras llega, el de la fila', async () => {
+      const row = sale(7);
+      await open(null, row);
+      expect(fields('Resumen de la venta')['Total']).toBe(money(row.total));
+
+      const detail = saleDetail();
+      service.saleDetail.set(detail);
+      await render();
+      expect(fields('Resumen de la venta')['Total']).toBe(money(detail.breakdown!.total));
     });
 
     describe('Contabilización', () => {
@@ -566,18 +589,6 @@ describe('SalesDashboard', () => {
     });
 
     describe('Integración con NetSuite', () => {
-      function integration(overrides: Partial<SaleIntegration> = {}): SaleIntegration {
-        return {
-          status: { code: 'FAILED', description: 'Con error' },
-          netsuiteTransaction: null,
-          postedAt: null,
-          resultCode: 'ITEM_NOT_FOUND',
-          resultType: 'functional',
-          message: 'El artículo P-01 no existe en NetSuite.',
-          ...overrides,
-        };
-      }
-
       it('con resultado muestra transacción, fecha, código, tipo y mensaje tras el comprobante', async () => {
         await open(
           saleDetail({
@@ -623,6 +634,77 @@ describe('SalesDashboard', () => {
         await open(saleDetail({ integration: null }));
 
         expect(section('Integración con NetSuite')).toBeUndefined();
+      });
+
+      describe('error que pide acción (QA D1–D3)', () => {
+        const banner = () => drawer().querySelector<HTMLElement>('.sale-drawer__issue nz-alert');
+        const summaryTag = () =>
+          Array.from(section('Resumen de la venta')!.querySelectorAll<HTMLElement>('.info-field'))
+            .find((f) => norm(f.querySelector('.info-field__label')?.textContent) === 'Contabilización')
+            ?.querySelector('nz-tag');
+        const pendingStoreNotMapped = () =>
+          integration({
+            status: { code: 'PENDING', description: 'Pendiente' },
+            resultCode: 'STORE_NOT_MAPPED',
+            message: 'La tienda no corresponde a una ubicación activa.',
+          });
+
+        it('con código de error y estado "Pendiente" muestra banner rojo y el tag "Con error"', async () => {
+          await open(
+            saleDetail({ integration: pendingStoreNotMapped() }),
+            sale(7, { integrationStatus: { code: 'PENDING', description: 'Pendiente' } }),
+          );
+
+          expect(banner()!.querySelector('.ant-alert-error')).not.toBeNull();
+          expect(norm(banner()!.textContent)).toContain(
+            'Requiere acción del administrador: Homologar la tienda en NetSuite y reprocesar el día',
+          );
+          expect(norm(banner()!.textContent)).toContain('Código: STORE_NOT_MAPPED');
+          expect(norm(summaryTag()!.textContent)).toBe('Con error');
+          expect(summaryTag()!.classList).toContain('ant-tag-error');
+        });
+
+        it('STORE_NOT_MAPPED marca la sede como sin homologar', async () => {
+          await open(saleDetail({ integration: pendingStoreNotMapped() }));
+
+          expect(norm(section('Resumen de la venta')!.querySelector('.sale-drawer__unmapped')?.textContent)).toBe(
+            'Sin homologar en NetSuite',
+          );
+        });
+
+        it('el tipo funcional se lee como acción, no como "lo corrige el negocio"', async () => {
+          await open(saleDetail({ integration: integration() }));
+
+          expect(fields('Integración con NetSuite')['Tipo']).toBe('Funcional (requiere acción del administrador)');
+        });
+
+        it('un recuperable avisa en ámbar sin cambiar el estado', async () => {
+          await open(
+            saleDetail({
+              integration: integration({
+                status: { code: 'SENT', description: 'Enviada' },
+                resultCode: 'USAGE_LIMIT_REACHED',
+                resultType: 'recoverable',
+              }),
+            }),
+            sale(7, { integrationStatus: { code: 'SENT', description: 'Enviada' } }),
+          );
+
+          expect(banner()!.querySelector('.ant-alert-warning')).not.toBeNull();
+          expect(norm(banner()!.textContent)).toContain('Se reintentará solo');
+          expect(norm(summaryTag()!.textContent)).toBe('Enviada');
+        });
+
+        it('una venta contabilizada con advertencia no muestra banner; la región viva sigue', async () => {
+          await open(
+            saleDetail({
+              integration: integration({ status: { code: 'POSTED_WITH_WARNING', description: 'Con advertencia' }, resultType: 'warning' }),
+            }),
+          );
+
+          expect(banner()).toBeNull();
+          expect(drawer().querySelector('.sale-drawer__issue')!.getAttribute('role')).toBe('status');
+        });
       });
     });
 
@@ -693,6 +775,48 @@ describe('SalesDashboard', () => {
         expect(section('Comprobante fiscal')!.querySelector('.sale-drawer__cufe')!.getAttribute('title')).toBe('cufe-abc-123');
       });
 
+      describe('copiar CUFE', () => {
+        const copyButton = () => section('Comprobante fiscal')!.querySelector<HTMLButtonElement>('.sale-drawer__copy');
+        const status = () => norm(section('Comprobante fiscal')!.querySelector('[role="status"]')?.textContent);
+        const clickCopy = async (writeText: () => Promise<void>) => {
+          const spy = vi.fn(writeText);
+          vi.stubGlobal('navigator', { clipboard: { writeText: spy } });
+          copyButton()!.click();
+          await Promise.resolve();
+          await render();
+          return spy;
+        };
+
+        afterEach(() => vi.unstubAllGlobals());
+
+        it('copia el valor completo y lo confirma en el botón y al lector de pantalla', async () => {
+          await open();
+          expect(norm(copyButton()!.textContent)).toBe('Copiar CUFE');
+
+          const spy = await clickCopy(() => Promise.resolve());
+
+          expect(spy).toHaveBeenCalledWith('cufe-abc-123');
+          expect(norm(copyButton()!.textContent)).toBe('Copiado CUFE');
+          expect(status()).toBe('CUFE copiado');
+        });
+
+        it('si el navegador lo impide, avisa del fallo', async () => {
+          await open();
+
+          await clickCopy(() => Promise.reject(new Error('denegado')));
+
+          expect(norm(copyButton()!.textContent)).toBe('Copiar CUFE');
+          expect(status()).toBe('No se pudo copiar el CUFE');
+          expect(message.error).toHaveBeenCalledOnce();
+        });
+
+        it('sin CUFE no hay botón', async () => {
+          await open(saleDetail({ fiscal: { ...saleDetail().fiscal!, cufe: null } }));
+
+          expect(copyButton()).toBeNull();
+        });
+      });
+
       it('sin datos fiscales muestra "—" en cada campo', async () => {
         await open(
           saleDetail({
@@ -732,6 +856,13 @@ describe('SalesDashboard', () => {
         ]);
       });
 
+      it('los encabezados distinguen el impuesto de la línea y el subtotal sin impuesto', async () => {
+        await open();
+
+        const headers = Array.from(section('Productos')!.querySelectorAll('thead th')).map((th) => norm(th.textContent));
+        expect(headers).toEqual(['Producto', 'Cantidad', 'Precio unitario', 'Impuesto línea', 'Subtotal']);
+      });
+
       it('sin líneas capturadas muestra el aviso', async () => {
         await open(saleDetail({ lines: [] }));
 
@@ -762,8 +893,8 @@ describe('SalesDashboard', () => {
         await open();
 
         expect(tableRowsOf('Descuentos y propinas')).toEqual([
-          ['Descuento', 'Cliente frecuente', `${formatNumber(10, ACTIVE_COUNTRY.locale, '1.0-2')} %`, money(5)],
-          ['Propina / recargo', '—', '—', money(7)],
+          ['Descuento', 'Cliente frecuente', `${formatNumber(10, ACTIVE_COUNTRY.locale, '1.0-2')} %`, `− ${money(5)}`],
+          ['Propina / recargo', '—', '—', `+ ${money(7)}`],
         ]);
       });
 
@@ -818,6 +949,54 @@ describe('SalesDashboard', () => {
         await open(null);
 
         expect(fields('Importes')).toEqual({ Subtotal: money(100), Impuestos: money(16), Total: money(116) });
+      });
+    });
+
+    describe('secciones colapsables e íconos (QA D7, D9)', () => {
+      const collapsibles = () => Array.from(drawer().querySelectorAll<HTMLDetailsElement>('details.sale-drawer__collapse'));
+      const openOnes = () =>
+        collapsibles()
+          .filter((d) => d.open)
+          .map((d) => norm(d.querySelector('summary')?.textContent));
+
+      it('sin error abre solo Productos e Importes; el resumen no se colapsa', async () => {
+        const posted = { status: { code: 'POSTED', description: 'Contabilizada' }, netsuiteTransaction: 'CS-1' };
+        await open(saleDetail({ integration: integration({ ...posted, resultCode: null, resultType: null, message: null }) }));
+
+        expect(openOnes()).toEqual(['Productos', 'Importes']);
+        expect(section('Resumen de la venta')!.tagName).toBe('SECTION');
+        expect(section('Integración con NetSuite')!.tagName).toBe('DETAILS');
+      });
+
+      it('con un error que pide acción abre también Integración con NetSuite', async () => {
+        await open(
+          saleDetail({
+            integration: integration({
+              status: { code: 'FAILED', description: 'Con error' },
+              resultCode: 'STORE_NOT_MAPPED',
+              message: 'La tienda no corresponde a una ubicación activa.',
+            }),
+          }),
+        );
+
+        expect(openOnes()).toEqual(['Integración con NetSuite', 'Productos', 'Importes']);
+      });
+
+      it('todas las secciones y todos los campos llevan ícono decorativo', async () => {
+        await open(saleDetail({ integration: integration() }));
+
+        const icon = 'app-sale-icon[aria-hidden="true"] path[d]';
+        expect(collapsibles().length).toBeGreaterThan(5);
+        expect(collapsibles().filter((d) => !d.querySelector(`summary ${icon}`))).toEqual([]);
+        const heads = Array.from(drawer().querySelectorAll('.info-field__head'));
+        expect(heads.filter((h) => !h.querySelector(`${icon}, svg[aria-hidden="true"]`)).map((h) => norm(h.textContent))).toEqual([]);
+      });
+
+      it('el aviso de carga queda fuera de las secciones colapsables', async () => {
+        service.saleDetailLoading.set(true);
+        await open(null);
+
+        expect(drawer().querySelector('.sale-drawer__note')!.closest('details')).toBeNull();
       });
     });
 

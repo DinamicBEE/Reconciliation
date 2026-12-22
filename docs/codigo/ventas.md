@@ -106,6 +106,31 @@ Código: `src/app/features/sales-dashboard/sales-dashboard.*`, `data/sales-dashb
 Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashboard.service.ts`,
 `data/sale-detail.util.ts`.
 
+<a id="tablas-del-drawer"></a>
+### Tablas, CUFE y signos en el Drawer (QA 10-Dic D5, D6, D8, D11–D13)
+
+- Productos y Pagos (`.sale-drawer__table`) van **sin `nzScroll`**: con él, ng-zorro mide las columnas
+  al abrir y les fija el ancho, así que al cambiar el zoom o la ventana no se reajustan y aparece scroll
+  horizontal. El texto parte línea y los importes no; `overflow-x: auto` queda como último recurso.
+- Productos: "Impuesto línea" es el de la línea completa, no el unitario; "Subtotal" es sin impuesto. En
+  Pagos, "Importe" sigue siendo lo cobrado, con impuesto y propina.
+- Descuentos y propinas: el back manda los importes en positivo; el signo sale de `kind` (`DISCOUNT` "−",
+  cualquier otro "+").
+- "Total" también está en el resumen: el del desglose y, mientras llega el detalle, el de la fila.
+- "Copiar" (CUFE) copia el valor completo. El botón dice "Copiado" 2 s y un `role="status"` fuera del
+  botón lo anuncia; si el navegador lo impide, avisa con un mensaje de error.
+
+<a id="secciones-del-drawer"></a>
+### Secciones del Drawer
+
+- "Resumen de la venta" siempre está a la vista; las demás son `<details>` nativos. Al abrir una venta están
+  desplegadas Productos e Importes, y también Integración con NetSuite si hay un error que pide acción
+  (`saleIssue()`).
+- El título va directo en `<summary>`, sin `<h3>`: varios lectores de pantalla tratan `summary` como botón y
+  descartan el encabezado que lleve dentro.
+- "Cargando…" y "Reintentar" van fuera de las secciones para que no queden ocultos en una cerrada.
+- Los íconos de títulos y campos salen de `SaleIcon` (`sale-icon/sale-icon.ts`).
+
 <a id="integracion-netsuite"></a>
 ## Estado de integración con NetSuite (CU7 pasos 2 y 5)
 
@@ -121,14 +146,35 @@ Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashb
 - Drawer: "Contabilización" (tag) en el resumen para toda venta. Con `GET /sales/{id}` →
   `integration` y algún dato (transacción, código o mensaje), la sección "Integración con NetSuite"
   muestra la Cash Sale, la fecha de contabilización (hora de Bogotá tal cual), el código y el tipo
-  (`resultTypeLabel`: recuperable, funcional —lo corrige el negocio—, soporte, advertencia, omitida,
-  excluida) y el mensaje completo.
+  (`resultTypeLabel`: recuperable, funcional —requiere acción del administrador—, de soporte,
+  advertencia, omitida, excluida) y el mensaje completo.
 - La CSV de exportación agrega la columna "NetSuite".
 - Falta en el back: la conciliación (CON-xxxx) que relaciona la venta (CAP42) y el dato faltante,
   acción requerida y responsable de 7.32 (NS28).
 
 Código: `data/sales-api.service.ts` (`IntegrationStatus`, `SaleIntegration`),
 `shared/components/integration-status-tag/`, `data/sale-detail.util.ts` (`resultTypeLabel`).
+
+<a id="error-de-integracion"></a>
+### Error que pide acción en el Drawer (QA 10-Dic D1–D3)
+
+- `integrationIssue(integration)` decide si hay un error que pide acción: no lo hay si la venta está
+  contabilizada, contabilizada con advertencia o excluida, ni si el tipo es `warning` o `skipped`.
+- Guía por código: espejo de `ErrorGuidance` del back (capture-service, DED 7.29 y 7.32) con el dato
+  que falta y la acción requerida. Un código que no está en la tabla usa el `resultType`; sin tipo, o
+  con estado `FAILED`, es de soporte (mismo criterio que el back). Si el back agrega códigos o cambia
+  textos, actualizar `CODE_GUIDANCE` en `sale-detail.util.ts`.
+- Funcional → "Requiere acción del administrador"; soporte → "Requiere atención de soporte"
+  (ambos en rojo); recuperable → "Se reintentará solo" (ámbar, no cambia el estado).
+- Por qué hace falta: el back puede dejar la venta en `PENDING` con `resultCode` (p. ej.
+  `STORE_NOT_MAPPED`, que se rechaza antes de enviarse). En el Drawer, un error rojo pinta el tag
+  "Contabilización" como "Con error" (`effectiveIntegrationStatus`); la tabla sigue mostrando el estado
+  del back, porque `GET /sales` no trae el código.
+- El banner vive en un contenedor `role="status"` que siempre está en el DOM, para que el lector de
+  pantalla lo anuncie cuando llega el detalle (aviso de tipo banner: `polite`, no `alert`).
+- `STORE_NOT_MAPPED` agrega el tag "Sin homologar en NetSuite" bajo la ubicación. El `storeId` que
+  NetSuite rechaza es `location.store_id_api`, y `GET /sales/{id}` no lo trae (`store.id` es el id de
+  la ubicación en el portal): mostrar "storeId N" depende del back.
 
 <a id="servicio-de-folios"></a>
 ## Servicio de folios en la Bitácora de captura (DED 3.2 y 7.29; guía de integración 7.5)
@@ -208,8 +254,15 @@ Código: `src/app/features/sales-dashboard/data/sales-catalog.service.ts`.
   permiso el botón no se muestra; `openReprocess()` repite la comprobación.
 - El botón abre `ReprocessModal`, precargado con el rango y la ubicación de los filtros. "Todas las
   ubicaciones" manda las de la empresa que tiene la sesión; la relación ubicación → empresa sale de
-  `GET /catalogs/ubicaciones` (`OrganizationCatalogService`). El modal muestra cuántas capturas son
+  `GET /catalogs/ubicaciones` (`OrganizationCatalogService`). El modal muestra cuántas consultas son
   (ubicaciones × días); el back acepta hasta 5000 por carga.
+- <a id="unidades-del-reproceso"></a>**Unidades.** El back cuenta "capturas" (una por ubicación y día) y "documentos". En pantalla,
+  `captureUnits` las nombra según el alcance: un solo día → "3 de 8 ubicaciones"; una sola ubicación →
+  "3 de 7 días"; varios de ambos → "5 de 24 consultas (8 ubicaciones × 3 días)", porque el back no dice
+  cuántas ubicaciones completas van. Los documentos se llaman "ventas" e incluyen notas crédito.
+- La descripción del modal no dice "no modifica las existentes": al reprocesar, `SaleWriterServiceImp.backfill`
+  completa datos que falten en ventas ya guardadas (CUFE, voucher, cliente…). Un folio con contenido
+  distinto no se sobrescribe.
 - `POST /sales/capture/jobs` responde 202 al instante con el `jobId`. `CaptureJobService` (en `root`,
   para que siga al cambiar de pantalla) consulta `GET /sales/capture/jobs/{jobId}` cada 2 s
   (`timer` + `takeWhile(..., true)`) hasta que deja de estar en `RUNNING`. El `jobId` vive en
@@ -222,7 +275,7 @@ Código: `src/app/features/sales-dashboard/data/sales-catalog.service.ts`.
   - mientras corre, muestra un `<progress>` nativo (`capturesDone` de `capturesTotal`; sin total
     queda indeterminado) con su conteo;
   - al terminar, muestra el resumen en un `role="status"` siempre presente en el DOM, y las
-    capturas con problemas (ubicación, día y motivo) en un `<details>`.
+    consultas con problemas (ubicación, día y motivo) en un `<details>`.
   - Estilo mínimo del `<progress>` (`accent-color`, ancho): `background` o `border-radius`
     apagarían el estilo de la plataforma.
 - Si la carga trajo documentos nuevos, `newSalesTick` sube y la pantalla recarga la tabla.

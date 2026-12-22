@@ -10,6 +10,7 @@ import { NzDrawerModule } from 'ng-zorro-antd/drawer';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzTagModule } from 'ng-zorro-antd/tag';
+import { NzAlertModule } from 'ng-zorro-antd/alert';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { ReconciliationStatusTag } from '../../shared/components/reconciliation-status-tag/reconciliation-status-tag';
 import { IntegrationStatusTag } from '../../shared/components/integration-status-tag/integration-status-tag';
@@ -28,12 +29,21 @@ import {
 } from './data/sales-dashboard.service';
 import { IntegrationStatus, SaleListItem } from './data/sales-api.service';
 import { buildSaleListCsv } from './data/sale-list-export.util';
-import { cardLabel, customerDocumentLabel, dianCodesLabel, resultTypeLabel, taxLabel } from './data/sale-detail.util';
+import {
+  cardLabel,
+  customerDocumentLabel,
+  dianCodesLabel,
+  effectiveIntegrationStatus,
+  integrationIssue,
+  resultTypeLabel,
+  taxLabel,
+} from './data/sale-detail.util';
 import { MoneyPipe } from '../../core/country/money.pipe';
 import { SalesCatalogService } from './data/sales-catalog.service';
 import { CaptureJobService } from './data/capture-job.service';
 import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { CaptureJobCard } from './capture-job-card/capture-job-card';
+import { SaleIcon } from './sale-icon/sale-icon';
 
 /**
  * "Resumen de venta": tabla de `GET /sales` con filtros, exportación y "Reprocesar" por rango.
@@ -53,9 +63,11 @@ import { CaptureJobCard } from './capture-job-card/capture-job-card';
     NzDatePickerModule,
     NzInputModule,
     NzDrawerModule,
+    SaleIcon,
     NzButtonModule,
     NzTooltipModule,
     NzTagModule,
+    NzAlertModule,
     ReconciliationStatusTag,
     IntegrationStatusTag,
     ReprocessModal,
@@ -172,10 +184,43 @@ export class SalesDashboard {
   protected readonly taxLabel = taxLabel;
   protected readonly resultTypeLabel = resultTypeLabel;
 
+  /** Error de NetSuite de la venta abierta que pide acción (banner del Drawer). */
+  protected readonly saleIssue = computed(() => integrationIssue(this.service.saleDetail()?.integration));
+
+  /** CUFE recién copiado: su botón dice "Copiado" un par de segundos. */
+  protected readonly copiedCufe = signal<string | null>(null);
+  /** Resultado de la copia para el lector de pantalla. */
+  protected readonly copyStatus = signal('');
+  private copyTimer?: ReturnType<typeof setTimeout>;
+
+  protected async copyCufe(cufe: string): Promise<void> {
+    clearTimeout(this.copyTimer);
+    this.copyStatus.set('');
+    try {
+      await navigator.clipboard.writeText(cufe);
+      this.copiedCufe.set(cufe);
+      this.copyStatus.set('CUFE copiado');
+    } catch {
+      this.copiedCufe.set(null);
+      this.copyStatus.set('No se pudo copiar el CUFE');
+      this.message.error('No se pudo copiar el CUFE. Selecciónalo y cópialo manualmente.');
+    }
+    this.copyTimer = setTimeout(() => {
+      this.copiedCufe.set(null);
+      this.copyStatus.set('');
+    }, 2000);
+  }
+
   // Un backend anterior no trae el estado: la nota crédito sigue siendo excluida.
   protected integrationOf(sale: SaleListItem): IntegrationStatus | null {
     if (sale.integrationStatus) return sale.integrationStatus;
     return sale.documentType === 'CREDIT_NOTE' ? { code: 'EXCLUDED', description: 'Excluida — registro manual' } : null;
+  }
+
+  // En el Drawer manda el detalle: un error que pide acción no se pinta "Pendiente".
+  protected drawerIntegrationOf(sale: SaleListItem): IntegrationStatus | null {
+    const detailStatus = this.service.saleDetail()?.integration?.status ?? null;
+    return effectiveIntegrationStatus(detailStatus ?? this.integrationOf(sale), this.saleIssue());
   }
 
   protected tenderMediaText(sale: SaleListItem): string {

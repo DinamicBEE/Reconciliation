@@ -160,6 +160,28 @@ describe('UserManagementService · último administrador y sincronización', () 
     expect(service.leavesNoActiveAdmin('u0001', null)).toBe(false);
   });
 
+  it('quitar el último rol no llama al backend y devuelve el selector a los roles guardados', () => {
+    seed([admin('u0001')]);
+    const before = service.findUser('u0001')!.roleIds;
+
+    let error: unknown;
+    service.changeRoles('u0001', [], []).subscribe({ error: (e) => (error = e) });
+
+    const after = service.findUser('u0001')!.roleIds;
+    expect(usersApi['updateUserRoles']).not.toHaveBeenCalled();
+    expect((error as Error).message).toBe('Selecciona al menos un rol.');
+    expect(after).toEqual(before);
+    // Arreglo nuevo: sin él, ngModel no detecta el cambio y el selector se queda vacío.
+    expect(after).not.toBe(before);
+  });
+
+  it('la lista sale por nombre sin importar el orden de llegada ni los acentos', () => {
+    const named = (id: string, firstName: string) => admin(id, { firstName, lastName: 'Pérez' });
+    seed([named('u0003', 'Zoe'), named('u0001', 'Óscar'), named('u0002', 'Pablo'), named('u0004', 'ana')]);
+
+    expect(service.filteredUsers().map((u) => u.firstName)).toEqual(['ana', 'Óscar', 'Pablo', 'Zoe']);
+  });
+
   it('changeRoles no llama al backend si dejaría al portal sin administrador', () => {
     seed([admin('u0001')]);
 
