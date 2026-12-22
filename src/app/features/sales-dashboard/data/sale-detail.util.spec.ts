@@ -136,35 +136,55 @@ describe('integrationIssue', () => {
     };
   }
 
+  // Venta de ayer: aún dentro del plazo de reintento.
+  const issueOf = (value: SaleIntegration | null, date: string | null = '2026-12-21') =>
+    integrationIssue(value, date, new Date(2026, 11, 22, 23, 30));
+
   it('sin integración, sin código o contabilizada no hay error', () => {
-    expect(integrationIssue(null)).toBeNull();
-    expect(integrationIssue(integration())).toBeNull();
-    expect(integrationIssue(integration({ status: { code: 'POSTED', description: 'Contabilizada' }, resultCode: 'ITEM_NOT_FOUND' }))).toBeNull();
+    expect(issueOf(null)).toBeNull();
+    expect(issueOf(integration())).toBeNull();
+    expect(issueOf(integration({ status: { code: 'POSTED', description: 'Contabilizada' }, resultCode: 'ITEM_NOT_FOUND' }))).toBeNull();
   });
 
   it('un código conocido trae el dato que falta y la acción del back', () => {
-    expect(integrationIssue(integration({ resultCode: 'STORE_NOT_MAPPED', message: 'm' }))).toEqual({
+    expect(issueOf(integration({ resultCode: 'STORE_NOT_MAPPED' }))).toEqual({
       severity: 'error',
       title: 'Requiere acción del administrador',
       missingData: 'Homologación de la tienda (storeId) a una ubicación activa de NetSuite',
       action: 'Homologar la tienda en NetSuite y reprocesar el día',
       code: 'STORE_NOT_MAPPED',
-      message: 'm',
     });
   });
 
   it('un código nuevo usa el tipo; sin tipo, soporte', () => {
-    expect(integrationIssue(integration({ resultCode: 'NETSUITE_SAVE_ERROR', resultType: 'recoverable' }))?.severity).toBe('warning');
-    expect(integrationIssue(integration({ resultCode: 'NUEVO', resultType: 'functional' }))?.action).toBe(
+    expect(issueOf(integration({ resultCode: 'NETSUITE_SAVE_ERROR', resultType: 'recoverable' }))?.severity).toBe('warning');
+    expect(issueOf(integration({ resultCode: 'NUEVO', resultType: 'functional' }))?.action).toBe(
       'Corregir el dato que indica el motivo y reprocesar el día',
     );
-    expect(integrationIssue(integration({ resultCode: 'NUEVO' }))?.title).toBe('Requiere atención de soporte');
+    expect(issueOf(integration({ resultCode: 'NUEVO' }))?.title).toBe('Requiere atención de soporte');
   });
 
   it('una advertencia u omitida no pide acción; un FAILED sin código sí', () => {
-    expect(integrationIssue(integration({ resultCode: 'X', resultType: 'warning' }))).toBeNull();
-    expect(integrationIssue(integration({ resultType: 'skipped' }))).toBeNull();
-    expect(integrationIssue(integration({ status: { code: 'FAILED', description: 'Con error' } }))?.title).toBe('Requiere atención de soporte');
+    expect(issueOf(integration({ resultCode: 'X', resultType: 'warning' }))).toBeNull();
+    expect(issueOf(integration({ resultType: 'skipped' }))).toBeNull();
+    expect(issueOf(integration({ status: { code: 'FAILED', description: 'Con error' } }))?.title).toBe('Requiere atención de soporte');
+  });
+
+  it('una venta reenviada no muestra el error anterior, aunque conserve su código', () => {
+    const sent = { code: 'SENT', description: 'Enviada a NetSuite' };
+    expect(issueOf(integration({ status: sent, resultCode: 'STORE_NOT_MAPPED', resultType: 'functional' }))).toBeNull();
+  });
+
+  it('lo recuperable pasa a soporte con más de un día de negocio', () => {
+    const retry = integration({ resultCode: 'USAGE_LIMIT_REACHED', resultType: 'recoverable' });
+    expect(issueOf(retry, '2026-12-22')?.title).toBe('Se reintentará solo');
+    expect(issueOf(retry, '2026-12-21')?.title).toBe('Se reintentará solo');
+    expect(issueOf(retry, null)?.title).toBe('Se reintentará solo');
+    expect(issueOf(retry, '2026-12-20')).toMatchObject({
+      severity: 'error',
+      title: 'Requiere atención de soporte',
+      action: 'Lleva más de un día de negocio sin resolverse; avisar a soporte',
+    });
   });
 });
 
@@ -176,7 +196,7 @@ describe('effectiveIntegrationStatus', () => {
     resultCode: 'ITEM_NOT_FOUND',
     resultType: 'functional',
     message: null,
-  });
+  }, '2026-12-21');
 
   it('un error que pide acción pasa "Pendiente" a "Con error"', () => {
     expect(effectiveIntegrationStatus({ code: 'PENDING', description: 'Pendiente' }, failed)).toEqual({ code: 'FAILED', description: 'Con error' });

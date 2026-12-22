@@ -185,7 +185,10 @@ export class SalesDashboard {
   protected readonly resultTypeLabel = resultTypeLabel;
 
   /** Error de NetSuite de la venta abierta que pide acción (banner del Drawer). */
-  protected readonly saleIssue = computed(() => integrationIssue(this.service.saleDetail()?.integration));
+  protected readonly saleIssue = computed(() => {
+    const detail = this.service.saleDetail();
+    return integrationIssue(detail?.integration, detail?.date);
+  });
 
   /** CUFE recién copiado: su botón dice "Copiado" un par de segundos. */
   protected readonly copiedCufe = signal<string | null>(null);
