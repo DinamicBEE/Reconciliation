@@ -63,6 +63,63 @@
   margin: 0;
 }
 
+// Secciones colapsables con `<details>`: el contenido cerrado sigue apareciendo al buscar en la página.
+// @see docs/codigo/ventas.md#secciones-del-drawer
+.sale-drawer__collapse {
+  display: block;
+  padding-top: 16px;
+  border-top: 1px solid var(--color-border);
+
+  &[open] > .sale-drawer__toggle {
+    margin-bottom: 12px;
+  }
+}
+
+.sale-drawer__title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sale-drawer__toggle {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 24px;
+  list-style: none;
+  cursor: pointer;
+
+  &::-webkit-details-marker {
+    display: none;
+  }
+
+  // Flecha junto al título: apunta a la derecha cerrada y hacia abajo abierta.
+  &::before {
+    content: '';
+    flex: none;
+    width: 16px;
+    height: 16px;
+    background: var(--color-muted-foreground);
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E")
+      no-repeat center / contain;
+    rotate: -90deg;
+  }
+
+  &:hover::before {
+    background: var(--color-primary);
+  }
+
+  [open] > &::before {
+    rotate: 0deg;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    &::before {
+      transition: rotate 0.2s;
+    }
+  }
+}
+
 .sale-drawer__facts {
   display: grid;
   grid-template-columns: auto 1fr;
@@ -200,7 +257,7 @@
 
 // Motivo de NetSuite: texto libre que puede ser largo, sobre fondo atenuado.
 .sale-drawer__integration-message {
-  margin: 0;
+  margin: 12px 0 0;
   padding: 8px 12px;
   border-radius: 8px;
   background: var(--color-muted);
@@ -221,5 +278,5 @@
 
 .sale-drawer__note {
   font-size: 12px;
-  margin: 12px 0 0;
+  margin: 0;
 }

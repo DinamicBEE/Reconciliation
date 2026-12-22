@@ -500,6 +500,18 @@ describe('SalesDashboard', () => {
         .map((tr) => Array.from(tr.querySelectorAll('td')).map((td) => norm(td.textContent)))
         .filter((cells) => cells.some((cell) => cell !== ''));
 
+    function integration(overrides: Partial<SaleIntegration> = {}): SaleIntegration {
+      return {
+        status: { code: 'FAILED', description: 'Con error' },
+        netsuiteTransaction: null,
+        postedAt: null,
+        resultCode: 'ITEM_NOT_FOUND',
+        resultType: 'functional',
+        message: 'El artículo P-01 no existe en NetSuite.',
+        ...overrides,
+      };
+    }
+
     async function open(detail: SaleDetail | null = saleDetail(), row: SaleListItem = sale(7)): Promise<void> {
       service.selectedSale.set(row);
       service.saleDetail.set(detail);
@@ -577,18 +589,6 @@ describe('SalesDashboard', () => {
     });
 
     describe('Integración con NetSuite', () => {
-      function integration(overrides: Partial<SaleIntegration> = {}): SaleIntegration {
-        return {
-          status: { code: 'FAILED', description: 'Con error' },
-          netsuiteTransaction: null,
-          postedAt: null,
-          resultCode: 'ITEM_NOT_FOUND',
-          resultType: 'functional',
-          message: 'El artículo P-01 no existe en NetSuite.',
-          ...overrides,
-        };
-      }
-
       it('con resultado muestra transacción, fecha, código, tipo y mensaje tras el comprobante', async () => {
         await open(
           saleDetail({
@@ -949,6 +949,54 @@ describe('SalesDashboard', () => {
         await open(null);
 
         expect(fields('Importes')).toEqual({ Subtotal: money(100), Impuestos: money(16), Total: money(116) });
+      });
+    });
+
+    describe('secciones colapsables e íconos (QA D7, D9)', () => {
+      const collapsibles = () => Array.from(drawer().querySelectorAll<HTMLDetailsElement>('details.sale-drawer__collapse'));
+      const openOnes = () =>
+        collapsibles()
+          .filter((d) => d.open)
+          .map((d) => norm(d.querySelector('summary')?.textContent));
+
+      it('sin error abre solo Productos e Importes; el resumen no se colapsa', async () => {
+        const posted = { status: { code: 'POSTED', description: 'Contabilizada' }, netsuiteTransaction: 'CS-1' };
+        await open(saleDetail({ integration: integration({ ...posted, resultCode: null, resultType: null, message: null }) }));
+
+        expect(openOnes()).toEqual(['Productos', 'Importes']);
+        expect(section('Resumen de la venta')!.tagName).toBe('SECTION');
+        expect(section('Integración con NetSuite')!.tagName).toBe('DETAILS');
+      });
+
+      it('con un error que pide acción abre también Integración con NetSuite', async () => {
+        await open(
+          saleDetail({
+            integration: integration({
+              status: { code: 'FAILED', description: 'Con error' },
+              resultCode: 'STORE_NOT_MAPPED',
+              message: 'La tienda no corresponde a una ubicación activa.',
+            }),
+          }),
+        );
+
+        expect(openOnes()).toEqual(['Integración con NetSuite', 'Productos', 'Importes']);
+      });
+
+      it('todas las secciones y todos los campos llevan ícono decorativo', async () => {
+        await open(saleDetail({ integration: integration() }));
+
+        const icon = 'app-sale-icon[aria-hidden="true"] path[d]';
+        expect(collapsibles().length).toBeGreaterThan(5);
+        expect(collapsibles().filter((d) => !d.querySelector(`summary ${icon}`))).toEqual([]);
+        const heads = Array.from(drawer().querySelectorAll('.info-field__head'));
+        expect(heads.filter((h) => !h.querySelector(`${icon}, svg[aria-hidden="true"]`)).map((h) => norm(h.textContent))).toEqual([]);
+      });
+
+      it('el aviso de carga queda fuera de las secciones colapsables', async () => {
+        service.saleDetailLoading.set(true);
+        await open(null);
+
+        expect(drawer().querySelector('.sale-drawer__note')!.closest('details')).toBeNull();
       });
     });
 

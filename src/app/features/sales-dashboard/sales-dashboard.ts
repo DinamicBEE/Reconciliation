@@ -43,6 +43,7 @@ import { SalesCatalogService } from './data/sales-catalog.service';
 import { CaptureJobService } from './data/capture-job.service';
 import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { CaptureJobCard } from './capture-job-card/capture-job-card';
+import { SaleIcon } from './sale-icon/sale-icon';
 
 /**
  * "Resumen de venta": tabla de `GET /sales` con filtros, exportación y "Reprocesar" por rango.
@@ -62,6 +63,7 @@ import { CaptureJobCard } from './capture-job-card/capture-job-card';
     NzDatePickerModule,
     NzInputModule,
     NzDrawerModule,
+    SaleIcon,
     NzButtonModule,
     NzTooltipModule,
     NzTagModule,

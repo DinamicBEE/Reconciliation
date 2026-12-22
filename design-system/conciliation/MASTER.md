@@ -767,6 +767,11 @@ resolver una diferencia). Mismo criterio que siguió después `UserDetail`
   de pagos) en vez de montar `nz-table` para un caso que no necesita sus
   demás features (paginación, sort, etc.).
 
+- **Secciones colapsables**: el resumen queda fijo y las demás son `<details class="sale-drawer__collapse">`
+  con flecha + `app-sale-icon` + título en el `<summary>`. Abren desplegadas Productos e Importes, más la
+  sección del error si lo hay. Toda sección y todo campo llevan ícono. Detalle en
+  `docs/codigo/ventas.md#secciones-del-drawer`.
+
 ### Patrón "icono + etiqueta arriba, valor abajo" (`.info-fields`)
 
 `shared/styles/_info-fields.scss` (`.info-fields`/`.info-field`/
