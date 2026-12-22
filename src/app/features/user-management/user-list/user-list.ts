@@ -126,10 +126,6 @@ export class UserList {
 
   // --- Rol: selector en la fila, sin confirmación ---
   protected onRoleQuickChange(user: AppUser, roleIds: RoleId[]): void {
-    if (roleIds.length === 0) {
-      this.message.error('Selecciona al menos un rol.');
-      return;
-    }
     // `PATCH /users/{id}/roles` con los permisos por defecto de los nuevos roles.
     // Ver docs/codigo/usuarios-pantallas.md#lista-de-usuarios
     this.service.changeRoles(user.id, roleIds, this.accessCatalog.defaultPermissionsForRoles(roleIds)).subscribe({
