@@ -17,7 +17,10 @@ tabs, secciones y modo edición está en [MASTER.md](../../design-system/concili
   `PATCH /users/{id}/roles` con los permisos por defecto de los nuevos roles: la regla de reinicio
   la aplica el front y el backend guarda el resultado. Exige `manage_roles` (sin él, 403
   `ROLE_ASSIGNMENT_FORBIDDEN`; `canChangeRoles` deshabilita el selector). Si falla, `user.roleIds`
-  no cambió y el selector vuelve a mostrar los roles guardados. Se exige al menos un rol.
+  no cambió y el selector vuelve a mostrar los roles guardados (`restoreSelection`); igual al quitar
+  el único rol, porque se exige al menos uno.
+- **Orden.** Alfabético por nombre (`sortedUsers`), también para un usuario recién creado: el registro
+  guarda el orden en que respondió cada `GET /users/{id}`, distinto en cada carga.
 - **Datos vacíos.** Sin roles, el selector muestra "Sin rol" como tag de warning
   (`.role-select--empty`), para que se note que falta asignarlo; un teléfono vacío es "—" en la
   lista y "Sin asignar" en el detalle y el perfil.

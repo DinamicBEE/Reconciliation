@@ -156,12 +156,19 @@ export class UserManagementService {
   readonly roleFilter = this.roleFilterState.asReadonly();
   readonly statusFilter = this.statusFilterState.asReadonly();
 
+  // Orden fijo por nombre: el registro queda en el orden en que respondió cada `GET /users/{id}`.
+  private readonly sortedUsers = computed(() =>
+    [...this.usersSignal()].sort(
+      (a, b) => fullName(a).localeCompare(fullName(b), 'es') || a.email.localeCompare(b.email),
+    ),
+  );
+
   readonly filteredUsers = computed(() => {
     const term = this.search().trim().toLowerCase();
     const role = this.roleFilter();
     const status = this.statusFilter();
 
-    return this.usersSignal().filter((user) => {
+    return this.sortedUsers().filter((user) => {
       if (role !== 'all' && !user.roleIds.includes(role)) return false;
       if (status !== 'all' && user.status !== status) return false;
       if (term && !fullName(user).toLowerCase().includes(term) && !user.email.toLowerCase().includes(term)) return false;
@@ -583,6 +590,7 @@ export class UserManagementService {
       return throwError(() => new Error('Usuario no encontrado.'));
     }
     if (roleIds.length === 0) {
+      this.restoreSelection(userId);
       return throwError(() => new Error('Selecciona al menos un rol.'));
     }
     if (!user.backendUserId) {
