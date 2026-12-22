@@ -1349,7 +1349,8 @@ in-place, sin mover nada alrededor".
     además los botones que tenían label pero NO icono (Eliminar usuario,
     Guardar cambios, Guardar permisos, Restablecer contraseña, Crear
     usuario) reutilizando SVGs ya existentes en el módulo cuando aplicaba
-    (el candado de "Restablecer contraseña" es el mismo de la fila de
+    (la llave de "Restablecer contraseña" —el candado se
+    reserva para bloqueo y seguridad de la cuenta— es la misma de la fila de
     acciones en `user-list`; el "+" de "Crear usuario" es el mismo de
     "Nuevo usuario") — un ícono nuevo (disco de guardar) para
     "Guardar cambios"/"Guardar permisos", los 2 únicos casos sin un ícono

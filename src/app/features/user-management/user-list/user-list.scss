@@ -101,6 +101,24 @@
   }
 }
 
+// Usuario sin roles: "Sin rol" como tag de warning; min-width porque el placeholder no da ancho.
+.role-select--empty {
+  min-width: 104px;
+
+  ::ng-deep .ant-select-selection-placeholder {
+    inset-inline: 0 auto;
+    padding: 0 10px;
+    border: 1px solid var(--color-tag-warning-border);
+    border-radius: 999px;
+    background: var(--color-tag-warning-bg);
+    // Mezcla con el texto base: el ámbar solo no llega a 4.5:1 en claro.
+    color: color-mix(in srgb, var(--color-warning) 70%, var(--color-foreground));
+    font-size: 12px;
+    font-weight: 600;
+    line-height: 20px;
+  }
+}
+
 // .row-actions vive en shared/styles/_row-actions.scss.
 
 .user-list__empty {

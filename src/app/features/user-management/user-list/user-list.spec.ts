@@ -193,6 +193,23 @@ describe('UserList · guía', () => {
     expect(missing).toEqual([]);
   });
 
+  it('un usuario sin roles muestra "Sin rol" resaltado; con roles, no', async () => {
+    await mount({ users: [{ ...user('u1', 'Ana'), roleIds: [] }, user('u2', 'Beto')] });
+    const selects = Array.from(el.querySelectorAll<HTMLElement>('tbody nz-select.role-select'));
+
+    expect(selects[0].classList).toContain('role-select--empty');
+    expect(selects[0].textContent).toContain('Sin rol');
+    expect(selects[1].classList).not.toContain('role-select--empty');
+    expect(selects[1].textContent).not.toContain('Sin rol');
+  });
+
+  it('un teléfono vacío se muestra como "—"', async () => {
+    await mount({ users: [{ ...user('u1', 'Ana'), phone: '' }, user('u2', 'Beto')] });
+    const phones = Array.from(el.querySelectorAll('tbody tr.clickable-row')).map((r) => r.children[3].textContent!.trim());
+
+    expect(phones).toEqual(['—', '3001234567']);
+  });
+
   it('los botones del header llevan la marca de su paso', async () => {
     await mount();
     const view = TestBed.inject(PageHeaderService).header()!.actions!.createEmbeddedView({});

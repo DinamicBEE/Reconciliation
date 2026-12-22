@@ -18,6 +18,11 @@ tabs, secciones y modo edición está en [MASTER.md](../../design-system/concili
   la aplica el front y el backend guarda el resultado. Exige `manage_roles` (sin él, 403
   `ROLE_ASSIGNMENT_FORBIDDEN`; `canChangeRoles` deshabilita el selector). Si falla, `user.roleIds`
   no cambió y el selector vuelve a mostrar los roles guardados. Se exige al menos un rol.
+- **Datos vacíos.** Sin roles, el selector muestra "Sin rol" como tag de warning
+  (`.role-select--empty`), para que se note que falta asignarlo; un teléfono vacío es "—" en la
+  lista y "Sin asignar" en el detalle y el perfil.
+- **Ícono de restablecer contraseña.** Es una llave, en la lista y en el detalle: el candado se leía
+  como "bloquear la cuenta".
 - **Estado, reset y baja.** Mismos contratos y confirmaciones que el detalle
   ([#detalle-seguridad-y-acceso](#detalle-seguridad-y-acceso)). `isSelf` deshabilita la baja de la
   propia cuenta (409 `CANNOT_DELETE_SELF`).
