@@ -60,7 +60,6 @@
         <thead>
           <tr>
             <th>Ubicación y día</th>
-            <th class="text-center" style="width: 90px">Corridas</th>
             <th class="text-right">Capturados</th>
             <th class="text-right">
               <span class="th-hint" tabindex="0" nz-tooltip nzTooltipTitle="Documentos que declara Facturiza menos los capturados">Diferencia</span>
@@ -78,9 +77,6 @@
               <td>
                 <span class="cell-title">{{ row.storeName }}</span>
                 <span class="cell-subtitle font-mono">{{ row.businessDate | date: 'dd/MM/yyyy' }}</span>
-              </td>
-              <td class="cell-indicator">
-                <span class="chip font-mono">{{ row.runCount }}</span>
               </td>
               <td class="text-right font-mono">
                 <span class="cell-title">{{ row.capturedCount }}</span>
