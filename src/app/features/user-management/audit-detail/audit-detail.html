@@ -1,0 +1,36 @@
+@if (change(); as c) {
+  <details>
+    <summary>
+      @for (line of c.lines; track line) {
+        <span class="audit-detail__line">{{ line }}</span>
+      }
+      @if (c.context) {
+        <span class="audit-detail__context">{{ c.context }}</span>
+      }
+    </summary>
+    <div class="audit-detail__values">
+      <div>
+        <p class="audit-detail__title">Antes</p>
+        <ul>
+          @for (item of c.before; track item.code) {
+            <li [class.audit-detail__changed]="item.changed">{{ item.label }}{{ item.changed ? ' (quitado)' : '' }}</li>
+          } @empty {
+            <li>Ninguno</li>
+          }
+        </ul>
+      </div>
+      <div>
+        <p class="audit-detail__title">Después</p>
+        <ul>
+          @for (item of c.after; track item.code) {
+            <li [class.audit-detail__changed]="item.changed">{{ item.label }}{{ item.changed ? ' (agregado)' : '' }}</li>
+          } @empty {
+            <li>Ninguno</li>
+          }
+        </ul>
+      </div>
+    </div>
+  </details>
+} @else {
+  {{ entry().detail }}
+}

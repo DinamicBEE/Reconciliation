@@ -1,0 +1,59 @@
+:host {
+  display: block;
+  max-width: 480px;
+  overflow-wrap: anywhere;
+}
+
+// Hueco para el marcador nativo, por fuera del texto: las líneas que se parten conservan la sangría.
+details {
+  padding-inline-start: 16px;
+}
+
+summary {
+  list-style-position: outside;
+  cursor: pointer;
+
+  &:focus-visible {
+    outline: 2px solid var(--color-ring);
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+.audit-detail__line + .audit-detail__line,
+.audit-detail__context {
+  display: block;
+}
+
+.audit-detail__context {
+  font-size: 12px;
+  color: var(--color-muted-foreground);
+}
+
+.audit-detail__values {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+  margin-top: 8px;
+
+  ul {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+  }
+
+  li {
+    padding-bottom: 4px;
+  }
+}
+
+.audit-detail__title {
+  margin: 0 0 4px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
+}
+
+.audit-detail__changed {
+  font-weight: 600;
+}

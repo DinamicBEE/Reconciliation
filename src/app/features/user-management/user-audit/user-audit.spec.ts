@@ -1,6 +1,7 @@
 import { ComponentFixture, TestBed } from '@angular/core/testing';
 import { es_ES, provideNzI18n } from 'ng-zorro-antd/i18n';
 import { of } from 'rxjs';
+import { AccessCatalogService } from '../../../core/auth/access-catalog.service';
 import { AuditEntriesPage, AuditLogService } from '../data/audit-log.service';
 import { AuditLogEntry } from '../data/user-management.model';
 import { UserAudit } from './user-audit';
@@ -10,19 +11,25 @@ const ENTRIES: AuditLogEntry[] = [
     id: 2,
     timestamp: '2026-10-02T10:00:00',
     actorName: 'Ana Admin',
+    bySelf: false,
     targetBackendUserId: null,
     targetUserName: null,
     action: 'reconciliation_created',
     detail: 'Conciliación #50',
+    previousValue: null,
+    newValue: null,
   },
   {
     id: 1,
     timestamp: '2026-10-01T10:00:00',
     actorName: 'Ana Admin',
+    bySelf: true,
     targetBackendUserId: 9,
     targetUserName: 'Beto Usuario',
     action: 'role_changed',
     detail: 'ADMIN → ALTAS',
+    previousValue: ['ADMIN'],
+    newValue: ['ALTAS'],
   },
 ];
 
@@ -38,7 +45,7 @@ describe('UserAudit', () => {
 
     await TestBed.configureTestingModule({
       imports: [UserAudit],
-      providers: [provideNzI18n(es_ES), { provide: AuditLogService, useValue: { listAll } }],
+      providers: [provideNzI18n(es_ES), { provide: AuditLogService, useValue: { listAll } }, { provide: AccessCatalogService, useValue: { roleLabel: (c: string) => c } }],
     }).compileComponents();
 
     fixture = TestBed.createComponent(UserAudit);
