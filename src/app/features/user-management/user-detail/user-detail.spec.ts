@@ -58,6 +58,7 @@ function organizationDouble() {
 }
 
 interface Internals {
+  infoForm: FormGroup<{ phone: FormControl<string> }>;
   orgForm: FormGroup<{ ubicacionIds: FormControl<number[]>; subsidiariaIds: FormControl<number[]> }>;
   editUbicacionOptions(): CatalogEntry[];
   onEditClick(): void;
@@ -176,5 +177,31 @@ describe('UserDetail · subsidiarias y ubicaciones', () => {
 
     expect(ubicaciones().enabled).toBe(true);
     expect(ubicaciones().value).toEqual([100]);
+  });
+
+  it('el estado es de solo lectura y solo se puede cambiar en edición', async () => {
+    await mount(user());
+    const chip = () => (fixture.nativeElement as HTMLElement).querySelector('app-status-chip');
+    expect(chip()).toBeNull();
+
+    cmp.onEditClick();
+    await fixture.whenStable();
+
+    expect(chip()).not.toBeNull();
+  });
+
+  it('cambiar el estado en edición no pisa lo escrito sin guardar', async () => {
+    await mount(user({ status: 'active', subsidiariaIds: [1], ubicacionIds: [100] }));
+    cmp.onEditClick();
+    cmp.infoForm.controls.phone.setValue('3001234567');
+    cmp.infoForm.controls.phone.markAsDirty();
+    cmp.onEditSubsidiariasChange([2]);
+    await fixture.whenStable();
+
+    users.update(([u]) => [{ ...u, status: 'inactive' }]);
+    await fixture.whenStable();
+
+    expect(cmp.infoForm.controls.phone.value).toBe('3001234567');
+    expect(cmp.editUbicacionOptions().map((u) => u.id)).toEqual([200]);
   });
 });

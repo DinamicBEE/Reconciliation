@@ -115,9 +115,20 @@ botón guarda las dos: `onSaveProfile` combina `infoForm` y `orgForm` en una lla
 `UserManagementService.updateUserProfile` (`PATCH /users/{id}`); basta validar `infoForm`, porque
 `orgForm` no tiene validadores. "Cancelar" reinicia ambos formularios a lo guardado para no dejar
 valores a medio escribir. "Seguridad y acceso" no participa: tiene su propio guardado de roles y
-permisos. La barra de guardado es hermana de `.tab-card__sections` para no heredar su padding.
+permisos. El estado de la cuenta se muestra como tag y solo se cambia en edición; se aplica al
+confirmar, sin esperar a "Guardar cambios". Eso recarga `user()`, así que mientras haya algo escrito
+sin guardar (`hasUnsavedEdits`) los formularios no se reinician. La barra de guardado es hermana de `.tab-card__sections` para no heredar su padding.
 
 Código: `user-detail.ts`, `user-detail.html`, `user-detail.scss`.
+
+<a id="nombres-como-chips"></a>
+## Detalle: nombres asignados como chips
+
+Departamentos, áreas, subsidiarias, ubicaciones, cargos y puestos usan `app-name-chips`: dos nombres a
+la vista y "+N más", que abre un popover con la lista completa. El `aria-label` del botón incluye los
+nombres ocultos, para que el lector de pantalla no dependa del popover. Un nombre largo baja de línea.
+
+Código: `src/app/features/user-management/name-chips/**`.
 
 <a id="detalle-seguridad-y-acceso"></a>
 ## Detalle: seguridad y acceso (estado, desbloqueo, correo, contraseña temporal)

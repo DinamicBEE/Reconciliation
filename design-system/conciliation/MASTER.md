@@ -791,8 +791,7 @@ huérfana): la usa el partial compartido para la estructura horizontal — ver
 
 - Grid de 3 columnas fijas por defecto (`.info-fields`, colapsa a 2 en
   `max-width: 900px` y a 1 en `max-width: 560px`); `.info-fields--cols-4`
-  es la variante de 4 columnas que usa `user-detail` junto al avatar — sin
-  consumidor todavía en `sales-dashboard`.
+  es la variante de 4 columnas que usa `user-detail` en todas sus secciones.
 - Cada campo: `.info-field__head` (icono + `.info-field__label`, SIN "`:`"
   al final — a diferencia de `.summary-field__label`) encima de
   `.info-field__value` (o el control en modo edición, ver `user-detail`). Un
@@ -801,10 +800,8 @@ huérfana): la usa el partial compartido para la estructura horizontal — ver
   `.info-field` flex-column y se estira al ancho completo de su celda del
   grid — mismo gotcha ya documentado en `user-detail`, "Patrón: tab con card
   general…").
-- **Sub-secciones dentro de un mismo `.info-fields`**: un `<h4
-  class="info-fields__subsection-title">` seguido de OTRO `.info-fields`
-  independiente (no un `grid-column: 1 / -1` dentro del mismo grid) — mismo
-  patrón que "Dirección" en `user-detail`. "Resumen de la venta" lo usa DOS
+- **Sub-secciones**: cada una con su propio encabezado y OTRO `.info-fields`
+  independiente (no un `grid-column: 1 / -1` dentro del mismo grid). "Resumen de la venta" lo usa DOS
   veces: separa los campos de la venta (Folio/Fecha/Medio de pago/
   Referencia/Estado de venta/Estado de conciliación) de los del "Cliente"
   (identidad + fiscales) y de los de "Documento electrónico" (la factura),
@@ -1210,9 +1207,7 @@ in-place, sin mover nada alrededor".
    hairline (`border-bottom: 1px solid var(--color-border)` en
    `.tab-card__section:not(:last-child)`) en vez del borde de una card —
    una sola superficie de card por tab, no cards anidadas. Cada sección
-   conserva su `.tab-card__section-title` (encabezado pequeño, mayúsculas,
-   mismo estilo que `.sale-drawer__heading` en `sales-dashboard.scss` pero
-   feature-local aquí — un segundo consumidor lo promovería a `shared/`).
+   conserva su `.tab-card__section-title` (`--font-heading` 16px/600, `--color-foreground`).
 4. **`.info-field` — estructura "icono + etiqueta" arriba, "valor" (negritas)
    O el control del formulario abajo**: la forma de mostrar/editar
    CUALQUIER dato en esta pantalla (datos personales, organización, cuenta,
@@ -1227,8 +1222,7 @@ in-place, sin mover nada alrededor".
    "Estructura de carpetas") — ya no viven local a `user-detail.scss`.
    `.info-fields` las acomoda en grid — **3 columnas fijas por defecto**
    (`repeat(3, 1fr)`, ancho completo del `.tab-card__section` contenedor),
-   **4 con `.info-fields--cols-4`** (solo "Información personal", para hacer lugar
-   al avatar — ver punto 6). `.info-field__value--link` para valores que
+   **4 con `.info-fields--cols-4`** (todas las secciones de esta pantalla, ver punto 6). `.info-field__value--link` para valores que
    navegan (Administrador responsable → perfil del manager);
    `.info-field__value-row` para cuando el valor lleva una acción a un lado
    (Email verificado → "Marcar como verificado", Sesiones activas →
@@ -1275,28 +1269,12 @@ in-place, sin mover nada alrededor".
    sigue siempre visible con su propio botón "Guardar permisos" — es una
    lista de checkboxes/multi-select, no datos con una representación de
    "solo lectura" natural, y no se pidió el mismo tratamiento ahí.
-6. **Avatar FUERA del grid, a la izquierda de "Información personal"**:
-   segunda iteración — el avatar empezó como la 1ª columna del grid
-   (`grid-column: 1; grid-row: span 2`, 1 columna × 2 filas), pero eso
-   ataba su alto al alto de 2 filas de campos (variable, y grande). Ahora
-   `.info-personal` (flex row) pone el avatar (`<nz-avatar nzShape="square"
-   class="user-detail__avatar">`, tamaño FIJO propio — 72×88px, ya no
-   `width/height: 100%` de una celda) y el grid de 7 campos
-   (`.info-fields--cols-4`, `flex: 1`) lado a lado — el avatar ya no
-   participa del grid en absoluto, así que su tamaño es independiente del
-   alto de fila de los campos. Mismo `[nzSrc]`/`[nzText]`/`[ngStyle]` que
-   `user-list` (ver `AppUser.avatarUrl` — foto real con fallback a
-   iniciales+color); `border-radius: 8px` en vez del círculo que usa
-   `user-list` — "rectangular", no un avatar de fila de tabla.
-   **"Dirección" ya NO comparte grid con estos 7 campos**: es un `<h4>`
-   normal (`.info-fields__subsection-title`, sin `grid-column`) seguido de
-   su PROPIO `.info-fields` (3 columnas, el default — no
-   `--cols-4`) — dos grids independientes, hermanos dentro del mismo
-   `<form>`, en vez de uno solo con un hueco de avatar que acomodar.
-   `.info-fields--cols-4` (4 columnas, gap más chico que el default — filas
-   más bajas ahora que ya no comparte alto con el avatar) es EXCLUSIVA de
-   los 7 campos personales; Dirección/Organización/Cuenta/Seguridad de la
-   cuenta siguen en 3 columnas.
+6. **Avatar sobre el grid y un solo grid para todas las secciones**: `<nz-avatar [nzSize]="72">`
+   circular (igual en `/perfil`) en su propia fila, encima de los campos; al lado desplazaba las
+   columnas. Información personal, Dirección, Organización, Cuenta y Seguridad de la cuenta usan
+   `.info-fields--cols-4` (4 columnas; 3 bajo 1200px, 2 bajo 900px, 1 bajo 560px), así todo alinea.
+   Dirección es una `.tab-card__section` más, en el orden departamento, municipio, calle 1, calle 2,
+   número exterior, número interior, código postal.
 7. **Campos nuevos de "Información personal" (fecha de nacimiento, SSN,
    género, dirección) y "Organización" (ID empleado, fecha de contratación,
    fecha fin de contrato)**: agregados a `AppUser` — ver `AppUserAddress`

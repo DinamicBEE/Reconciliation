@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, TemplateRef, viewChild } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, effect, inject, input, linkedSignal, signal, TemplateRef, untracked, viewChild } from '@angular/core';
 import { rxResource } from '@angular/core/rxjs-interop';
 import { CommonModule } from '@angular/common';
 import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
@@ -36,6 +36,7 @@ import { AccessCatalogService } from '../../../core/auth/access-catalog.service'
 import { AccessControlService } from '../../../core/auth/access-control.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { avatarTokensFor, initialsFor } from '../../../shared/utils/avatar-color.util';
+import { NameChips } from '../name-chips/name-chips';
 import { StatusChip } from '../status-chip/status-chip';
 import { parseIsoDate, toIsoDate, toIsoDateOrNull } from '../../../shared/utils/iso-date.util';
 import { OrganizationCatalogKind, OrganizationCatalogService } from '../../../core/services/organization-catalog.service';
@@ -70,6 +71,7 @@ import { PageHeaderService } from '../../../core/layout/header/page-header.servi
     NzPaginationModule,
     NzTooltipModule,
     NzModalModule,
+    NameChips,
     StatusChip,
   ],
   changeDetection: ChangeDetectionStrategy.OnPush,
@@ -131,7 +133,10 @@ export class UserDetail {
   }
 
   // Se reinicia a lo guardado cada vez que cambia `user()` (linkedSignal, ADR-0002).
-  protected readonly editSubsidiariaIds = linkedSignal<number[]>(() => [...(this.user()?.subsidiariaIds ?? [])]);
+  protected readonly editSubsidiariaIds = linkedSignal<AppUser | null, number[]>({
+    source: () => this.user(),
+    computation: (user, previous) => (previous && this.hasUnsavedEdits() ? previous.value : [...(user?.subsidiariaIds ?? [])]),
+  });
   protected readonly editUbicacionOptions = computed(() =>
     this.orgOptions('ubicaciones', this.catalog.ubicacionesFor(this.editSubsidiariaIds())),
   );
@@ -356,6 +361,7 @@ export class UserDetail {
     // Ver docs/codigo/usuarios-pantallas.md#detalle-formularios
     effect(() => {
       const found = this.user();
+      if (this.hasUnsavedEdits()) return;
 
       if (found) {
         this.infoForm.reset({
@@ -411,6 +417,11 @@ export class UserDetail {
   private resetOnAccountChange<T>(initial: T): T {
     this.userId();
     return initial;
+  }
+
+  // Cambiar el estado en edición recarga `user()`: lo escrito y sin guardar no se pisa.
+  private hasUnsavedEdits(): boolean {
+    return untracked(this.isEditing) && (this.infoForm.dirty || this.orgForm.dirty);
   }
 
   protected onEditClick(): void {
