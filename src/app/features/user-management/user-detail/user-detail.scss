@@ -53,11 +53,10 @@ nz-tabs,
 }
 
 .tab-card__section-title {
-  font-size: 12px;
+  font-family: var(--font-heading);
+  font-size: 16px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  color: var(--color-muted-foreground);
+  color: var(--color-foreground);
   margin: 0 0 16px;
 }
 
@@ -73,48 +72,23 @@ nz-tabs,
   display: flex;
   gap: 12px;
   margin-top: 4px;
+
+  &--after-fields {
+    margin-top: 20px;
+  }
 }
 
 
-// La estructura .info-field/.info-fields vive en shared/styles/_info-fields.scss;
-// aquí solo el layout del avatar junto al grid.
-
-// Avatar de tamaño fijo junto al grid de campos (flex: 1), fuera del grid.
+// Avatar sobre el grid, no al lado: así las columnas alinean con las demás secciones.
 .info-personal {
   display: flex;
-  align-items: flex-start;
-  gap: 20px;
-
-  .info-fields--cols-4 {
-    flex: 1;
-    min-width: 0;
-  }
-
-  @media (max-width: 560px) {
-    flex-direction: column;
-  }
+  flex-direction: column;
+  gap: 16px;
 }
 
 .user-detail__avatar {
-  flex-shrink: 0;
-  width: 125px;
-  height: 125px;
-  border-radius: 8px;
-
-  // El host de nz-avatar es .ant-avatar (sin ::ng-deep); el <img> interno sí lo necesita.
-  &.ant-avatar {
-    width: 125px;
-    height: 125px;
-    border-radius: 8px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3) !important;
-  }
-
-  ::ng-deep img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 8px;
-  }
+  font-size: 26px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
 .role-field {

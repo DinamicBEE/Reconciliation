@@ -15,22 +15,21 @@
   }
 }
 
-// Variante de 4 columnas, más densa (deja lugar a un avatar al costado).
+// Variante de 4 columnas para pantallas con varias secciones a todo el ancho.
 .info-fields--cols-4 {
   grid-template-columns: repeat(4, 1fr);
-  gap: 14px 20px;
+
+  @media (max-width: 1200px) {
+    grid-template-columns: repeat(3, 1fr);
+  }
 
   @media (max-width: 900px) {
     grid-template-columns: repeat(2, 1fr);
   }
-}
 
-// Título de sub-sección: un <h4> hermano de dos `.info-fields`, no una fila del grid.
-.info-fields__subsection-title {
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--color-muted-foreground);
-  margin: 4px 0 0;
+  @media (max-width: 560px) {
+    grid-template-columns: 1fr;
+  }
 }
 
 .info-field {
@@ -63,6 +62,13 @@
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+
+  // Dato vacío: sin el peso ni el color de un valor real.
+  &.text-muted,
+  .text-muted {
+    font-weight: 400;
+    color: var(--color-muted-foreground);
+  }
 }
 
 .info-field__value--link {

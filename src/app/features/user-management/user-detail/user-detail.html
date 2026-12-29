@@ -51,7 +51,7 @@
                 <form [formGroup]="infoForm">
                   <div class="info-personal">
                     <nz-avatar
-                      nzShape="square"
+                      [nzSize]="72"
                       class="user-detail__avatar"
                       [nzSrc]="u.avatarUrl ?? undefined"
                       [nzText]="initials(u)"
@@ -222,10 +222,33 @@
                     </div>
                   </div>
 
-                  <h4 class="info-fields__subsection-title">Dirección</h4>
+                </form>
+              </div>
 
-                  <div class="info-fields">
-                    <div class="info-field" [formGroup]="infoForm.controls.address">
+              <!-- Sección 2: dirección -->
+              <div class="tab-card__section">
+                <h3 class="tab-card__section-title">Dirección</h3>
+                <form [formGroup]="infoForm.controls.address">
+                  <div class="info-fields info-fields--cols-4">
+                    <div class="info-field">
+                      <span class="info-field__head">
+                        <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v18M5 4h11l-2 3 2 3H5" />
+                        </svg>
+                        <span class="info-field__label">{{ country.vocabulary.stateLabel }}</span>
+                      </span>
+                      @if (isEditing()) {
+                        <input nz-input class="info-field__input" formControlName="state" [placeholder]="country.vocabulary.stateLabel" />
+                      } @else {
+                        @if (u.address.state) {
+                          <span class="info-field__value">{{ u.address.state }}</span>
+                        } @else {
+                          <span class="info-field__value text-muted">Sin asignar</span>
+                        }
+                      }
+                    </div>
+
+                    <div class="info-field">
                       <span class="info-field__head">
                         <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11Z" />
@@ -244,44 +267,7 @@
                       }
                     </div>
 
-                    <div class="info-field" [formGroup]="infoForm.controls.address">
-                      <span class="info-field__head">
-                        <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v18M5 4h11l-2 3 2 3H5" />
-                        </svg>
-                        <span class="info-field__label">{{ country.vocabulary.stateLabel }}</span>
-                      </span>
-                      @if (isEditing()) {
-                        <input nz-input class="info-field__input" formControlName="state" [placeholder]="country.vocabulary.stateLabel" />
-                      } @else {
-                        @if (u.address.state) {
-                          <span class="info-field__value">{{ u.address.state }}</span>
-                        } @else {
-                          <span class="info-field__value text-muted">Sin asignar</span>
-                        }
-                      }
-                    </div>
-
-                    <div class="info-field" [formGroup]="infoForm.controls.address">
-                      <span class="info-field__head">
-                        <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2 3 11v2l9 9 9-9V4a2 2 0 0 0-2-2h-7Z" />
-                          <circle cx="15.5" cy="7.5" r="1.5" />
-                        </svg>
-                        <span class="info-field__label">Código Postal</span>
-                      </span>
-                      @if (isEditing()) {
-                        <input nz-input class="info-field__input" formControlName="zipCode" placeholder="00000" />
-                      } @else {
-                        @if (u.address.zipCode) {
-                          <span class="info-field__value font-mono">{{ u.address.zipCode }}</span>
-                        } @else {
-                          <span class="info-field__value text-muted">Sin asignar</span>
-                        }
-                      }
-                    </div>
-
-                    <div class="info-field" [formGroup]="infoForm.controls.address">
+                    <div class="info-field">
                       <span class="info-field__head">
                         <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11Z" />
@@ -300,7 +286,7 @@
                       }
                     </div>
 
-                    <div class="info-field" [formGroup]="infoForm.controls.address">
+                    <div class="info-field">
                       <span class="info-field__head">
                         <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11Z" />
@@ -319,7 +305,26 @@
                       }
                     </div>
 
-                    <div class="info-field" [formGroup]="infoForm.controls.address">
+                    <div class="info-field">
+                      <span class="info-field__head">
+                        <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                          <rect x="7" y="3" width="10" height="18" rx="1" />
+                          <circle cx="13" cy="12" r="1" />
+                        </svg>
+                        <span class="info-field__label">Número exterior</span>
+                      </span>
+                      @if (isEditing()) {
+                        <input nz-input class="info-field__input" formControlName="exteriorNumber" placeholder="Número exterior" />
+                      } @else {
+                        @if (u.address.exteriorNumber) {
+                          <span class="info-field__value">{{ u.address.exteriorNumber }}</span>
+                        } @else {
+                          <span class="info-field__value text-muted">Sin asignar</span>
+                        }
+                      }
+                    </div>
+
+                    <div class="info-field">
                       <span class="info-field__head">
                         <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                           <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5" />
@@ -338,19 +343,19 @@
                       }
                     </div>
 
-                    <div class="info-field" [formGroup]="infoForm.controls.address">
+                    <div class="info-field">
                       <span class="info-field__head">
                         <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                          <rect x="7" y="3" width="10" height="18" rx="1" />
-                          <circle cx="13" cy="12" r="1" />
+                          <path stroke-linecap="round" stroke-linejoin="round" d="M12 2 3 11v2l9 9 9-9V4a2 2 0 0 0-2-2h-7Z" />
+                          <circle cx="15.5" cy="7.5" r="1.5" />
                         </svg>
-                        <span class="info-field__label">Número exterior</span>
+                        <span class="info-field__label">Código postal</span>
                       </span>
                       @if (isEditing()) {
-                        <input nz-input class="info-field__input" formControlName="exteriorNumber" placeholder="Número exterior" />
+                        <input nz-input class="info-field__input" formControlName="zipCode" placeholder="00000" />
                       } @else {
-                        @if (u.address.exteriorNumber) {
-                          <span class="info-field__value">{{ u.address.exteriorNumber }}</span>
+                        @if (u.address.zipCode) {
+                          <span class="info-field__value font-mono">{{ u.address.zipCode }}</span>
                         } @else {
                           <span class="info-field__value text-muted">Sin asignar</span>
                         }
@@ -360,11 +365,11 @@
                 </form>
               </div>
 
-              <!-- Sección 2: organización -->
+              <!-- Sección 3: organización -->
               <div class="tab-card__section">
                 <h3 class="tab-card__section-title">Organización</h3>
                 <form [formGroup]="orgForm">
-                  <div class="info-fields">
+                  <div class="info-fields info-fields--cols-4">
                     <div class="info-field">
                       <span class="info-field__head">
                         <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -389,7 +394,7 @@
                       } @else {
                         @if (orgNames('departamentos', u.departamentoIds); as names) {
                           @if (names.length) {
-                            <span class="info-field__value">{{ names.join(', ') }}</span>
+                            <app-name-chips [names]="names" label="Departamentos" />
                           } @else {
                             <span class="info-field__value text-muted">Sin asignar</span>
                           }
@@ -420,7 +425,7 @@
                       } @else {
                         @if (orgNames('areas', u.areaIds); as names) {
                           @if (names.length) {
-                            <span class="info-field__value">{{ names.join(', ') }}</span>
+                            <app-name-chips [names]="names" label="Áreas" />
                           } @else {
                             <span class="info-field__value text-muted">Sin asignar</span>
                           }
@@ -452,7 +457,7 @@
                       } @else {
                         @if (orgNames('subsidiarias', u.subsidiariaIds); as names) {
                           @if (names.length) {
-                            <span class="info-field__value">{{ names.join(', ') }}</span>
+                            <app-name-chips [names]="names" label="Subsidiarias" />
                           } @else {
                             <span class="info-field__value text-muted">Sin asignar</span>
                           }
@@ -483,7 +488,7 @@
                       } @else {
                         @if (orgNames('ubicaciones', u.ubicacionIds); as names) {
                           @if (names.length) {
-                            <span class="info-field__value">{{ names.join(', ') }}</span>
+                            <app-name-chips [names]="names" label="Ubicaciones" />
                           } @else {
                             <span class="info-field__value text-muted">Sin asignar</span>
                           }
@@ -514,7 +519,7 @@
                       } @else {
                         @if (orgNames('cargos', u.cargoIds); as names) {
                           @if (names.length) {
-                            <span class="info-field__value">{{ names.join(', ') }}</span>
+                            <app-name-chips [names]="names" label="Cargos" />
                           } @else {
                             <span class="info-field__value text-muted">Sin asignar</span>
                           }
@@ -545,7 +550,7 @@
                       } @else {
                         @if (orgNames('puestos', u.puestoIds); as names) {
                           @if (names.length) {
-                            <span class="info-field__value">{{ names.join(', ') }}</span>
+                            <app-name-chips [names]="names" label="Puestos" />
                           } @else {
                             <span class="info-field__value text-muted">Sin asignar</span>
                           }
@@ -674,10 +679,10 @@
                 </form>
               </div>
 
-              <!-- Sección 3: cuenta (solo lectura; el estado usa StatusChip) -->
+              <!-- Sección 4: cuenta (el estado solo cambia en edición) -->
               <div class="tab-card__section">
                 <h3 class="tab-card__section-title">Cuenta</h3>
-                <div class="info-fields">
+                <div class="info-fields info-fields--cols-4">
                   <div class="info-field">
                     <span class="info-field__head">
                       <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -686,7 +691,13 @@
                       </svg>
                       <span class="info-field__label">Estado</span>
                     </span>
-                    <app-status-chip [status]="u.status" (statusChange)="onStatusChangeRequest($event)" />
+                    <div class="info-field__value-row">
+                      @if (isEditing()) {
+                        <app-status-chip [status]="u.status" (statusChange)="onStatusChangeRequest($event)" />
+                      } @else {
+                        <nz-tag [nzColor]="statusMeta[u.status].tagPreset">{{ statusMeta[u.status].label }}</nz-tag>
+                      }
+                    </div>
                   </div>
 
                   @if (u.backendUserId) {
@@ -824,19 +835,12 @@
                     </svg>
                     Guardar permisos
                   </button>
-                  <button nz-button nzType="default" type="button" (click)="onResetPasswordClick()">
-                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
-                      <circle cx="7.5" cy="15.5" r="5.5" />
-                      <path stroke-linecap="round" stroke-linejoin="round" d="m21 2-9.6 9.6M15.5 7.5l2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
-                    </svg>
-                    Restablecer contraseña
-                  </button>
                 </div>
               </div>
 
               <div class="tab-card__section">
                 <h3 class="tab-card__section-title">Seguridad de la cuenta</h3>
-                <div class="info-fields">
+                <div class="info-fields info-fields--cols-4">
                   <div class="info-field">
                     <span class="info-field__head">
                       <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
@@ -964,6 +968,15 @@
                       }
                     </div>
                   </div>
+                </div>
+                <div class="user-form__actions user-form__actions--after-fields">
+                  <button nz-button nzType="default" type="button" (click)="onResetPasswordClick()">
+                    <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                      <circle cx="7.5" cy="15.5" r="5.5" />
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m21 2-9.6 9.6M15.5 7.5l2.3 2.3a1 1 0 0 0 1.4 0l2.1-2.1a1 1 0 0 0 0-1.4L19 4" />
+                    </svg>
+                    Restablecer contraseña
+                  </button>
                 </div>
               </div>
             </div>
