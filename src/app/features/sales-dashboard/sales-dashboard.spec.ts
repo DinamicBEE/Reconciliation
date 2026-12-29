@@ -23,6 +23,7 @@ import { SalesCatalogService } from './data/sales-catalog.service';
 import { DateRangeFilter, SalesDashboardService } from './data/sales-dashboard.service';
 import { ReprocessModal } from './reprocess-modal/reprocess-modal';
 import { SalesDashboard } from './sales-dashboard';
+import { toIsoDate } from '../../shared/utils/iso-date.util';
 
 const STORES = [
   { id: 7, nombre: 'Centro' },
@@ -636,7 +637,7 @@ describe('SalesDashboard', () => {
         expect(section('Integración con NetSuite')).toBeUndefined();
       });
 
-      describe('error que pide acción (QA D1–D3)', () => {
+      describe('error que pide acción', () => {
         const banner = () => drawer().querySelector<HTMLElement>('.sale-drawer__issue nz-alert');
         const summaryTag = () =>
           Array.from(section('Resumen de la venta')!.querySelectorAll<HTMLElement>('.info-field'))
@@ -678,20 +679,31 @@ describe('SalesDashboard', () => {
           expect(fields('Integración con NetSuite')['Tipo']).toBe('Funcional (requiere acción del administrador)');
         });
 
-        it('un recuperable avisa en ámbar sin cambiar el estado', async () => {
-          await open(
-            saleDetail({
-              integration: integration({
-                status: { code: 'SENT', description: 'Enviada' },
-                resultCode: 'USAGE_LIMIT_REACHED',
-                resultType: 'recoverable',
-              }),
-            }),
-            sale(7, { integrationStatus: { code: 'SENT', description: 'Enviada' } }),
-          );
+        it('un recuperable de hoy avisa en ámbar sin cambiar el estado; uno viejo pasa a soporte', async () => {
+          const pending = { code: 'PENDING', description: 'Pendiente' };
+          const retry = integration({ status: pending, resultCode: 'USAGE_LIMIT_REACHED', resultType: 'recoverable' });
+          await open(saleDetail({ date: toIsoDate(new Date()), integration: retry }), sale(7, { integrationStatus: pending }));
 
           expect(banner()!.querySelector('.ant-alert-warning')).not.toBeNull();
           expect(norm(banner()!.textContent)).toContain('Se reintentará solo');
+          expect(norm(summaryTag()!.textContent)).toBe('Pendiente');
+
+          await open(saleDetail({ date: '2026-10-20', integration: retry }), sale(7, { integrationStatus: pending }));
+
+          expect(banner()!.querySelector('.ant-alert-error')).not.toBeNull();
+          expect(norm(banner()!.textContent)).toContain('Requiere atención de soporte');
+          expect(norm(summaryTag()!.textContent)).toBe('Con error');
+        });
+
+        it('una venta reenviada conserva su estado y no muestra el error anterior', async () => {
+          const sent = { code: 'SENT', description: 'Enviada' };
+          await open(
+            saleDetail({ integration: integration({ status: sent, resultCode: 'STORE_NOT_MAPPED' }) }),
+            sale(7, { integrationStatus: sent }),
+          );
+
+          expect(banner()).toBeNull();
+          expect(section('Resumen de la venta')!.querySelector('.sale-drawer__unmapped')).toBeNull();
           expect(norm(summaryTag()!.textContent)).toBe('Enviada');
         });
 
@@ -952,7 +964,7 @@ describe('SalesDashboard', () => {
       });
     });
 
-    describe('secciones colapsables e íconos (QA D7, D9)', () => {
+    describe('secciones colapsables e íconos', () => {
       const collapsibles = () => Array.from(drawer().querySelectorAll<HTMLDetailsElement>('details.sale-drawer__collapse'));
       const openOnes = () =>
         collapsibles()

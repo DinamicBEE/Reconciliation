@@ -1,0 +1,36 @@
+@use '../../../shared/styles/chip';
+
+:host {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+// Un nombre largo baja de línea en vez de cortarse.
+.chip {
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.name-chips__more {
+  min-height: 24px;
+  color: var(--color-primary);
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--color-primary);
+  }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.name-chips__list {
+  max-height: 240px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}

@@ -35,20 +35,18 @@
             <th>Fecha</th>
             <th>Usuario</th>
             <th>Acción</th>
-            <th class="col-truncate" style="--col-max-width: 360px">Detalle</th>
+            <th>Detalle</th>
             <th>Realizado por</th>
           </tr>
         </thead>
         <tbody>
           @for (entry of tbl.data; track entry.id) {
-            <tr>
-              <td class="font-mono">{{ entry.timestamp | date: 'dd/MM/yyyy HH:mm' }}</td>
+            <tr class="cell-top">
+              <td class="font-mono user-audit__date">{{ entry.timestamp | date: 'dd/MM/yyyy HH:mm' }}</td>
               <td>{{ entry.targetUserName ?? '—' }}</td>
               <td>{{ auditActionLabel(entry.action) }}</td>
-              <td class="col-truncate" style="--col-max-width: 360px" [attr.title]="entry.detail">
-                {{ entry.detail }}
-              </td>
-              <td>{{ entry.actorName }}</td>
+              <td><app-audit-detail [entry]="entry" /></td>
+              <td>{{ entry.actorName }}{{ entry.bySelf ? ' (sí mismo)' : '' }}</td>
             </tr>
           } @empty {
             <tr>

@@ -5,6 +5,7 @@ import { firstValueFrom } from 'rxjs';
 import { NzAvatarModule } from 'ng-zorro-antd/avatar';
 import { NzButtonModule } from 'ng-zorro-antd/button';
 import { NzCardModule } from 'ng-zorro-antd/card';
+import { NzPopoverModule } from 'ng-zorro-antd/popover';
 import { NzTableModule } from 'ng-zorro-antd/table';
 import { NzTooltipModule } from 'ng-zorro-antd/tooltip';
 import { NzMessageService } from 'ng-zorro-antd/message';
@@ -12,20 +13,25 @@ import { NzModalModule, NzModalService } from 'ng-zorro-antd/modal';
 import { avatarTokensFor, initialsFor } from '../../../shared/utils/avatar-color.util';
 import { AccessCatalogService } from '../../../core/auth/access-catalog.service';
 import { RolesApiService } from '../data/roles-api.service';
-import { RoleId } from '../../../shared/models/access.model';
+import { PermissionKey, RoleId } from '../../../shared/models/access.model';
 import { AppUser, fullName } from '../data/user-management.model';
 import { UserManagementService } from '../data/user-management.service';
 import { PageHeaderService } from '../../../core/layout/header/page-header.service';
 import { registerTour } from '../../../core/tour/register-tour';
 import { ROLES_TOUR } from './roles-permissions.tour';
 
-// Una fila de la tabla: el rol, sus permisos (descripción de `GET /permissions`)
+interface RoleModule {
+  name: string;
+  permissions: string[];
+}
+
+// Una fila de la tabla: el rol, sus permisos por módulo (descripción de `GET /permissions`)
 // y las personas que lo tienen asignado.
 interface RoleRow {
   id: RoleId;
   label: string;
   description: string | null;
-  permissions: string[];
+  modules: RoleModule[];
   users: AppUser[];
 }
 
@@ -37,7 +43,7 @@ interface RoleRow {
  */
 @Component({
   selector: 'app-roles-permissions',
-  imports: [NgStyle, RouterLink, NzCardModule, NzTableModule, NzButtonModule, NzAvatarModule, NzTooltipModule, NzModalModule],
+  imports: [NgStyle, RouterLink, NzCardModule, NzTableModule, NzButtonModule, NzAvatarModule, NzTooltipModule, NzPopoverModule, NzModalModule],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './roles-permissions.html',
   styleUrl: './roles-permissions.scss',
@@ -57,13 +63,16 @@ export class RolesPermissions {
   // Código del rol cuya baja está en curso (deshabilita su botón mientras tanto).
   protected readonly deleting = signal<string | null>(null);
 
+  // Módulo cuyo detalle está abierto (`aria-expanded` de su chip).
+  protected readonly openModule = signal<RoleModule | null>(null);
+
   protected readonly rows = computed<RoleRow[]>(() => {
     const users = this.users.allUsers();
     return this.catalog.roles().map((role) => ({
       id: role.id,
       label: role.label,
       description: role.description ?? null,
-      permissions: role.defaultPermissions.map((key) => this.catalog.permissionLabel(key)),
+      modules: this.modulesOf(role.defaultPermissions),
       users: users
         .filter((u) => u.roleIds.includes(role.id))
         .sort((a, b) => fullName(a).localeCompare(fullName(b), 'es')),
@@ -76,6 +85,21 @@ export class RolesPermissions {
     this.users.syncFromBackend();
     // Se abre sola la primera vez, cuando el catálogo ya cargó.
     registerTour(ROLES_TOUR, { ready: () => !this.catalog.loading() });
+  }
+
+  // Al pasar de un chip a otro, el cierre del primero puede llegar después de la apertura del segundo.
+  protected onModuleOpen(module: RoleModule, open: boolean): void {
+    this.openModule.update((current) => (open ? module : current === module ? null : current));
+  }
+
+  // Un permiso que no esté en el catálogo se muestra en "Otros", no se oculta.
+  private modulesOf(keys: readonly PermissionKey[]): RoleModule[] {
+    const groups = this.catalog.permissionGroups();
+    const known = new Set(groups.flatMap((g) => g.items.map((p) => p.key)));
+    return [
+      ...groups.map((g) => ({ name: g.group, permissions: g.items.filter((p) => keys.includes(p.key)).map((p) => p.label) })),
+      { name: 'Otros', permissions: keys.filter((key) => !known.has(key)).map((key) => this.catalog.permissionLabel(key)) },
+    ].filter((m) => m.permissions.length > 0);
   }
 
   protected onEdit(role: RoleRow): void {

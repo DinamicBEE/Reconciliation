@@ -107,7 +107,7 @@ Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashb
 `data/sale-detail.util.ts`.
 
 <a id="tablas-del-drawer"></a>
-### Tablas, CUFE y signos en el Drawer (QA 10-Dic D5, D6, D8, D11–D13)
+### Tablas, CUFE y signos en el Drawer
 
 - Productos y Pagos (`.sale-drawer__table`) van **sin `nzScroll`**: con él, ng-zorro mide las columnas
   al abrir y les fija el ancho, así que al cambiar el zoom o la ventana no se reajustan y aparece scroll
@@ -156,16 +156,19 @@ Código: `data/sales-api.service.ts` (`IntegrationStatus`, `SaleIntegration`),
 `shared/components/integration-status-tag/`, `data/sale-detail.util.ts` (`resultTypeLabel`).
 
 <a id="error-de-integracion"></a>
-### Error que pide acción en el Drawer (QA 10-Dic D1–D3)
+### Error que pide acción en el Drawer
 
-- `integrationIssue(integration)` decide si hay un error que pide acción: no lo hay si la venta está
-  contabilizada, contabilizada con advertencia o excluida, ni si el tipo es `warning` o `skipped`.
+- `integrationIssue(integration, businessDate)` decide si hay un error que pide acción: no lo hay si la
+  venta está reenviada, contabilizada, contabilizada con advertencia o excluida, ni si el tipo es
+  `warning` o `skipped`. Con `SENT` el back conserva el código del fallo anterior: ya no aplica.
 - Guía por código: espejo de `ErrorGuidance` del back (capture-service, DED 7.29 y 7.32) con el dato
   que falta y la acción requerida. Un código que no está en la tabla usa el `resultType`; sin tipo, o
   con estado `FAILED`, es de soporte (mismo criterio que el back). Si el back agrega códigos o cambia
   textos, actualizar `CODE_GUIDANCE` en `sale-detail.util.ts`.
 - Funcional → "Requiere acción del administrador"; soporte → "Requiere atención de soporte"
   (ambos en rojo); recuperable → "Se reintentará solo" (ámbar, no cambia el estado).
+  Un recuperable con más de un día de negocio pasa a soporte, como `ErrorGuidance.escalate` del back;
+  "hoy" es la fecha del navegador.
 - Por qué hace falta: el back puede dejar la venta en `PENDING` con `resultCode` (p. ej.
   `STORE_NOT_MAPPED`, que se rechaza antes de enviarse). En el Drawer, un error rojo pinta el tag
   "Contabilización" como "Con error" (`effectiveIntegrationStatus`); la tabla sigue mostrando el estado

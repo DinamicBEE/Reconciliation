@@ -23,24 +23,8 @@
 
 .profile-card__avatar {
   flex-shrink: 0;
-  width: 72px;
-  height: 72px;
-  border-radius: 8px;
-
-  // El host de nz-avatar es .ant-avatar: se sobreescribe sin ::ng-deep.
-  &.ant-avatar {
-    width: 72px;
-    height: 72px;
-    border-radius: 8px;
-    box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3) !important;
-  }
-
-  ::ng-deep img {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-    border-radius: 8px;
-  }
+  font-size: 26px;
+  box-shadow: 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
 .profile-card__name {
@@ -76,20 +60,13 @@
 }
 
 .profile-card__section-title {
-  font-size: 12px;
+  font-family: var(--font-heading);
+  font-size: 16px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.02em;
-  color: var(--color-muted-foreground);
+  color: var(--color-foreground);
   margin: 0 0 16px;
 }
 
 .profile-card__submit {
   margin-top: 20px;
-}
-
-.profile-empty {
-  text-align: center;
-  color: var(--color-muted-foreground);
-  margin-top: 48px;
 }

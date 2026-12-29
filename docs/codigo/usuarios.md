@@ -159,7 +159,8 @@ Código: `user-management.service.ts` (`createUser`), `users-api.service.ts`.
 Hay dos casos de uso con métodos distintos a propósito:
 
 - **Self-service** (`Profile`, `/perfil`): `updateInfo` con `UpdateUserInfoInput`, solo datos
-  personales; nadie edita su propia organización. Es local, no llama al backend.
+  personales; nadie edita su propia organización. Es local, no llama al backend: por eso la
+  edición está oculta en `/perfil`.
 - **Administrativo** (`UserDetail`): `updateUserProfile` con `UpdateUserProfileInput`, datos
   personales y organización en una sola llamada a `PATCH /users/{id}` (CU6 paso 4).
 
@@ -301,6 +302,9 @@ cliente HTTP de estos endpoints (ADR-0001, punto 4).
 - `actor` es `null` cuando actuó el sistema (bloqueo/desbloqueo automático); la UI muestra
   "Sistema". `target` puede ser una persona ya dada de baja, o `null` cuando la acción no es sobre
   un usuario (p. ej. `reconciliation_created`, crear una conciliación); la UI muestra "—".
+- `previousValue` y `newValue` traen los códigos de antes y después en los cambios de rol y permisos; lista
+  vacía = ninguno, `null` = la acción no los registra. Ver
+  [`usuarios-pantallas.md#detalle-de-la-bitacora`](usuarios-pantallas.md#detalle-de-la-bitacora).
 - `action` llega como texto. `AuditAction` lista los códigos conocidos (guía de endpoints, "Acciones
   que se registran"); un código nuevo se muestra tal cual (`auditActionLabel`).
 

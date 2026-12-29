@@ -178,11 +178,15 @@ describe('Menu', () => {
       expect(toggleButton(el).getAttribute('aria-expanded')).toBe('true');
     });
 
-    it('al hacer clic alterna el estado del menú', async () => {
-      const el = await mount();
+    it('al hacer clic alterna el estado del menú y la flecha del icono', async () => {
+      const el = await mount({ expanded: true });
+      const arrow = () => toggleButton(el).querySelector('svg path')!.getAttribute('d');
+      const expandedArrow = arrow();
       toggleButton(el).click();
+      await fixture.whenStable();
 
       expect(toggle).toHaveBeenCalledTimes(1);
+      expect(arrow()).not.toBe(expandedArrow);
     });
   });
 

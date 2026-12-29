@@ -115,9 +115,20 @@ botón guarda las dos: `onSaveProfile` combina `infoForm` y `orgForm` en una lla
 `UserManagementService.updateUserProfile` (`PATCH /users/{id}`); basta validar `infoForm`, porque
 `orgForm` no tiene validadores. "Cancelar" reinicia ambos formularios a lo guardado para no dejar
 valores a medio escribir. "Seguridad y acceso" no participa: tiene su propio guardado de roles y
-permisos. La barra de guardado es hermana de `.tab-card__sections` para no heredar su padding.
+permisos. El estado de la cuenta se muestra como tag y solo se cambia en edición; se aplica al
+confirmar, sin esperar a "Guardar cambios". Eso recarga `user()`, así que mientras haya algo escrito
+sin guardar (`hasUnsavedEdits`) los formularios no se reinician. La barra de guardado es hermana de `.tab-card__sections` para no heredar su padding.
 
 Código: `user-detail.ts`, `user-detail.html`, `user-detail.scss`.
+
+<a id="nombres-como-chips"></a>
+## Detalle: nombres asignados como chips
+
+Departamentos, áreas, subsidiarias, ubicaciones, cargos y puestos usan `app-name-chips`: dos nombres a
+la vista y "+N más", que abre un popover con la lista completa. El `aria-label` del botón incluye los
+nombres ocultos, para que el lector de pantalla no dependa del popover. Un nombre largo baja de línea.
+
+Código: `src/app/features/user-management/name-chips/**`.
 
 <a id="detalle-seguridad-y-acceso"></a>
 ## Detalle: seguridad y acceso (estado, desbloqueo, correo, contraseña temporal)
@@ -170,17 +181,17 @@ Código: `user-detail.ts` (`refreshBackendDetail`, `showMutationError`).
 <a id="perfil-propio"></a>
 ## Perfil propio
 
-`/perfil` muestra el mismo `AppUser` que el detalle, resuelto por el correo de la sesión
-(`UserManagementService.currentAppUser`); la pantalla no guarda datos propios. "Información general"
-y "Dirección" comparten un único `infoForm` y un único "Guardar cambios", con la misma edición
-inline que el detalle. Guarda con `updateInfo`, no con `updateUserProfile`: la persona edita solo
-su información personal, nunca su organización.
+`/perfil` muestra el `AppUser` del detalle, resuelto por el correo de la sesión
+(`UserManagementService.currentAppUser`), y pide la lista al entrar, así que funciona con F5.
 
-- **Sesión.** `sessionEmail` es un `computed`: cambia con la persona, no con cada refresh de token
-  (que reemplaza el objeto `AuthUser`). `isEditing` es un `linkedSignal` que se reinicia al
-  cambiar la persona.
-- **Sincronización.** Un único `effect` reinicia el formulario al cambiar la persona; lee el servicio
-  con `untracked` para no dispararse con cualquier cambio del registro de usuarios.
+- **Sin `manage_users`.** El back rechaza `/users/**` con 403 y no tiene un endpoint de perfil propio:
+  no se pide la lista y se muestran los datos de la sesión (nombre, roles, correo, subsidiarias y
+  ubicaciones). La misma vista cubre la espera, o un fallo, de la lista.
+- **Edición oculta (`canEdit = false`).** `updateInfo` solo cambia la memoria y el cambio se perdía al
+  recargar. Para activarla hace falta un endpoint propio (p. ej. `GET`/`PATCH /auth/me`) y que
+  `onSaveInfo` lo llame y espere su respuesta antes de avisar.
+- **Formulario.** Se rellena al pulsar "Editar", con el registro ya cargado. `isEditing` es un
+  `linkedSignal` que se reinicia al cambiar la persona, no con cada refresh de token.
 
 Código: `src/app/features/user-management/profile/**`.
 
@@ -197,5 +208,21 @@ Código: `src/app/features/user-management/profile/**`.
   de página o al recargar tras una mutación; la página vuelve a 1 al cambiar de cuenta.
 - **Errores.** Los avisa `httpErrorAlertInterceptor` (403, 404, 5xx).
 
+<a id="detalle-de-la-bitacora"></a>
+### Detalle de la bitácora
+
+`app-audit-detail` pinta la celda "Detalle" en ambas pantallas.
+
+- **Cambios de rol y permisos.** Compara `previousValue` y `newValue` (códigos), no el texto de `detail`:
+  "Se agregaron 5 permisos: …", hasta 3 nombres y "y N más". Lo que no cambió no se menciona. Los nombres
+  salen de `AccessCatalogService`; sin `manage_users` ni `manage_roles` el catálogo está vacío y se ve
+  el código legible.
+- **Antes y después.** Un `<details>` nativo por fila con ambas listas; lo que cambió lleva "(agregado)" o
+  "(quitado)", además de la negrita. Funciona con teclado y en táctil, a diferencia de `title`.
+- **Rol editado.** Solo viene dentro de `detail` ("Permisos del rol X. Agregados: …"); se extrae de ahí. Si el
+  back cambia esa frase, deja de mostrarse el rol, pero el resumen sigue.
+- **Demás acciones.** Muestran `detail` completo, sin recortar.
+- **"(sí mismo)".** `bySelf` compara el id del actor con el del afectado, no los nombres.
+
 Ver [`usuarios.md#bitacora`](usuarios.md#bitacora). Código:
-`src/app/features/user-management/user-audit/**`, `user-detail.ts` (`auditResource`).
+`src/app/features/user-management/user-audit/**`, `audit-detail/**`, `user-detail.ts` (`auditResource`).

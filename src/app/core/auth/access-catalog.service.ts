@@ -75,14 +75,14 @@ export class AccessCatalogService {
     this.roles().map((r) => ({ value: r.id, label: r.label })),
   );
 
-  /** Permisos agrupados por `module`, en orden de llegada (grid de "Seguridad y acceso"). */
+  /** Permisos agrupados por `module` en orden de llegada; dentro del grupo, por flujo de trabajo. */
   readonly permissionGroups = computed<{ group: string; items: PermissionDef[] }[]>(() => {
     const byGroup = new Map<string, PermissionDef[]>();
     for (const permission of this.permissions()) {
       if (!byGroup.has(permission.group)) byGroup.set(permission.group, []);
       byGroup.get(permission.group)!.push(permission);
     }
-    return [...byGroup.entries()].map(([group, items]) => ({ group, items }));
+    return [...byGroup.entries()].map(([group, items]) => ({ group, items: items.sort((a, b) => flowRank(a.key) - flowRank(b.key)) }));
   });
 
   /** Vuelve a pedir ambos catálogos (tras un fallo o tras cambiar un rol). */
@@ -118,6 +118,22 @@ export class AccessCatalogService {
     }
     return [...set];
   }
+}
+
+// Orden en que se trabaja una conciliación. Un código que no esté aquí va al final, en orden de llegada.
+const PERMISSION_FLOW: readonly string[] = [
+  'view_reconciliation',
+  'create_reconciliation',
+  'import_settlements',
+  'match_reconciliation',
+  'manage_differences',
+  'export_reports',
+  'undo_reconciliation',
+];
+
+function flowRank(key: string): number {
+  const index = PERMISSION_FLOW.indexOf(key);
+  return index < 0 ? PERMISSION_FLOW.length : index;
 }
 
 function toRoleDef(dto: RoleDto): RoleDef {

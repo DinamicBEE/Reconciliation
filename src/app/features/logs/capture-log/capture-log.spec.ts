@@ -166,6 +166,7 @@ describe('CaptureLog', () => {
     expect(texts[2]).toContain('—');
     const headers = Array.from(el.querySelectorAll('thead th')).map((th) => norm(th.textContent));
     expect(headers).not.toContain('Declarados');
+    expect(headers).not.toContain('Corridas');
   });
 
   it('al elegir tienda vuelve a pedir con ubicacionId', async () => {

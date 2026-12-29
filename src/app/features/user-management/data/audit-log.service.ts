@@ -24,6 +24,9 @@ export interface AuditLogEntryDto {
   action: string;
   detail: string | null;
   createdAt: string;
+  /** Códigos antes y después de un cambio de rol o permisos; `null` si la acción no los registra. */
+  previousValue: string[] | null;
+  newValue: string[] | null;
 }
 
 /** Página cruda de la bitácora del backend. */
@@ -103,10 +106,13 @@ function toEntry(dto: AuditLogEntryDto): AuditLogEntry {
     id: dto.id,
     timestamp: dto.createdAt,
     actorName: dto.actor?.displayName ?? 'Sistema',
+    bySelf: dto.actor !== null && dto.actor.id === dto.target?.id,
     targetBackendUserId: dto.target?.id ?? null,
     targetUserName: dto.target?.displayName ?? null,
     action: dto.action,
     detail: dto.detail ?? '',
+    previousValue: dto.previousValue ?? null,
+    newValue: dto.newValue ?? null,
   };
 }
 

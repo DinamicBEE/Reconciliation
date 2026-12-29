@@ -30,27 +30,30 @@
   width: 220px;
 }
 
+// Siempre pegado al borde derecho, para que lo siga al abrir y cerrar. 13px = centrado en 64px.
 .app-menu__toggle {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  align-self: center;
+  align-self: flex-end;
   flex: 0 0 auto;
   width: 36px;
   height: 36px;
-  margin-bottom: 8px;
+  margin: 0 13px 8px;
   border-radius: 50%;
   border: 1px solid transparent;
   background: transparent;
-  color: var(--color-foreground);
+  color: var(--color-muted-foreground);
   cursor: pointer;
   transition:
     background-color 150ms ease,
-    border-color 150ms ease;
+    border-color 150ms ease,
+    color 150ms ease;
 
   &:hover {
     background: var(--color-muted);
     border-color: var(--color-border);
+    color: var(--color-foreground);
   }
 
   &:focus-visible {

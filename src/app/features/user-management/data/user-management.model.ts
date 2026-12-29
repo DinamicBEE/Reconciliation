@@ -122,7 +122,10 @@ export type AuditAction =
   | 'email_verified'
   | 'sessions_closed'
   | 'deleted'
-  | 'reconciliation_created';
+  | 'reconciliation_created'
+  | 'role_permissions_changed'
+  | 'login_failed'
+  | 'lock_skipped';
 
 /** Entrada de la bitácora del backend, mapeada para la UI. */
 export interface AuditLogEntry {
@@ -131,6 +134,8 @@ export interface AuditLogEntry {
   timestamp: string;
   /** `'Sistema'` cuando `actor` es `null` (bloqueo/desbloqueo automático). */
   actorName: string;
+  /** La persona actuó sobre su propia cuenta. */
+  bySelf: boolean;
   /** `app_user.id` de la persona afectada (puede estar dada de baja); `null` si la acción no es sobre un usuario. */
   targetBackendUserId: number | null;
   /** Nombre al momento de consultar; `null` si la acción no es sobre un usuario. */
@@ -138,6 +143,10 @@ export interface AuditLogEntry {
   /** {@link AuditAction} o un código que el front aún no conoce. */
   action: string;
   detail: string;
+  /** Códigos antes del cambio de rol o permisos; vacío = ninguno, `null` = la acción no los registra. */
+  previousValue: string[] | null;
+  /** Códigos después del cambio, igual que `previousValue`. */
+  newValue: string[] | null;
 }
 
 /**
@@ -220,6 +229,9 @@ export const AUDIT_ACTION_LABEL: Record<AuditAction, string> = {
   sessions_closed: 'Sesiones activas cerradas',
   deleted: 'Usuario eliminado',
   reconciliation_created: 'Conciliación creada',
+  role_permissions_changed: 'Permisos del rol modificados',
+  login_failed: 'Intento de acceso fallido',
+  lock_skipped: 'Bloqueo omitido',
 };
 
 /**

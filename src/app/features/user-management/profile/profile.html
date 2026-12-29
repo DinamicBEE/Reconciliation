@@ -5,11 +5,11 @@
       <div class="profile-card__header">
         <div class="profile-card__header-main">
           <nz-avatar
-            nzShape="square"
+            [nzSize]="72"
             class="profile-card__avatar"
             [nzSrc]="u.avatarUrl ?? undefined"
-            [nzText]="initials(u)"
-            [ngStyle]="avatarStyle(u)"
+            [nzText]="initials(fullName(u))"
+            [ngStyle]="avatarStyle(u.id)"
           />
           <div>
             <h2 class="profile-card__name">{{ fullName(u) }}</h2>
@@ -17,19 +17,21 @@
           </div>
         </div>
 
-        <button nz-button type="button" (click)="isEditing() ? onCancelEditClick() : onEditClick()">
-          @if (isEditing()) {
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M18 6 6 18M6 6l12 12" />
-            </svg>
-            Cancelar edición
-          } @else {
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            Editar
-          }
-        </button>
+        @if (canEdit) {
+          <button nz-button type="button" (click)="isEditing() ? onCancelEditClick() : onEditClick(u)">
+            @if (isEditing()) {
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M18 6 6 18M6 6l12 12" />
+              </svg>
+              Cancelar edición
+            } @else {
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              Editar
+            }
+          </button>
+        }
       </div>
 
       <form [formGroup]="infoForm" (ngSubmit)="onSaveInfo()">
@@ -211,25 +213,6 @@
             <div class="info-field">
               <span class="info-field__head">
                 <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11Z" />
-                  <circle cx="12" cy="10" r="2.5" />
-                </svg>
-                <span class="info-field__label">{{ country.vocabulary.cityLabel }}</span>
-              </span>
-              @if (isEditing()) {
-                <input nz-input class="info-field__input" formControlName="city" [placeholder]="country.vocabulary.cityLabel" />
-              } @else {
-                @if (u.address.city) {
-                  <span class="info-field__value">{{ u.address.city }}</span>
-                } @else {
-                  <span class="info-field__value text-muted">Sin asignar</span>
-                }
-              }
-            </div>
-
-            <div class="info-field">
-              <span class="info-field__head">
-                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 3v18M5 4h11l-2 3 2 3H5" />
                 </svg>
                 <span class="info-field__label">{{ country.vocabulary.stateLabel }}</span>
@@ -248,16 +231,16 @@
             <div class="info-field">
               <span class="info-field__head">
                 <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 2 3 11v2l9 9 9-9V4a2 2 0 0 0-2-2h-7Z" />
-                  <circle cx="15.5" cy="7.5" r="1.5" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 21s7-6.5 7-11a7 7 0 1 0-14 0c0 4.5 7 11 7 11Z" />
+                  <circle cx="12" cy="10" r="2.5" />
                 </svg>
-                <span class="info-field__label">Código postal</span>
+                <span class="info-field__label">{{ country.vocabulary.cityLabel }}</span>
               </span>
               @if (isEditing()) {
-                <input nz-input class="info-field__input" formControlName="zipCode" placeholder="00000" />
+                <input nz-input class="info-field__input" formControlName="city" [placeholder]="country.vocabulary.cityLabel" />
               } @else {
-                @if (u.address.zipCode) {
-                  <span class="info-field__value font-mono">{{ u.address.zipCode }}</span>
+                @if (u.address.city) {
+                  <span class="info-field__value">{{ u.address.city }}</span>
                 } @else {
                   <span class="info-field__value text-muted">Sin asignar</span>
                 }
@@ -305,6 +288,25 @@
             <div class="info-field">
               <span class="info-field__head">
                 <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                  <rect x="7" y="3" width="10" height="18" rx="1" />
+                  <circle cx="13" cy="12" r="1" />
+                </svg>
+                <span class="info-field__label">Número exterior</span>
+              </span>
+              @if (isEditing()) {
+                <input nz-input class="info-field__input" formControlName="exteriorNumber" placeholder="Número exterior" />
+              } @else {
+                @if (u.address.exteriorNumber) {
+                  <span class="info-field__value">{{ u.address.exteriorNumber }}</span>
+                } @else {
+                  <span class="info-field__value text-muted">Sin asignar</span>
+                }
+              }
+            </div>
+
+            <div class="info-field">
+              <span class="info-field__head">
+                <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
                   <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5 12 3l9 7.5" />
                   <path stroke-linecap="round" stroke-linejoin="round" d="M5 9v11h5v-6h4v6h5V9" />
                 </svg>
@@ -324,16 +326,16 @@
             <div class="info-field">
               <span class="info-field__head">
                 <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-                  <rect x="7" y="3" width="10" height="18" rx="1" />
-                  <circle cx="13" cy="12" r="1" />
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 2 3 11v2l9 9 9-9V4a2 2 0 0 0-2-2h-7Z" />
+                  <circle cx="15.5" cy="7.5" r="1.5" />
                 </svg>
-                <span class="info-field__label">Número exterior</span>
+                <span class="info-field__label">Código postal</span>
               </span>
               @if (isEditing()) {
-                <input nz-input class="info-field__input" formControlName="exteriorNumber" placeholder="Número exterior" />
+                <input nz-input class="info-field__input" formControlName="zipCode" placeholder="00000" />
               } @else {
-                @if (u.address.exteriorNumber) {
-                  <span class="info-field__value">{{ u.address.exteriorNumber }}</span>
+                @if (u.address.zipCode) {
+                  <span class="info-field__value font-mono">{{ u.address.zipCode }}</span>
                 } @else {
                   <span class="info-field__value text-muted">Sin asignar</span>
                 }
@@ -354,6 +356,70 @@
       </form>
     </nz-card>
   </div>
-} @else {
-  <p class="profile-empty">No se encontró información de perfil para el usuario actual.</p>
+} @else if (session(); as s) {
+  <div class="profile">
+    <nz-card class="profile-card" [nzBodyStyle]="{ padding: '24px' }">
+      <div class="profile-card__header">
+        <div class="profile-card__header-main">
+          <nz-avatar
+            [nzSize]="72"
+            class="profile-card__avatar"
+            [nzText]="initials(s.displayName)"
+            [ngStyle]="avatarStyle(s.username)"
+          />
+          <div>
+            <h2 class="profile-card__name">{{ s.displayName }}</h2>
+            <span class="profile-card__role">{{ roleLabel() }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-card__section">
+        <h3 class="profile-card__section-title">Información general</h3>
+
+        <div class="info-fields">
+          <div class="info-field">
+            <span class="info-field__head">
+              <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6" />
+              </svg>
+              <span class="info-field__label">Correo electrónico</span>
+            </span>
+            <span class="info-field__value">{{ s.username }}</span>
+          </div>
+
+          <div class="info-field">
+            <span class="info-field__head">
+              <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 21V7l9-4 9 4v14" />
+                <path stroke-linecap="round" d="M9 21v-6h6v6" />
+              </svg>
+              <span class="info-field__label">Subsidiarias</span>
+            </span>
+            @if (s.subsidiarias.length) {
+              <app-name-chips [names]="names(s.subsidiarias)" label="Subsidiarias" />
+            } @else {
+              <span class="info-field__value text-muted">Sin asignar</span>
+            }
+          </div>
+
+          <div class="info-field">
+            <span class="info-field__head">
+              <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="9" width="18" height="12" rx="1" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9 12 3l9 6" />
+              </svg>
+              <span class="info-field__label">Ubicaciones</span>
+            </span>
+            @if (s.ubicaciones.length) {
+              <app-name-chips [names]="names(s.ubicaciones)" label="Ubicaciones" />
+            } @else {
+              <span class="info-field__value text-muted">Sin asignar</span>
+            }
+          </div>
+        </div>
+      </div>
+    </nz-card>
+  </div>
 }

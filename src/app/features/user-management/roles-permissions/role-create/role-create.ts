@@ -40,12 +40,17 @@ export const ROLE_DESCRIPTION_MAX_LENGTH = 300;
 // Mismo límite que el backend (`CreateRoleRequest.name`, @Size(max = 80)).
 const ROLE_NAME_MAX_LENGTH = 80;
 
-// Un permiso agrupado por módulo, con cuántos de ese módulo van marcados —
-// alimenta el header del panel (contador) y el resumen del modal de confirmación.
+// Permisos que se resaltan en la confirmación: revierten una conciliación o dan control de accesos.
+const SENSITIVE_PERMISSIONS: ReadonlySet<PermissionKey> = new Set<PermissionKey>(['undo_reconciliation', 'manage_users', 'manage_roles']);
+
+// Permisos de un módulo. `items` y `selectedCount` son del módulo completo;
+// `visible` y `visibleSelected`, solo de los que coinciden con la búsqueda.
 interface PermissionModule {
   module: string;
   items: PermissionDef[];
   selectedCount: number;
+  visible: PermissionDef[];
+  visibleSelected: number;
 }
 
 /**
@@ -129,14 +134,25 @@ export class RoleCreate {
   protected readonly selected = linkedSignal<ReadonlySet<PermissionKey>>(() => new Set(this.original()?.permissions ?? []));
   protected readonly selectedCount = computed(() => this.selected().size);
 
+  /** Búsqueda de permisos por código o descripción. */
+  protected readonly permissionQuery = signal('');
   protected readonly modules = computed<PermissionModule[]>(() => {
     const selected = this.selected();
-    return this.catalog.permissionGroups().map(({ group, items }) => ({
-      module: group,
-      items,
-      selectedCount: items.filter((p) => selected.has(p.key)).length,
-    }));
+    const query = normalizeSearch(this.permissionQuery());
+    return this.catalog.permissionGroups().map(({ group, items }) => {
+      const visible = items.filter((p) => normalizeSearch(`${p.key} ${p.label}`).includes(query));
+      return {
+        module: group,
+        items,
+        selectedCount: items.filter((p) => selected.has(p.key)).length,
+        visible,
+        visibleSelected: visible.filter((p) => selected.has(p.key)).length,
+      };
+    });
   });
+  protected readonly visibleModules = computed(() => this.modules().filter((m) => m.visible.length > 0));
+  protected readonly visiblePermissions = computed(() => this.visibleModules().flatMap((m) => m.visible));
+  protected readonly visibleSelectedCount = computed(() => this.visibleModules().reduce((sum, m) => sum + m.visibleSelected, 0));
 
   // Resumen del modal: módulos con al menos un permiso marcado y cuáles son.
   protected readonly summary = computed(() => {
@@ -213,20 +229,16 @@ export class RoleCreate {
     return this.selected().has(key);
   }
 
-  protected toggle(key: PermissionKey, checked: boolean): void {
-    this.selected.update((current) => {
-      const next = new Set(current);
-      if (checked) next.add(key);
-      else next.delete(key);
-      return next;
-    });
+  protected isSensitive(key: PermissionKey): boolean {
+    return SENSITIVE_PERMISSIONS.has(key);
   }
 
-  // Marcar/desmarcar todo un módulo desde el checkbox del encabezado de su tabla.
-  protected toggleModule(module: PermissionModule, checked: boolean): void {
+  // Marca o desmarca una fila, un módulo o todo. Quien llama pasa solo permisos visibles:
+  // con una búsqueda activa no se otorga nada que no esté en pantalla.
+  protected toggle(permissions: readonly PermissionDef[], checked: boolean): void {
     this.selected.update((current) => {
       const next = new Set(current);
-      for (const p of module.items) {
+      for (const p of permissions) {
         if (checked) next.add(p.key);
         else next.delete(p.key);
       }
@@ -345,6 +357,11 @@ export class RoleCreate {
 // espacios sobrantes ni distinción de mayúsculas; los acentos cuentan.
 function normalizeName(text: string): string {
   return text.trim().toLowerCase();
+}
+
+// Sin acentos ni mayúsculas: el catálogo del back llega sin tildes y se busca con o sin ellas.
+function normalizeSearch(text: string): string {
+  return text.normalize('NFD').replace(/\p{M}/gu, '').trim().toLowerCase();
 }
 
 function escapeHtml(text: string): string {

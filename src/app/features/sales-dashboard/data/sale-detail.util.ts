@@ -1,3 +1,4 @@
+import { parseIsoDate, toIsoDate } from '../../../shared/utils/iso-date.util';
 import { DianCode, IntegrationStatus, SaleDetail, SaleIntegration } from './sales-api.service';
 
 // Tributos más comunes del catálogo 23 de la DIAN; un código nuevo se muestra tal cual.
@@ -59,7 +60,6 @@ export interface IntegrationIssue {
   missingData: string | null;
   action: string;
   code: string | null;
-  message: string | null;
 }
 
 type IssueKind = 'functional' | 'support' | 'recoverable';
@@ -93,22 +93,41 @@ const KIND_DEFAULT: Record<IssueKind, { severity: IntegrationIssue['severity']; 
 };
 
 const ISSUE_TYPES: readonly string[] = ['functional', 'support', 'recoverable'];
-const POSTED_CODES: readonly string[] = ['POSTED', 'POSTED_WITH_WARNING', 'EXCLUDED'];
+// SENT: ya se reenvió, y el back conserva el código del fallo anterior.
+const NO_ISSUE_STATUSES: readonly string[] = ['SENT', 'POSTED', 'POSTED_WITH_WARNING', 'EXCLUDED'];
+
+// Como `ErrorGuidance.escalate` del back: lo recuperable con más de un día de negocio pasa a soporte.
+const RETRY_DAYS = 1;
+const ESCALATED_ACTION = 'Lleva más de un día de negocio sin resolverse; avisar a soporte';
 
 /**
  * Error de NetSuite que pide acción, con la guía de 7.29 y 7.32; `null` si no hay ninguno.
- * Lo contabilizado, excluido o solo advertido no cuenta, aunque traiga código.
+ * Lo reenviado, contabilizado, excluido o solo advertido no cuenta, aunque traiga código.
  *
+ * @param businessDate Día de negocio de la venta (`yyyy-MM-dd`).
  * @see docs/codigo/ventas.md#error-de-integracion
  */
-export function integrationIssue(integration: SaleIntegration | null | undefined): IntegrationIssue | null {
-  if (!integration || POSTED_CODES.includes(integration.status.code)) return null;
-  const { resultCode: code, resultType: type, message } = integration;
+export function integrationIssue(
+  integration: SaleIntegration | null | undefined,
+  businessDate: string | null | undefined,
+  today = new Date(),
+): IntegrationIssue | null {
+  if (!integration || NO_ISSUE_STATUSES.includes(integration.status.code)) return null;
+  const { resultCode: code, resultType: type } = integration;
   const known = code ? CODE_GUIDANCE[code] : undefined;
   const kind = known?.kind ?? issueKindOf(type, integration.status.code === 'FAILED', !!code);
   if (!kind) return null;
-  const base = KIND_DEFAULT[kind];
-  return { severity: base.severity, title: base.title, missingData: known?.missingData ?? null, action: known?.action || base.action, code, message };
+  const escalated = kind === 'recoverable' && daysSince(businessDate, today) > RETRY_DAYS;
+  const base = KIND_DEFAULT[escalated ? 'support' : kind];
+  const action = escalated ? ESCALATED_ACTION : known?.action || base.action;
+  return { severity: base.severity, title: base.title, missingData: known?.missingData ?? null, action, code };
+}
+
+// Días de calendario; Math.round absorbe un cambio de horario. Sin fecha, 0.
+function daysSince(date: string | null | undefined, today: Date): number {
+  const from = parseIsoDate(date);
+  const to = parseIsoDate(toIsoDate(today));
+  return from && to ? Math.round((to.getTime() - from.getTime()) / 86_400_000) : 0;
 }
 
 // Código sin guía: manda el tipo; sin tipo, un fallo o un código desconocido es de soporte (como el back).
