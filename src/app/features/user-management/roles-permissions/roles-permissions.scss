@@ -8,21 +8,43 @@
   gap: var(--grid-gap);
 }
 
-.permission-item {
-  position: relative;
-  padding-left: 14px;
-  color: var(--color-foreground);
+// Permisos del rol: un chip por módulo que abre su detalle.
+.module-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
 
-  &::before {
-    content: '';
-    position: absolute;
-    left: 0;
-    top: 0.6em;
-    width: 6px;
-    height: 6px;
-    border-radius: 50%;
-    background: var(--color-primary);
+.module-chip {
+  min-height: 24px;
+  cursor: pointer;
+
+  &:hover {
+    border-color: var(--color-primary);
   }
+
+  &:focus-visible {
+    outline: 2px solid var(--color-primary);
+    outline-offset: 2px;
+  }
+}
+
+.module-chip__list {
+  max-width: 360px;
+  max-height: 240px;
+  margin: 0;
+  padding-left: 18px;
+  overflow-y: auto;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
 }
 
 // Avatar + nombre — en `.cell-list--two-columns` cada ítem es un bloque propio
@@ -54,13 +76,8 @@
 .user-container {
   display: flex;
   flex-direction: column;
-  align-items: center;
-}
-
-.chip-color {
-  background: var(--color-tag-success-bg);
-  color: var(--color-tag-success-fg);
-  border-color: var(--color-tag-success-border);
+  align-items: flex-start;
+  gap: 8px;
 }
 
 // Descripción del rol bajo el código: texto libre que puede ocupar varias líneas.

@@ -80,8 +80,6 @@
         </span>
       </label>
 
-      <span class="role-create__spacer"></span>
-
       <span
         class="chip role-create__counter"
         [class.chip--warning]="selectedCount() === 0"
@@ -135,9 +133,40 @@
     } @else if (modules().length === 0) {
       <p class="role-create__state text-muted">No hay permisos disponibles.</p>
     } @else {
+      <!-- Buscador y "seleccionar todos" -->
+      <div class="permission-toolbar" data-tour="role-search">
+        <input
+          #search
+          nz-input
+          type="text"
+          class="permission-toolbar__search"
+          placeholder="Buscar permiso por código o descripción"
+          aria-label="Buscar permiso por código o descripción"
+          [value]="permissionQuery()"
+          (input)="permissionQuery.set(search.value)"
+        />
+        @if (visiblePermissions().length) {
+          <label
+            nz-checkbox
+            [nzChecked]="visibleSelectedCount() === visiblePermissions().length"
+            [nzIndeterminate]="visibleSelectedCount() > 0 && visibleSelectedCount() < visiblePermissions().length"
+            (nzCheckedChange)="toggle(visiblePermissions(), $event)"
+          >
+            {{ permissionQuery().trim() ? 'Seleccionar los encontrados' : 'Seleccionar todos' }} ({{ visiblePermissions().length }})
+          </label>
+        } @else {
+          <span class="text-muted" role="status">Ningún permiso coincide con la búsqueda.</span>
+        }
+      </div>
+
       <nz-collapse [nzBordered]="false" data-tour="role-modules">
-        @for (mod of modules(); track mod.module; let first = $first) {
-          <nz-collapse-panel [nzHeader]="mod.module" [nzExtra]="extra" [nzExpandedIcon]="arrow" [nzActive]="first">
+        @for (mod of visibleModules(); track mod.module; let first = $first) {
+          <nz-collapse-panel
+            [nzHeader]="mod.module"
+            [nzExtra]="extra"
+            [nzExpandedIcon]="arrow"
+            [nzActive]="first || !!permissionQuery().trim()"
+          >
             <ng-template #extra>
               <span class="role-create__module-count" [class.role-create__module-count--active]="mod.selectedCount > 0">
                 {{ mod.selectedCount }} / {{ mod.items.length }}
@@ -153,27 +182,33 @@
                       nz-checkbox
                       nz-tooltip
                       nzTooltipTitle="Selecciona o deselecciona todos los permisos de esta tabla"
-                      [nzChecked]="mod.selectedCount === mod.items.length"
-                      [nzIndeterminate]="mod.selectedCount > 0 && mod.selectedCount < mod.items.length"
-                      (nzCheckedChange)="toggleModule(mod, $event)"
+                      [nzChecked]="mod.visibleSelected === mod.visible.length"
+                      [nzIndeterminate]="mod.visibleSelected > 0 && mod.visibleSelected < mod.visible.length"
+                      (nzCheckedChange)="toggle(mod.visible, $event)"
                     >
                       <span class="visually-hidden">Seleccionar o deseleccionar todos los permisos de {{ mod.module }}</span>
                     </label>
                   </th>
-                  <th class="permission-table__label">Código</th>
-                  <th class="permission-table__label">Descripción</th>
+                  <th>Código</th>
+                  <th>Descripción</th>
                 </tr>
               </thead>
               <tbody>
-                @for (perm of mod.items; track perm.key) {
-                  <tr>
+                <!-- La casilla detiene su clic para que la fila no lo cuente dos veces -->
+                @for (perm of mod.visible; track perm.key) {
+                  <tr (click)="toggle([perm], !isSelected(perm.key))">
                     <td class="permission-table__check">
-                      <label nz-checkbox [nzChecked]="isSelected(perm.key)" (nzCheckedChange)="toggle(perm.key, $event)">
+                      <label
+                        nz-checkbox
+                        [nzChecked]="isSelected(perm.key)"
+                        (nzCheckedChange)="toggle([perm], $event)"
+                        (click)="$event.stopPropagation()"
+                      >
                         <span class="visually-hidden">{{ perm.label }}</span>
                       </label>
                     </td>
-                    <td class="permission-table__label permission-table__code font-mono">{{ perm.key }}</td>
-                    <td class="permission-table__label">{{ perm.label }}</td>
+                    <td class="permission-table__code font-mono">{{ perm.key }}</td>
+                    <td>{{ perm.label }}</td>
                   </tr>
                 }
               </tbody>
@@ -213,6 +248,14 @@
               @for (perm of mod.selectedItems; track perm.key) {
                 <li>
                   {{ perm.label }} <span class="role-confirm__code font-mono">{{ perm.key }}</span>
+                  @if (isSensitive(perm.key)) {
+                    <span class="chip chip--warning role-confirm__sensitive">
+                      <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M12 4 2.5 20h19L12 4ZM12 10v4M12 17h.01" />
+                      </svg>
+                      Permiso sensible
+                    </span>
+                  }
                 </li>
               }
             </ul>

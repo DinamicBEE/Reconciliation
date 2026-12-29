@@ -156,6 +156,33 @@ describe('AccessCatalogService', () => {
       expect(service.permissionGroups()[1].items.map((p) => p.key)).toEqual(['view_dashboard']);
     });
 
+    it('ordena los permisos de conciliación por flujo de trabajo y deja los desconocidos al final', async () => {
+      const service = setup({ permissions: ['manage_users'] });
+      const { roles, permissions } = expectCatalogRequests();
+      const sent = ['nuevo_b', 'undo_reconciliation', 'export_reports', 'nuevo_a', 'manage_differences', 'match_reconciliation'];
+      roles.flush([]);
+      permissions.flush(
+        [...sent, 'import_settlements', 'create_reconciliation', 'view_reconciliation'].map((code) => ({
+          code,
+          description: code,
+          module: 'Conciliación',
+        })),
+      );
+      await settle();
+
+      expect(service.permissionGroups()[0].items.map((p) => p.key)).toEqual([
+        'view_reconciliation',
+        'create_reconciliation',
+        'import_settlements',
+        'match_reconciliation',
+        'manage_differences',
+        'export_reports',
+        'undo_reconciliation',
+        'nuevo_b',
+        'nuevo_a',
+      ]);
+    });
+
     it('roleLabel y permissionLabel usan el catálogo', async () => {
       const service = setup({ permissions: ['manage_users'] });
       await flushCatalogs();

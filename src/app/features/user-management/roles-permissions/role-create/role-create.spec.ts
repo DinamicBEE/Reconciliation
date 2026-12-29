@@ -322,6 +322,97 @@ describe('RoleCreate — guardado, baja y estados', () => {
       expect(counter()).toBe('0 permisos');
     });
 
+    describe('fila clicable', () => {
+      const row = (key: string) => permissionCheckbox(key).closest('tr')!;
+      const checkboxInput = (key: string) => permissionCheckbox(key).querySelector('input')!;
+
+      it('un clic en cualquier celda marca el permiso y otro lo desmarca', async () => {
+        for (const cell of Array.from(row('view_dashboard').querySelectorAll('td'))) {
+          await click(cell);
+          expect(counter()).toBe('1 permiso');
+          expect(checkboxInput('view_dashboard').checked).toBe(true);
+          await click(cell);
+          expect(counter()).toBe('0 permisos');
+          expect(checkboxInput('view_dashboard').checked).toBe(false);
+        }
+      });
+
+      it('el clic en la casilla cuenta una sola vez', async () => {
+        await click(checkboxInput('view_dashboard'));
+        expect(counter()).toBe('1 permiso');
+        await click(permissionCheckbox('view_dashboard'));
+        expect(counter()).toBe('0 permisos');
+      });
+    });
+
+    describe('buscador y "seleccionar todos"', () => {
+      const search = () => el.querySelector<HTMLInputElement>('.permission-toolbar__search')!;
+      const all = () => el.querySelector<HTMLElement>('.permission-toolbar label[nz-checkbox]')!;
+      const visibleKeys = () => Array.from(el.querySelectorAll('.permission-table__code')).map((c) => c.textContent?.trim());
+      const isIndeterminate = () => !!all().querySelector('.ant-checkbox-indeterminate');
+      const createdWith = async () => {
+        await typeName('Auditoría externa');
+        await click(saveButton());
+        await confirmOk();
+        return [...(rolesApi.createRole.mock.calls[0][0] as { permissions: string[] }).permissions].sort();
+      };
+
+      async function find(text: string) {
+        search().value = text;
+        search().dispatchEvent(new Event('input'));
+        await fixture.whenStable();
+      }
+
+      it('filtra por código o descripción, sin distinguir tildes ni mayúsculas', async () => {
+        await find('MANAGE_');
+        expect(visibleKeys()).toEqual(['manage_users']);
+        await find('éxportar');
+        expect(visibleKeys()).toEqual(['export_reports']);
+        await find('');
+        expect(visibleKeys()).toHaveLength(3);
+      });
+
+      it('sin coincidencias lo avisa y no ofrece "seleccionar todos"', async () => {
+        await find('zzz');
+        expect(all()).toBeNull();
+        expect(el.querySelector('.permission-toolbar')?.textContent).toContain('Ningún permiso coincide');
+      });
+
+      it('sin búsqueda marca y desmarca todos, con estado intermedio', async () => {
+        await click(permissionCheckbox('view_dashboard'));
+        expect(isIndeterminate()).toBe(true);
+        await click(all());
+        expect(counter()).toBe('3 permisos');
+        expect(isIndeterminate()).toBe(false);
+        await click(all());
+        expect(counter()).toBe('0 permisos');
+      });
+
+      it('con búsqueda marca solo lo encontrado y eso es lo que se guarda', async () => {
+        await find('manage');
+        await click(all());
+        await find('');
+        expect(counter()).toBe('1 permiso');
+        expect(await createdWith()).toEqual(['manage_users']);
+      });
+
+      it('con búsqueda desmarca solo lo encontrado y conserva lo marcado que no se ve', async () => {
+        await click(all());
+        await find('manage');
+        await click(all());
+        expect(counter()).toBe('2 permisos');
+        expect(await createdWith()).toEqual(['export_reports', 'view_dashboard']);
+      });
+
+      it('la casilla del módulo también respeta la búsqueda y su contador sigue siendo del módulo completo', async () => {
+        await find('exportar');
+        await click(el.querySelector<HTMLElement>('.permission-table thead label[nz-checkbox]')!);
+        expect(el.querySelector('.role-create__module-count')?.textContent?.trim()).toBe('1 / 2');
+        await find('');
+        expect(counter()).toBe('1 permiso');
+      });
+    });
+
     it('el contador de permisos es un chip: warning en 0 y success con al menos uno', async () => {
       const chip = el.querySelector('.role-create__counter')!;
       expect(chip.classList).toContain('chip');
@@ -362,7 +453,8 @@ describe('RoleCreate — guardado, baja y estados', () => {
       const items = Array.from(root.querySelectorAll('.role-confirm__permissions li')).map((li) =>
         li.textContent?.replace(/\s+/g, ' ').trim(),
       );
-      expect(items).toEqual(['Ver dashboard view_dashboard', 'Administrar usuarios manage_users']);
+      // Solo el permiso sensible lleva el aviso.
+      expect(items).toEqual(['Ver dashboard view_dashboard', 'Administrar usuarios manage_users Permiso sensible']);
       view.destroy();
     });
 
@@ -700,7 +792,7 @@ describe('RoleCreate — guía', () => {
     const el = await open('/gestion-de-roles/nuevo');
     const marked = (name: string) => el.querySelectorAll(`[data-tour="${name}"]`);
 
-    for (const name of ['role-name', 'role-description', 'role-counter', 'role-save', 'role-modules']) {
+    for (const name of ['role-name', 'role-description', 'role-counter', 'role-save', 'role-search', 'role-modules']) {
       expect(marked(name), name).toHaveLength(1);
     }
     expect(marked('role-name')[0].tagName).toBe('LABEL');
