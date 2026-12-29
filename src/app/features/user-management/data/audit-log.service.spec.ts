@@ -15,6 +15,8 @@ function entry(overrides: Partial<AuditLogEntryDto> = {}): AuditLogEntryDto {
     action: 'role_changed',
     detail: 'ADMIN → ALTAS',
     createdAt: '2026-10-01T15:30:00Z',
+    previousValue: ['ADMIN'],
+    newValue: ['ALTAS'],
     ...overrides,
   };
 }
@@ -63,10 +65,13 @@ describe('AuditLogService', () => {
         id: 1,
         timestamp: '2026-10-01T15:30:00Z',
         actorName: 'Ana Admin',
+        bySelf: false,
         targetBackendUserId: 9,
         targetUserName: 'Beto Usuario',
         action: 'role_changed',
         detail: 'ADMIN → ALTAS',
+        previousValue: ['ADMIN'],
+        newValue: ['ALTAS'],
       },
     ]);
   });
@@ -88,6 +93,16 @@ describe('AuditLogService', () => {
 
     expect(mapped.actorName).toBe('Sistema');
     expect(mapped.detail).toBe('');
+    expect(mapped.bySelf).toBe(false);
+  });
+
+  it('bySelf compara ids, no nombres', () => {
+    const self = { id: 7, displayName: 'Ana Admin' };
+    const namesake = { id: 8, displayName: 'Ana Admin' };
+
+    expect(listAll([entry({ actor: self, target: self })]).entries[0].bySelf).toBe(true);
+    expect(listAll([entry({ actor: self, target: namesake })]).entries[0].bySelf).toBe(false);
+    expect(listAll([entry({ actor: null, target: null })]).entries[0].bySelf).toBe(false);
   });
 
   it('listForUser también acepta target null', () => {

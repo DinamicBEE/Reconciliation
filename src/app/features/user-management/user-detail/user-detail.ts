@@ -36,6 +36,7 @@ import { AccessCatalogService } from '../../../core/auth/access-catalog.service'
 import { AccessControlService } from '../../../core/auth/access-control.service';
 import { AuthService } from '../../../core/auth/auth.service';
 import { avatarTokensFor, initialsFor } from '../../../shared/utils/avatar-color.util';
+import { AuditDetail } from '../audit-detail/audit-detail';
 import { NameChips } from '../name-chips/name-chips';
 import { StatusChip } from '../status-chip/status-chip';
 import { parseIsoDate, toIsoDate, toIsoDateOrNull } from '../../../shared/utils/iso-date.util';
@@ -71,6 +72,7 @@ import { PageHeaderService } from '../../../core/layout/header/page-header.servi
     NzPaginationModule,
     NzTooltipModule,
     NzModalModule,
+    AuditDetail,
     NameChips,
     StatusChip,
   ],

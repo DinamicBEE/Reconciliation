@@ -208,5 +208,21 @@ Código: `src/app/features/user-management/profile/**`.
   de página o al recargar tras una mutación; la página vuelve a 1 al cambiar de cuenta.
 - **Errores.** Los avisa `httpErrorAlertInterceptor` (403, 404, 5xx).
 
+<a id="detalle-de-la-bitacora"></a>
+### Detalle de la bitácora
+
+`app-audit-detail` pinta la celda "Detalle" en ambas pantallas.
+
+- **Cambios de rol y permisos.** Compara `previousValue` y `newValue` (códigos), no el texto de `detail`:
+  "Se agregaron 5 permisos: …", hasta 3 nombres y "y N más". Lo que no cambió no se menciona. Los nombres
+  salen de `AccessCatalogService`; sin `manage_users` ni `manage_roles` el catálogo está vacío y se ve
+  el código legible.
+- **Antes y después.** Un `<details>` nativo por fila con ambas listas; lo que cambió lleva "(agregado)" o
+  "(quitado)", además de la negrita. Funciona con teclado y en táctil, a diferencia de `title`.
+- **Rol editado.** Solo viene dentro de `detail` ("Permisos del rol X. Agregados: …"); se extrae de ahí. Si el
+  back cambia esa frase, deja de mostrarse el rol, pero el resumen sigue.
+- **Demás acciones.** Muestran `detail` completo, sin recortar.
+- **"(sí mismo)".** `bySelf` compara el id del actor con el del afectado, no los nombres.
+
 Ver [`usuarios.md#bitacora`](usuarios.md#bitacora). Código:
-`src/app/features/user-management/user-audit/**`, `user-detail.ts` (`auditResource`).
+`src/app/features/user-management/user-audit/**`, `audit-detail/**`, `user-detail.ts` (`auditResource`).

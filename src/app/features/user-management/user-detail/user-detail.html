@@ -997,7 +997,7 @@
                   <tr>
                     <th>Fecha</th>
                     <th>Acción</th>
-                    <th class="col-truncate" style="--col-max-width: 320px">Detalle</th>
+                    <th>Detalle</th>
                     <th>Realizado por</th>
                   </tr>
                 </thead>
@@ -1006,10 +1006,8 @@
                     <tr>
                       <td class="font-mono">{{ entry.timestamp | date: 'dd/MM/yyyy HH:mm' }}</td>
                       <td>{{ auditActionLabel(entry.action) }}</td>
-                      <td class="col-truncate" style="--col-max-width: 320px" [attr.title]="entry.detail">
-                        {{ entry.detail }}
-                      </td>
-                      <td>{{ entry.actorName }}</td>
+                      <td><app-audit-detail [entry]="entry" /></td>
+                      <td>{{ entry.actorName }}{{ entry.bySelf ? ' (sí mismo)' : '' }}</td>
                     </tr>
                   }
                 </tbody>

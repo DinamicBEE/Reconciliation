@@ -9,6 +9,7 @@ import { NzSelectModule } from 'ng-zorro-antd/select';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { catchError, debounceTime, of, switchMap, tap } from 'rxjs';
 import { AUDIT_ACTION_LABEL, AuditAction, AuditLogEntry, auditActionLabel } from '../data/user-management.model';
+import { AuditDetail } from '../audit-detail/audit-detail';
 import { AuditLogService } from '../data/audit-log.service';
 
 type ActionFilter = 'all' | AuditAction;
@@ -29,7 +30,7 @@ interface AuditQuery {
  */
 @Component({
   selector: 'app-user-audit',
-  imports: [CommonModule, FormsModule, NzCardModule, NzTableModule, NzSelectModule, NzInputModule],
+  imports: [CommonModule, FormsModule, NzCardModule, NzTableModule, NzSelectModule, NzInputModule, AuditDetail],
   changeDetection: ChangeDetectionStrategy.OnPush,
   templateUrl: './user-audit.html',
   styleUrl: './user-audit.scss',
