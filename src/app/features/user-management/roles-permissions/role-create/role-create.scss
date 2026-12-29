@@ -37,10 +37,6 @@
   color: var(--color-destructive);
 }
 
-.role-create__spacer {
-  flex: 1 1 0;
-}
-
 .role-create__counter {
   flex-shrink: 0;
   margin-top: calc(var(--field-offset) + 5px);
@@ -92,15 +88,27 @@
   }
 }
 
-// --- Tabla de permisos: look de `nz-descriptions` con borde -----------------
-// `<table>` plana: no hereda el puente de `nz-table`, por eso lleva bordes y radius propios.
+// --- Buscador de permisos y "seleccionar todos" ------------------------------
+.permission-toolbar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px 24px;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.permission-toolbar__search {
+  width: 340px;
+  max-width: 100%;
+}
+
+// --- Tabla de permisos: solo líneas entre filas (el panel ya la delimita) ----
+// `<table>` plana: no hereda el puente de `nz-table`.
 .permission-table {
   width: 100%;
   border-collapse: separate;
   border-spacing: 0;
-  border: 1px solid var(--color-border);
-  border-radius: 8px;
-  overflow: hidden;
   font-size: 13px;
 
   th,
@@ -108,11 +116,16 @@
     padding: 10px 16px;
     text-align: left;
     border-bottom: 1px solid var(--color-border);
-    border-right: 1px solid var(--color-border);
   }
 
-  tr > :last-child {
-    border-right: 0;
+  // Toda la fila marca el permiso; sin selección de texto, un doble clic no la resalta.
+  tbody tr {
+    cursor: pointer;
+    user-select: none;
+
+    &:hover {
+      background: var(--color-muted);
+    }
   }
 
   tbody tr:last-child > * {
@@ -125,11 +138,6 @@
   }
 }
 
-.permission-table__label {
-  background: var(--color-muted);
-  color: var(--color-foreground);
-}
-
 .permission-table__code {
   width: 220px;
   white-space: nowrap;
@@ -139,7 +147,6 @@
 .permission-table__check {
   width: 72px;
   text-align: center !important;
-  background: var(--color-card);
 
   // Sin el padding del texto que Ant agrega al label (aquí solo es nombre accesible).
   ::ng-deep .ant-checkbox + span {
@@ -211,6 +218,10 @@
   color: var(--color-muted-foreground);
 }
 
+.role-confirm__sensitive {
+  margin-left: 4px;
+}
+
 .role-create__code,
 .role-create__counter-hint {
   font-size: 12px;
@@ -218,6 +229,7 @@
 
 .role-create__field--description {
   flex-basis: 320px;
+  max-width: none; // ocupa el hueco hasta el contador
 }
 
 // Caja del textarea: el contador se posiciona sobre su esquina inferior derecha.

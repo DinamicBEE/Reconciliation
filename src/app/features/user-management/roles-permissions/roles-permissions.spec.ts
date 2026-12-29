@@ -74,6 +74,16 @@ describe('RolesPermissions', () => {
             loading,
             loadFailed,
             load: catalog.load,
+            permissionGroups: signal([
+              { group: 'Resumen de venta', items: [{ key: 'view_dashboard', label: 'Ver dashboard' }] },
+              {
+                group: 'Usuarios',
+                items: [
+                  { key: 'manage_users', label: 'Administrar usuarios' },
+                  { key: 'manage_roles', label: 'Administrar roles' },
+                ],
+              },
+            ]),
             permissionLabel: (key: string) => PERMISSION_LABELS[key] ?? key,
           },
         },
@@ -146,9 +156,31 @@ describe('RolesPermissions', () => {
       expect(rowOf('CONTABILIDAD').querySelector('.roles-table__description')).toBeNull();
     });
 
-    it('lista los permisos por defecto con su descripción del catálogo', () => {
-      const items = Array.from(rowOf('ADMIN').querySelectorAll('.permission-item')).map((li) => li.textContent?.trim());
+    const moduleChips = (code: string) => Array.from(rowOf(code).querySelectorAll<HTMLButtonElement>('.module-chip'));
+    const chipTexts = (code: string) => moduleChips(code).map((c) => c.textContent?.replace(/\s+/g, ' ').trim());
+
+    it('resume los permisos en un chip por módulo con su conteo', () => {
+      expect(chipTexts('ADMIN')).toEqual(['Usuarios 2 permisos']);
+      expect(chipTexts('CONTABILIDAD')).toEqual(['Resumen de venta 1 permiso']);
+    });
+
+    it('un permiso que no está en el catálogo se muestra en "Otros"', async () => {
+      roles.set([{ ...ROLES[1], defaultPermissions: ['view_dashboard', 'permiso_nuevo'] } as unknown as RoleDef]);
+      await fixture.whenStable();
+      expect(chipTexts('CONTABILIDAD')).toEqual(['Resumen de venta 1 permiso', 'Otros 1 permiso']);
+    });
+
+    it('el chip abre el detalle con los permisos del módulo y no dispara la edición del rol', async () => {
+      const [chip] = moduleChips('ADMIN');
+      expect(chip.getAttribute('aria-expanded')).toBe('false');
+      chip.click();
+      await vi.waitFor(() => expect(document.querySelector('.module-chip__list')).not.toBeNull());
+      await fixture.whenStable();
+
+      const items = Array.from(document.querySelectorAll('.module-chip__list li')).map((li) => li.textContent?.trim());
       expect(items).toEqual(['Administrar usuarios', 'Administrar roles']);
+      expect(chip.getAttribute('aria-expanded')).toBe('true');
+      expect(navigate).not.toHaveBeenCalled();
     });
 
     it('muestra "Sin permisos" cuando el rol no trae ninguno', () => {
@@ -159,12 +191,12 @@ describe('RolesPermissions', () => {
       const row = rowOf('CONTABILIDAD');
       const names = Array.from(row.querySelectorAll('.user-item__name')).map((a) => a.textContent?.trim());
       expect(names).toEqual(['Ana Beltrán', 'Zoe Alvarez']);
-      expect(row.querySelector('.chip')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 usuarios');
+      expect(row.querySelector('.user-container .chip')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('2 usuarios');
     });
 
     it('usa el singular con un solo usuario y enlaza a su detalle', () => {
       const row = rowOf('ADMIN');
-      expect(row.querySelector('.chip')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('1 usuario');
+      expect(row.querySelector('.user-container .chip')?.textContent?.replace(/\s+/g, ' ').trim()).toBe('1 usuario');
       expect(row.querySelector<HTMLAnchorElement>('.user-item__name')?.getAttribute('href')).toBe('/usuarios/u1');
     });
 

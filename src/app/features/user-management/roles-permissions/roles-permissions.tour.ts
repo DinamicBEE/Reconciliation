@@ -37,7 +37,7 @@ export const ROLES_TOUR: TourDefinition = {
     {
       element: '[data-tour="roles-permissions"]',
       title: 'Permisos del rol',
-      description: 'Lista de lo que puede hacer quien tenga este rol: ver la conciliación, reprocesar, administrar usuarios, entre otros.',
+      description: 'Cada etiqueta es un módulo con el número de permisos que da el rol. Haz clic en una para ver cuáles son.',
       side: 'bottom',
     },
     {

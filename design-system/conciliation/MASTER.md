@@ -3369,9 +3369,10 @@ rol" vive en el encabezado de "Roles y permisos" (ya no en `user-list`).
    /permissions` (`AccessCatalogService.permissionGroups`, nunca una lista
    propia). Header: nombre del módulo + `nzExtra` con "marcados / total" (se
    tiñe de `--color-primary` cuando hay al menos uno). El primero abre por
-   defecto. Contenido: `<table class="permission-table">` plana con look de
-   `nz-descriptions` con borde: Código (mono) y Descripción sobre
-   `--color-muted` (como las etiquetas), check sobre `--color-card`; checkbox
+   defecto. Contenido: `<table class="permission-table">` plana con
+   solo líneas entre filas (el panel ya la delimita): check, Código (mono) y
+   Descripción; toda la fila marca el permiso (hover `--color-muted`). Encima,
+   buscador + "Seleccionar todos (N)" (`.permission-toolbar`); checkbox
    en el encabezado para marcar/desmarcar el módulo (con estado indeterminado).
    Los checkboxes sin texto visible llevan su nombre en un `.visually-hidden`
    dentro del `label` (un `aria-label` en el `label` no llega al `input`).
@@ -3402,10 +3403,10 @@ check, después de "Usuarios") y en el buscador del Header.
 2. **Tabla** — es la tabla de referencia de la "Regla general: tablas" (abajo):
    un rol por fila. Columnas: **Rol** (nombre + código en mono), **Permisos**
    (los `defaultPermissions` de `GET /roles`, con la descripción de `GET
-   /permissions` vía `permissionLabel()`, lista en dos columnas con viñeta
-   `--color-primary`) y **Usuarios** (encabezado con `colspan="2"`: una celda
-   con el chip indicador "N usuarios", centrado, y otra con la lista en dos
-   columnas de avatar + nombre, enlazado a su detalle).
+   /permissions`: un `.chip` por módulo con su conteo, botón que abre el
+   detalle en un popover por clic) y **Usuarios** (alineada a la izquierda: chip
+   "N usuarios" y debajo la lista en dos columnas de avatar + nombre, enlazado
+   a su detalle).
 3. **Usuarios por rol** = `UserManagementService.allUsers` filtrado por
    `roleIds` — la misma colección de "Administración de usuarios"; la
    pantalla dispara `syncFromBackend()` al entrar (igual que `UserList`).

@@ -68,7 +68,9 @@ Código: `src/app/features/user-management/data/role-code.util.ts`.
 ## Pantalla "Roles y permisos"
 
 - Un rol por fila (`GET /roles` vía `AccessCatalogService`) con su descripción bajo el código (si
-  tiene), sus permisos por defecto (descripción de `GET /permissions`) y las personas que lo tienen. Las personas salen de
+  tiene), sus permisos por defecto y las personas que lo tienen. Los permisos se resumen en un chip por
+  módulo con su conteo; al abrirlo se ven las descripciones de `GET /permissions`. Un permiso que no
+  esté en el catálogo aparece en "Otros", no se oculta. Las personas salen de
   `UserManagementService.allUsers`, la misma colección de "Administración de usuarios"; al entrar
   se sincroniza con `GET /users` para ver roles y altas hechos fuera de la sesión.
 - Exige `manage_roles` (permiso, no rol: un DEV limpio no tiene roles predefinidos).
@@ -100,6 +102,16 @@ Código: `src/app/features/user-management/roles-permissions/roles-permissions.*
 - Editar los permisos se propaga a quienes tienen el rol (lo explica el modal de confirmación).
   Tras guardar se recargan el catálogo y la lista de usuarios y, si la sesión propia tiene el
   rol, se renueva la sesión para que los permisos se vean de inmediato.
+- **Orden de los permisos**: `AccessCatalogService.permissionGroups` ordena los de conciliación por
+  flujo de trabajo (ver, crear, importar, conciliar, diferencias, exportar, desconciliar). Es una lista
+  de códigos, no de textos; un código nuevo queda al final. "Seguridad y acceso" usa el mismo orden.
+- **Buscador y "seleccionar todos"**: busca por código o descripción, sin distinguir tildes. Con una
+  búsqueda activa, las casillas de "todos" y de módulo solo cambian lo encontrado, para no otorgar
+  permisos que no se ven; lo marcado antes se conserva. El contador del módulo es del módulo completo.
+- **Fila clicable**: la casilla detiene su clic; sin eso la fila lo contaría otra vez. El teclado entra
+  solo por la casilla.
+- **Permisos sensibles** (`SENSITIVE_PERMISSIONS`): desconciliar, administrar usuarios y administrar
+  roles se marcan en la confirmación.
 - `nzOnOk` devuelve una Promise: el botón queda en carga hasta que responde el backend; si falla,
   el modal se cierra y el aviso lo da el interceptor.
 

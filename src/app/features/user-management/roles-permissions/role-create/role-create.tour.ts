@@ -29,6 +29,13 @@ export const ROLE_CREATE_TOUR: TourDefinition = {
       side: 'bottom',
     },
     {
+      element: '[data-tour="role-search"]',
+      title: 'Buscar y marcar permisos',
+      description:
+        'Busca un permiso por su código o su descripción. La casilla marca o desmarca todos; con una búsqueda escrita, solo los encontrados.',
+      side: 'bottom',
+    },
+    {
       element: '[data-tour="role-modules"]',
       title: 'Permisos por módulo',
       description:
@@ -39,7 +46,7 @@ export const ROLE_CREATE_TOUR: TourDefinition = {
       element: '[data-tour="role-module-all"]',
       title: 'Marcar todo un módulo',
       description:
-        'Esta casilla marca o desmarca todos los permisos del módulo. También puedes marcar los permisos uno por uno en cada fila.',
+        'Esta casilla marca o desmarca los permisos del módulo. También puedes marcarlos uno por uno con un clic en cualquier parte de su fila.',
       side: 'right',
     },
     {
