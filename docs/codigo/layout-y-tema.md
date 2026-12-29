@@ -76,6 +76,9 @@ expandido/contraído y tokens".
 - **Estructura accesible.** `<nav aria-label="Principal">` con `ul > li > a`; "Cerrar sesión" es una
   acción y queda fuera del `<nav>`. El toggle tiene nombre fijo + `aria-expanded`/`aria-controls`.
   La transición de ancho solo corre con `prefers-reduced-motion: no-preference`.
+- **Botón de expandir/contraer.** `align-self: flex-end` en los dos estados, para que siga al borde
+  derecho durante la transición sin saltar. Su margen de 13px lo centra contraído:
+  (64px − 2px de borde − 36px del botón) / 2; si cambia el ancho contraído, se recalcula.
 - **Superficie flotante.** `.app-menu` comparte fondo (`--color-on-primary`) y borde con `.user-card`
   del Header. Se despega 8px de los bordes con `margin` y su alto descuenta esos márgenes
   (`calc(100% - 16px)`): con `100%`, la caja excede el alto de `.shell` y su `overflow: hidden`

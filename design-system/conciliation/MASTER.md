@@ -628,8 +628,9 @@ mismo patrón que `ThemeService`).
   solo se ven los iconos (`.app-menu__label` en `display: none`) — cada
   link lleva `nz-tooltip` (`nzTooltipPlacement="right"`) con el nombre de la
   pantalla, activo solo contraído (`[nzTooltipTitle]` en `null` expandido),
-  más `aria-label` con el mismo nombre. Un botón `.app-menu__toggle` (chevron que
-  cambia de dirección según el estado) alterna `MenuService.toggle()`.
+  más `aria-label` con el mismo nombre. Un botón `.app-menu__toggle` (icono de panel
+  con una flecha que cambia de dirección según el estado) alterna `MenuService.toggle()`; va siempre
+  al borde derecho del menú.
 - **Efectos de hover/seleccionado**: son los mismos que ya existían en
   `app-header__nav-link` antes de la migración (`background:
   var(--color-muted)` + `color: var(--color-foreground)`, en hover y en
@@ -962,9 +963,9 @@ bloque del componente), no en la utilidad compartida.
 ## Iconografía
 
 **Nunca emoji.** SVG inline, `stroke="currentColor"`, `viewBox="0 0 24 24"`,
-tamaño `18px` para botones de header (`.icon-button`, `.app-menu__toggle`,
-ambos en sus respectivos `.scss`) y `20px` para los links de navegación del
-`Menu` (`.app-menu__icon` — un poco más grande porque ahí el icono es el
+tamaño `18px` para botones de header (`.icon-button`) y `20px` para el `Menu`:
+su botón de expandir/contraer (`.app-menu__toggle`) y los links de navegación
+(`.app-menu__icon` — un poco más grande porque ahí el icono es el
 único elemento visible en estado contraído, no un botón secundario). Patrón
 `.icon-button` en `core/layout/header/header.scss` — cualquier botón de
 icono nuevo (header o menú) lo reutiliza, no lo reinventa. Sin fondo ni
