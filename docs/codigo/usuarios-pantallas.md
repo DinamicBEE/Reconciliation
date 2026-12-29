@@ -181,17 +181,17 @@ Código: `user-detail.ts` (`refreshBackendDetail`, `showMutationError`).
 <a id="perfil-propio"></a>
 ## Perfil propio
 
-`/perfil` muestra el mismo `AppUser` que el detalle, resuelto por el correo de la sesión
-(`UserManagementService.currentAppUser`); la pantalla no guarda datos propios. "Información general"
-y "Dirección" comparten un único `infoForm` y un único "Guardar cambios", con la misma edición
-inline que el detalle. Guarda con `updateInfo`, no con `updateUserProfile`: la persona edita solo
-su información personal, nunca su organización.
+`/perfil` muestra el `AppUser` del detalle, resuelto por el correo de la sesión
+(`UserManagementService.currentAppUser`), y pide la lista al entrar, así que funciona con F5.
 
-- **Sesión.** `sessionEmail` es un `computed`: cambia con la persona, no con cada refresh de token
-  (que reemplaza el objeto `AuthUser`). `isEditing` es un `linkedSignal` que se reinicia al
-  cambiar la persona.
-- **Sincronización.** Un único `effect` reinicia el formulario al cambiar la persona; lee el servicio
-  con `untracked` para no dispararse con cualquier cambio del registro de usuarios.
+- **Sin `manage_users`.** El back rechaza `/users/**` con 403 y no tiene un endpoint de perfil propio:
+  no se pide la lista y se muestran los datos de la sesión (nombre, roles, correo, subsidiarias y
+  ubicaciones). La misma vista cubre la espera, o un fallo, de la lista.
+- **Edición oculta (`canEdit = false`).** `updateInfo` solo cambia la memoria y el cambio se perdía al
+  recargar. Para activarla hace falta un endpoint propio (p. ej. `GET`/`PATCH /auth/me`) y que
+  `onSaveInfo` lo llame y espere su respuesta antes de avisar.
+- **Formulario.** Se rellena al pulsar "Editar", con el registro ya cargado. `isEditing` es un
+  `linkedSignal` que se reinicia al cambiar la persona, no con cada refresh de token.
 
 Código: `src/app/features/user-management/profile/**`.
 
