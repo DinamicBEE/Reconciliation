@@ -1,4 +1,4 @@
-import { ChangeDetectionStrategy, Component, computed, effect, inject, linkedSignal, untracked } from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, linkedSignal } from '@angular/core';
 import { DatePipe, NgStyle } from '@angular/common';
 import { NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { NzAvatarModule } from 'ng-zorro-antd/avatar';
@@ -8,16 +8,19 @@ import { NzDatePickerModule } from 'ng-zorro-antd/date-picker';
 import { NzInputModule } from 'ng-zorro-antd/input';
 import { NzMessageService } from 'ng-zorro-antd/message';
 import { NzSelectModule } from 'ng-zorro-antd/select';
+import { AccessControlService } from '../../../core/auth/access-control.service';
 import { AuthService } from '../../../core/auth/auth.service';
+import { NameChips } from '../name-chips/name-chips';
 import { UserManagementService } from '../data/user-management.service';
 import { AccessCatalogService } from '../../../core/auth/access-catalog.service';
 import { AppUser, GENDER_OPTIONS, PHONE_PATTERN, fullName } from '../data/user-management.model';
 import { avatarTokensFor, initialsFor } from '../../../shared/utils/avatar-color.util';
 import { COUNTRY_PROFILE } from '../../../core/country/active-country';
+import { CatalogEntry } from '../../../shared/models/catalog-entry.model';
 import { parseIsoDate, toIsoDate } from '../../../shared/utils/iso-date.util';
 
 /**
- * Perfil propio: `AppUser` de la sesión (`UserManagementService.currentAppUser`) con edición inline.
+ * Perfil propio: `AppUser` de la sesión o, sin él, los datos de la sesión.
  *
  * @see docs/codigo/usuarios-pantallas.md#perfil-propio
  */
@@ -31,6 +34,7 @@ import { parseIsoDate, toIsoDate } from '../../../shared/utils/iso-date.util';
     NzDatePickerModule,
     NzInputModule,
     NzSelectModule,
+    NameChips,
     NgStyle,
     DatePipe,
   ],
@@ -51,6 +55,11 @@ export class Profile {
   protected readonly genderOptions = GENDER_OPTIONS;
 
   protected readonly user = this.userMgmt.currentAppUser;
+  // Respaldo sin `user()`: cuenta sin `manage_users` o lista aún sin cargar.
+  protected readonly session = this.auth.currentUser;
+
+  // shortcut: el back no guarda el perfil propio; activar cuando exista ese endpoint (C10).
+  protected readonly canEdit = false;
 
   // Roles de la sesión con el nombre de `GET /roles`.
   protected readonly roleLabel = computed(() =>
@@ -85,48 +94,30 @@ export class Profile {
   });
 
   constructor() {
-    // Sincroniza el formulario al cambiar la persona; `untracked` evita dispararlo
-    // por cambios en el registro de usuarios.
-    effect(() => {
-      const email = this.sessionEmail();
-      const found = email ? untracked(() => this.userMgmt.findUserByEmail(email)) : null;
-      untracked(() => this.resetForm(found));
+    // Entrada directa o F5: la lista aún no está cargada. Sin el permiso, `GET /users` responde 403.
+    if (inject(AccessControlService).hasPermission('manage_users')) this.userMgmt.syncFromBackend();
+  }
+
+  private resetForm(user: AppUser): void {
+    this.infoForm.reset({
+      firstName: user.firstName,
+      lastName: user.lastName,
+      email: user.email,
+      phone: user.phone,
+      birthDate: parseIsoDate(user.birthDate),
+      ssn: user.ssn,
+      gender: user.gender,
+      address: { ...user.address },
     });
   }
 
-  private resetForm(user: AppUser | null): void {
-    if (user) {
-      this.infoForm.reset({
-        firstName: user.firstName,
-        lastName: user.lastName,
-        email: user.email,
-        phone: user.phone,
-        birthDate: parseIsoDate(user.birthDate),
-        ssn: user.ssn,
-        gender: user.gender,
-        address: { ...user.address },
-      });
-    } else {
-      this.infoForm.reset({
-        firstName: '',
-        lastName: '',
-        email: '',
-        phone: '',
-        birthDate: null,
-        ssn: '',
-        gender: '',
-        address: { city: '', state: '', zipCode: '', street1: '', street2: null, exteriorNumber: '', interiorNumber: null },
-      });
-    }
-  }
-
-  protected onEditClick(): void {
+  protected onEditClick(user: AppUser): void {
+    this.resetForm(user);
     this.isEditing.set(true);
   }
 
-  // Descarta lo no guardado y vuelve a solo lectura.
+  // Vuelve a solo lectura; `onEditClick` recarga el formulario.
   protected onCancelEditClick(): void {
-    this.resetForm(this.user());
     this.isEditing.set(false);
   }
 
@@ -144,11 +135,15 @@ export class Profile {
     this.isEditing.set(false);
   }
 
-  protected avatarStyle(user: AppUser): Record<string, string> {
-    return avatarTokensFor(user.id);
+  protected avatarStyle(id: string): Record<string, string> {
+    return avatarTokensFor(id);
   }
 
-  protected initials(user: AppUser): string {
-    return initialsFor(fullName(user));
+  protected initials(name: string): string {
+    return initialsFor(name);
+  }
+
+  protected names(entries: readonly CatalogEntry[]): string[] {
+    return entries.map((entry) => entry.nombre);
   }
 }

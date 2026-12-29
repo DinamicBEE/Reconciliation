@@ -159,7 +159,8 @@ Código: `user-management.service.ts` (`createUser`), `users-api.service.ts`.
 Hay dos casos de uso con métodos distintos a propósito:
 
 - **Self-service** (`Profile`, `/perfil`): `updateInfo` con `UpdateUserInfoInput`, solo datos
-  personales; nadie edita su propia organización. Es local, no llama al backend.
+  personales; nadie edita su propia organización. Es local, no llama al backend: por eso la
+  edición está oculta en `/perfil`.
 - **Administrativo** (`UserDetail`): `updateUserProfile` con `UpdateUserProfileInput`, datos
   personales y organización en una sola llamada a `PATCH /users/{id}` (CU6 paso 4).
 

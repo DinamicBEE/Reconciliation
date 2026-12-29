@@ -8,8 +8,8 @@
             [nzSize]="72"
             class="profile-card__avatar"
             [nzSrc]="u.avatarUrl ?? undefined"
-            [nzText]="initials(u)"
-            [ngStyle]="avatarStyle(u)"
+            [nzText]="initials(fullName(u))"
+            [ngStyle]="avatarStyle(u.id)"
           />
           <div>
             <h2 class="profile-card__name">{{ fullName(u) }}</h2>
@@ -17,19 +17,21 @@
           </div>
         </div>
 
-        <button nz-button type="button" (click)="isEditing() ? onCancelEditClick() : onEditClick()">
-          @if (isEditing()) {
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M18 6 6 18M6 6l12 12" />
-            </svg>
-            Cancelar edición
-          } @else {
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
-            </svg>
-            Editar
-          }
-        </button>
+        @if (canEdit) {
+          <button nz-button type="button" (click)="isEditing() ? onCancelEditClick() : onEditClick(u)">
+            @if (isEditing()) {
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M18 6 6 18M6 6l12 12" />
+              </svg>
+              Cancelar edición
+            } @else {
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+              </svg>
+              Editar
+            }
+          </button>
+        }
       </div>
 
       <form [formGroup]="infoForm" (ngSubmit)="onSaveInfo()">
@@ -354,6 +356,70 @@
       </form>
     </nz-card>
   </div>
-} @else {
-  <p class="profile-empty">No se encontró información de perfil para el usuario actual.</p>
+} @else if (session(); as s) {
+  <div class="profile">
+    <nz-card class="profile-card" [nzBodyStyle]="{ padding: '24px' }">
+      <div class="profile-card__header">
+        <div class="profile-card__header-main">
+          <nz-avatar
+            [nzSize]="72"
+            class="profile-card__avatar"
+            [nzText]="initials(s.displayName)"
+            [ngStyle]="avatarStyle(s.username)"
+          />
+          <div>
+            <h2 class="profile-card__name">{{ s.displayName }}</h2>
+            <span class="profile-card__role">{{ roleLabel() }}</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="profile-card__section">
+        <h3 class="profile-card__section-title">Información general</h3>
+
+        <div class="info-fields">
+          <div class="info-field">
+            <span class="info-field__head">
+              <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="5" width="18" height="14" rx="2" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="m3 7 9 6 9-6" />
+              </svg>
+              <span class="info-field__label">Correo electrónico</span>
+            </span>
+            <span class="info-field__value">{{ s.username }}</span>
+          </div>
+
+          <div class="info-field">
+            <span class="info-field__head">
+              <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 21V7l9-4 9 4v14" />
+                <path stroke-linecap="round" d="M9 21v-6h6v6" />
+              </svg>
+              <span class="info-field__label">Subsidiarias</span>
+            </span>
+            @if (s.subsidiarias.length) {
+              <app-name-chips [names]="names(s.subsidiarias)" label="Subsidiarias" />
+            } @else {
+              <span class="info-field__value text-muted">Sin asignar</span>
+            }
+          </div>
+
+          <div class="info-field">
+            <span class="info-field__head">
+              <svg class="info-field__icon" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                <rect x="3" y="9" width="18" height="12" rx="1" />
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 9 12 3l9 6" />
+              </svg>
+              <span class="info-field__label">Ubicaciones</span>
+            </span>
+            @if (s.ubicaciones.length) {
+              <app-name-chips [names]="names(s.ubicaciones)" label="Ubicaciones" />
+            } @else {
+              <span class="info-field__value text-muted">Sin asignar</span>
+            }
+          </div>
+        </div>
+      </div>
+    </nz-card>
+  </div>
 }
