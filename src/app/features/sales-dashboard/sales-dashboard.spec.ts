@@ -637,7 +637,7 @@ describe('SalesDashboard', () => {
         expect(section('Integración con NetSuite')).toBeUndefined();
       });
 
-      describe('error que pide acción (QA D1–D3)', () => {
+      describe('error que pide acción', () => {
         const banner = () => drawer().querySelector<HTMLElement>('.sale-drawer__issue nz-alert');
         const summaryTag = () =>
           Array.from(section('Resumen de la venta')!.querySelectorAll<HTMLElement>('.info-field'))
@@ -964,7 +964,7 @@ describe('SalesDashboard', () => {
       });
     });
 
-    describe('secciones colapsables e íconos (QA D7, D9)', () => {
+    describe('secciones colapsables e íconos', () => {
       const collapsibles = () => Array.from(drawer().querySelectorAll<HTMLDetailsElement>('details.sale-drawer__collapse'));
       const openOnes = () =>
         collapsibles()

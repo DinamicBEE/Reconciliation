@@ -107,7 +107,7 @@ Código: `data/sales-api.service.ts` (`SaleDetail`, `detail`), `data/sales-dashb
 `data/sale-detail.util.ts`.
 
 <a id="tablas-del-drawer"></a>
-### Tablas, CUFE y signos en el Drawer (QA 10-Dic D5, D6, D8, D11–D13)
+### Tablas, CUFE y signos en el Drawer
 
 - Productos y Pagos (`.sale-drawer__table`) van **sin `nzScroll`**: con él, ng-zorro mide las columnas
   al abrir y les fija el ancho, así que al cambiar el zoom o la ventana no se reajustan y aparece scroll
@@ -156,7 +156,7 @@ Código: `data/sales-api.service.ts` (`IntegrationStatus`, `SaleIntegration`),
 `shared/components/integration-status-tag/`, `data/sale-detail.util.ts` (`resultTypeLabel`).
 
 <a id="error-de-integracion"></a>
-### Error que pide acción en el Drawer (QA 10-Dic D1–D3)
+### Error que pide acción en el Drawer
 
 - `integrationIssue(integration, businessDate)` decide si hay un error que pide acción: no lo hay si la
   venta está reenviada, contabilizada, contabilizada con advertencia o excluida, ni si el tipo es
